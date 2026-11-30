@@ -30,15 +30,15 @@ class BatteryGreenTest {
     }
 
     @Test
-    fun greenStartsAtTwentyOneAndFollowsBackground() {
+    fun greenStartsAtTwentyOneAndUsesTheSameColorOnBothBackgrounds() {
         val appearance = StatusAppearance.of(ModuleSettings.defaults().apply {
             enabled = true
             batteryGreenAbove20 = true
             roleColors = false
         })
         assertEquals(Color.BLACK, GlyphInk.roleColor(appearance, 20, false, false, false, Color.BLACK))
-        assertEquals(Prefs.DEF_COLOR_CHARGING_ON_LIGHT, GlyphInk.roleColor(appearance, 21, false, false, false, Color.BLACK))
-        assertEquals(Prefs.DEF_COLOR_CHARGING_ON_DARK, GlyphInk.roleColor(appearance, 21, false, false, false, Color.WHITE))
+        assertEquals(Prefs.COLOR_BATTERY_CHARGING, GlyphInk.roleColor(appearance, 21, false, false, false, Color.BLACK))
+        assertEquals(Prefs.COLOR_BATTERY_CHARGING, GlyphInk.roleColor(appearance, 21, false, false, false, Color.WHITE))
     }
 
     @Test

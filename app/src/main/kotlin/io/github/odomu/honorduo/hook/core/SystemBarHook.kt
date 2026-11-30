@@ -243,7 +243,7 @@ internal object SystemBarHook {
         return installed
     }
 
-    /** Replays the platform's colour selection when settings, scope or contrast change. */
+    /** Replays the platform's colour selection when the custom tint is applied or removed. */
     fun updateNativeBatteryGreen(row: StatusBarRowManager.Row, color: Int) {
         val refresh = refreshBatteryLevelColor ?: return
         if (!refresh.declaringClass.isInstance(row.battery) || row.nativeBatteryGreen == color) return

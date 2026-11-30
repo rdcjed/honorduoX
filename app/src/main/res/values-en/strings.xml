@@ -595,7 +595,7 @@
     <string name="battery_icon_vertical_title">Vertical battery icon</string>
     <string name="battery_icon_vertical_summary">Show a vertical standalone battery icon when merging is turned off.</string>
     <string name="battery_green_above_20_title">Green battery above 20%</string>
-    <string name="battery_green_above_20_summary">Adapts to the status bar background. Low battery and power saver take priority.</string>
+    <string name="battery_green_above_20_summary">Uses charging green. Low battery and power saver take priority.</string>
     <string name="battery_icon_scale_title">Battery icon size</string>
     <string name="battery_icon_scale_summary" formatted="false">When merging is off, scale the standalone battery icon from 50% to 130%. The default is 100%.</string>
     <string name="show_battery_indicator_title">Show battery icon</string>

@@ -389,13 +389,10 @@ internal object GlyphInk {
             }
         }
         if (a.batteryGreenAbove20 && !charging && !lowOrPowerSave && level > Prefs.BATTERY_GREEN_THRESHOLD) {
-            return batteryGreenForBackground(fg)
+            return Prefs.COLOR_BATTERY_CHARGING
         }
         return fg
     }
-
-    fun batteryGreenForBackground(foreground: Int): Int =
-        if (isDarkBackground(foreground)) Prefs.DEF_COLOR_CHARGING_ON_DARK else Prefs.DEF_COLOR_CHARGING_ON_LIGHT
 
 
 

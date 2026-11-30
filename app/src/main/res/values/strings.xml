@@ -591,7 +591,7 @@
     <string name="battery_icon_vertical_title">电池竖向显示</string>
     <string name="battery_icon_vertical_summary">关闭三合一时，将独立电池图标竖着显示。</string>
     <string name="battery_green_above_20_title">电量高于 20% 时显示绿色</string>
-    <string name="battery_green_above_20_summary">随状态栏背景切换深浅绿，低电量和省电提示优先。</string>
+    <string name="battery_green_above_20_summary">统一使用充电绿，低电量和省电提示优先。</string>
     <string name="battery_icon_scale_title">电池图标大小</string>
     <string name="battery_icon_scale_summary" formatted="false">关闭三合一时可调整独立电池图标，默认 100%，可调 50%–130%。</string>
     <string name="show_battery_indicator_title">显示电池图标</string>

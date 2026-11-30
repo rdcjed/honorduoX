@@ -877,6 +877,12 @@ internal object StatusBarRowManager {
     private fun syncBatteryIcon(row: Row, a: StatusAppearance) {
         if (a.drawsCustomBattery() && row.state.level < 0) row.state.refresh()
         val customBattery = a.drawsCustomBattery() && row.state.level in 0..100
+        val nativeGreen = if (a.batteryGreenAbove20 && !a.glyph && a.showBatteryIndicator && !customBattery) {
+            Prefs.COLOR_BATTERY_CHARGING
+        } else {
+            0
+        }
+        SystemBarHook.updateNativeBatteryGreen(row, nativeGreen)
         val factor = a.batteryIconScale / 100f * a.statusIconScale
         val density = row.row.resources.displayMetrics.density
         val barHeight = barHeight(row.row)
@@ -1230,12 +1236,6 @@ internal object StatusBarRowManager {
     private fun refreshTint(row: Row) {
         val glyphHost = row.glyph ?: row.row
         row.state.ink = StatusBarIconManager.foreground(glyphHost, row.state.foreground())
-        val a = ModuleConfig.appearance()
-        if (a.batteryGreenAbove20 && !a.glyph && a.showBatteryIndicator && row.verticalBattery == null) {
-            SystemBarHook.updateNativeBatteryGreen(row, GlyphInk.batteryGreenForBackground(row.state.foreground()))
-        } else if (row.nativeBatteryGreen != 0) {
-            SystemBarHook.updateNativeBatteryGreen(row, 0)
-        }
         row.glyph?.invalidate()
         row.verticalBattery?.let {
             it.level = row.state.level

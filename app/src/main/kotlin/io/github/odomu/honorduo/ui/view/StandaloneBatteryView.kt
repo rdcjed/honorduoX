@@ -43,7 +43,7 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
             charging -> Prefs.COLOR_BATTERY_CHARGING
             powerSave -> 0xFFD59A28.toInt()
             low -> Prefs.DEF_COLOR_LOW_ON_LIGHT
-            greenAbove20 && level > Prefs.BATTERY_GREEN_THRESHOLD -> GlyphInk.batteryGreenForBackground(foreground)
+            greenAbove20 && level > Prefs.BATTERY_GREEN_THRESHOLD -> Prefs.COLOR_BATTERY_CHARGING
             else -> foreground
         }
         val radius = 3f
