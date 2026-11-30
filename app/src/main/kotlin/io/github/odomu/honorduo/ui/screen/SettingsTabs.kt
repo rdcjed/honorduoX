@@ -327,6 +327,7 @@ private val CONTROL_TITLE_ALIASES = mapOf(
     ContentControl.Value to "show_value_title",
     ContentControl.Bolt to "show_bolt_title",
     ContentControl.BatteryIconVertical to "battery_icon_vertical_title",
+    ContentControl.BatteryGreenAbove20 to "battery_green_above_20_title",
     ContentControl.Clock to "drawing_occupant_clock",
     ContentControl.NetworkSpeedPosition to "network_speed_position_title",
     ContentControl.ShadeWeatherStyle to "weather_style_title",

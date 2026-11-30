@@ -12,6 +12,7 @@ import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusState
+import java.lang.reflect.Method
 
 /**
  * Manages low-level hooks on MagicOS SystemUI status-bar host views and containers.
@@ -25,6 +26,7 @@ import io.github.odomu.honorduo.model.StatusState
  */
 internal object SystemBarHook {
     private const val VISIBILITY_FLAGS = 0x0000000C
+    private var refreshBatteryLevelColor: Method? = null
 
     /** The privacy chip's view and the visibility to restore when it is shown again. */
     private class PrivacyChipState(view: View) {
@@ -170,6 +172,7 @@ internal object SystemBarHook {
     private fun hookBattery(module: XposedModule, cl: ClassLoader): Int {
         val battery = Refl.cls("com.android.systemui.battery.HwStatusBarBatteryView", cl) ?: return 0
         var n = 0
+        n += hookBatteryLevelColor(module, battery)
 
         // Intercept stock battery update events to sync glyph state and hide stock icon.
         n += SystemUiHook.hook(module, Refl.method(battery, "onBatteryUpdate"), "honorduo-battery-update") { chain ->
@@ -204,6 +207,48 @@ internal object SystemBarHook {
         }
 
         return n
+    }
+
+    /** Overrides only the normal fill tint selected by the native battery. */
+    private fun hookBatteryLevelColor(module: XposedModule, battery: Class<*>): Int {
+        val refresh = Refl.method(battery, "updateLevelColor") ?: return 0
+        val apply = Refl.method(
+            battery, "updateLevelColor", Boolean::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!,
+        ) ?: return 0
+        val levelField = Refl.field(battery, "mLevel") ?: return 0
+        val lowField = Refl.field(battery, "mLowBatteryLevel") ?: return 0
+        val chargingField = Refl.field(battery, "mIsCharging") ?: return 0
+        val pluggedField = Refl.field(battery, "mIsPlugged") ?: return 0
+        val powerSaveField = Refl.field(battery, "mIsPowerSave") ?: return 0
+        val installed = SystemUiHook.hook(module, apply, "honorduo-battery-level-color") { chain ->
+            val self = chain.thisObject
+            if (self !is View || !ModuleConfig.appearance().batteryGreenAbove20 || chain.getArg(0) != true) {
+                return@hook chain.proceed()
+            }
+            val green = StatusBarRowManager.rowOfBattery(self)?.nativeBatteryGreen ?: 0
+            if (green == 0) return@hook chain.proceed()
+            val level = Refl.getInt(levelField, self, -1)
+            if (level in (Prefs.BATTERY_GREEN_THRESHOLD + 1)..100 &&
+                level > Refl.getInt(lowField, self, 100) &&
+                !Refl.getBool(powerSaveField, self, true) &&
+                !Refl.getBool(chargingField, self, true) &&
+                !Refl.getBool(pluggedField, self, true)
+            ) {
+                chain.proceed(arrayOf<Any>(false, green))
+            } else {
+                chain.proceed()
+            }
+        }
+        if (installed > 0) refreshBatteryLevelColor = refresh
+        return installed
+    }
+
+    /** Replays the platform's colour selection when settings, scope or contrast change. */
+    fun updateNativeBatteryGreen(row: StatusBarRowManager.Row, color: Int) {
+        val refresh = refreshBatteryLevelColor ?: return
+        if (!refresh.declaringClass.isInstance(row.battery) || row.nativeBatteryGreen == color) return
+        row.nativeBatteryGreen = color
+        Refl.invoke(refresh, row.battery)
     }
 
     /**

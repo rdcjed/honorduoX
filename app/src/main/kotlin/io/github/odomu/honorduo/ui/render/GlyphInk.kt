@@ -369,30 +369,33 @@ internal object GlyphInk {
     /**
      * The colour of the lit part of the ring and the value text.
      *
-     * Priority: critical battery, then power-save/low battery, then charging, then
-     * the framework's own foreground. [isDarkBackground] tells which variant of a
-     * role colour to use: a light icon colour means the status bar is dark, so the
-     * light-background variant applies.
+     * Critical and low battery colours take priority over the optional green tint.
      */
     fun roleColor(
         a: StatusAppearance?, level: Int, charging: Boolean,
         powerSave: Boolean, low: Boolean, fg: Int,
     ): Int {
-        if (a == null || !a.roleColors) {
-            return fg
+        if (a == null) return fg
+        val lowOrPowerSave = powerSave || low || (level >= 0 && level <= a.lowThreshold)
+        if (a.roleColors) {
+            if (level >= 0 && level < RectGeometry.CRITICAL_LEVEL) {
+                return if (isDarkBackground(fg)) a.criticalOnDark else a.criticalOnLight
+            }
+            if (lowOrPowerSave) {
+                return if (isDarkBackground(fg)) a.lowOnDark else a.lowOnLight
+            }
+            if (charging) {
+                return if (isDarkBackground(fg)) a.chargingOnDark else a.chargingOnLight
+            }
         }
-        val dark = isDarkBackground(fg)
-        if (level >= 0 && level < RectGeometry.CRITICAL_LEVEL) {
-            return if (dark) a.criticalOnDark else a.criticalOnLight
-        }
-        if (powerSave || low || (level >= 0 && level <= a.lowThreshold)) {
-            return if (dark) a.lowOnDark else a.lowOnLight
-        }
-        if (charging) {
-            return if (dark) a.chargingOnDark else a.chargingOnLight
+        if (a.batteryGreenAbove20 && !charging && !lowOrPowerSave && level > Prefs.BATTERY_GREEN_THRESHOLD) {
+            return batteryGreenForBackground(fg)
         }
         return fg
     }
+
+    fun batteryGreenForBackground(foreground: Int): Int =
+        if (isDarkBackground(foreground)) Prefs.DEF_COLOR_CHARGING_ON_DARK else Prefs.DEF_COLOR_CHARGING_ON_LIGHT
 
 
 

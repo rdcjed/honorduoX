@@ -31,6 +31,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import io.github.odomu.honorduo.hook.core.Refl
+import io.github.odomu.honorduo.hook.core.SystemBarHook
 import io.github.odomu.honorduo.hook.core.SystemUiHook
 import io.github.odomu.honorduo.hook.core.StatusBarHeightHook
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager.PERF_MIN_SIZE_RATIO
@@ -290,6 +291,7 @@ internal object StatusBarRowManager {
         val a = ModuleConfig.appearance()
         StatusBarIconManager.resolveIds(row.row.resources)
         if (!a.enabled) {
+            SystemBarHook.updateNativeBatteryGreen(row, 0)
             unmountGlyph(row)
             unmountOutViews(row)
             removeBatteryIcon(row)
@@ -303,6 +305,7 @@ internal object StatusBarRowManager {
         // module drew. Unmounting instead would reflow the row twice per pull-down,
         // which read as the bar blinking.
         if (suppressed) {
+            SystemBarHook.updateNativeBatteryGreen(row, 0)
             hideAll(row)
             StatusBarIconScale.restore(row.battery)
             row.glyph?.let(StatusBarIconScale::restore)
@@ -894,6 +897,7 @@ internal object StatusBarRowManager {
             row.outOrderApplied = null
         }
         view.vertical = a.batteryIconVertical
+        view.greenAbove20 = a.batteryGreenAbove20
         val baseHeight = StandaloneBatteryView.VERTICAL_HEIGHT_DP * 0.8f * 0.9f
         val desiredHeight = baseHeight * density * factor
         val rowHeight = row.container.height.takeIf { it > 0 } ?: barHeight
@@ -1226,6 +1230,12 @@ internal object StatusBarRowManager {
     private fun refreshTint(row: Row) {
         val glyphHost = row.glyph ?: row.row
         row.state.ink = StatusBarIconManager.foreground(glyphHost, row.state.foreground())
+        val a = ModuleConfig.appearance()
+        if (a.batteryGreenAbove20 && !a.glyph && a.showBatteryIndicator && row.verticalBattery == null) {
+            SystemBarHook.updateNativeBatteryGreen(row, GlyphInk.batteryGreenForBackground(row.state.foreground()))
+        } else if (row.nativeBatteryGreen != 0) {
+            SystemBarHook.updateNativeBatteryGreen(row, 0)
+        }
         row.glyph?.invalidate()
         row.verticalBattery?.let {
             it.level = row.state.level
@@ -1271,6 +1281,7 @@ internal object StatusBarRowManager {
     ) {
         var glyph: GlyphView? = null
         var verticalBattery: StandaloneBatteryView? = null
+        var nativeBatteryGreen = 0
         var signal: OutSignalView? = null
         var perf: PerfLabel? = null
         var leftReadouts: LinearLayout? = null

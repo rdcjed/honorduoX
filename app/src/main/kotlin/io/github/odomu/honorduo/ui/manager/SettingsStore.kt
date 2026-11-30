@@ -342,6 +342,7 @@ class SettingsStore(val context: Context) {
     fun setShowBatteryIndicator(value: Boolean) = writeBoolean(Prefs.KEY_SHOW_BATTERY_INDICATOR, value)
     fun setBatteryIconScale(value: Int) = writeInt(Prefs.KEY_BATTERY_ICON_SCALE, value)
     fun setBatteryIconVertical(value: Boolean) = writeBoolean(Prefs.KEY_BATTERY_ICON_VERTICAL, value)
+    fun setBatteryGreenAbove20(value: Boolean) = writeBoolean(Prefs.KEY_BATTERY_GREEN_ABOVE_20, value)
     fun setShowWifiIndicator(value: Boolean) = writeBoolean(Prefs.KEY_SHOW_WIFI_INDICATOR, value)
     fun setShowMobileIndicator(value: Boolean) = writeBoolean(Prefs.KEY_SHOW_MOBILE_INDICATOR, value)
     fun setWifiStyleOptions(style: Int, fourArcs: Boolean) {
@@ -848,6 +849,7 @@ class SettingsStore(val context: Context) {
             prefs.putBoolean(Prefs.KEY_SHOW_BATTERY_INDICATOR, snapshot.showBatteryIndicator)
             prefs.putInt(Prefs.KEY_BATTERY_ICON_SCALE, snapshot.batteryIconScale)
             prefs.putBoolean(Prefs.KEY_BATTERY_ICON_VERTICAL, snapshot.batteryIconVertical)
+            prefs.putBoolean(Prefs.KEY_BATTERY_GREEN_ABOVE_20, snapshot.batteryGreenAbove20)
             prefs.putBoolean(Prefs.KEY_SHOW_WIFI_INDICATOR, snapshot.showWifiIndicator)
             prefs.putBoolean(Prefs.KEY_SHOW_MOBILE_INDICATOR, snapshot.showMobileIndicator)
             prefs.putBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, snapshot.wifiStyleSwitch)

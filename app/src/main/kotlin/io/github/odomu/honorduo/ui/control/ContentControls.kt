@@ -77,6 +77,7 @@ internal enum class ContentControl(val owner: SettingsPart) {
     Style(SettingsPart.Trio),
     AntiBurnIn(SettingsPart.Appearance),
     ShowBatteryIndicator(SettingsPart.Battery),
+    BatteryGreenAbove20(SettingsPart.Battery),
     BatteryIconVertical(SettingsPart.Battery),
     ShowWifiIndicator(SettingsPart.Wifi),
     ShowMobileIndicator(SettingsPart.Mobile),
@@ -324,6 +325,12 @@ internal fun ContentControlRow(
             summaryRes = R.string.status_indicator_summary,
             dependencies = emptyList(),
         ) { value -> update { it.setShowBatteryIndicator(value) } }
+        ContentControl.BatteryGreenAbove20 -> ContentToggle(
+            checked = settings.batteryGreenAbove20,
+            title = R.string.battery_green_above_20_title,
+            summaryRes = R.string.battery_green_above_20_summary,
+            dependencies = listOf(settings.showBatteryIndicator to R.string.show_battery_indicator_title),
+        ) { value -> update { it.setBatteryGreenAbove20(value) } }
         ContentControl.BatteryIconVertical -> ContentToggle(
             checked = settings.batteryIconVertical,
             title = R.string.battery_icon_vertical_title,

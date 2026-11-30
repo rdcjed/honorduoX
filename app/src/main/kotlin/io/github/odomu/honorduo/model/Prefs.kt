@@ -219,6 +219,7 @@ object Prefs {
     const val NETWORK_SPEED_LEFT_TOP = 3
     const val KEY_BATTERY_ICON_SCALE = "battery_icon_scale"
     const val KEY_BATTERY_ICON_VERTICAL = "battery_icon_vertical"
+    const val KEY_BATTERY_GREEN_ABOVE_20 = "battery_green_above_20"
     const val DEF_BATTERY_ICON_SCALE = 100
     const val MIN_BATTERY_ICON_SCALE = 50
     const val MAX_BATTERY_ICON_SCALE = 130
@@ -1409,6 +1410,7 @@ object Prefs {
     const val DEF_COLOR_CRITICAL_ON_LIGHT = 0xFFFF3B30.toInt()
     // MagicOS battery_level_charge_mode_new_color from the device's SystemUI.
     const val COLOR_BATTERY_CHARGING = 0xFF35C759.toInt()
+    const val BATTERY_GREEN_THRESHOLD = 20
     const val DEF_COLOR_CHARGING_ON_DARK = COLOR_BATTERY_CHARGING
     const val DEF_COLOR_CHARGING_ON_LIGHT = 0xFF1F8F3D.toInt()
     const val DEF_COLOR_LOW_ON_DARK = 0xFFF2B900.toInt()
