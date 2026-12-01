@@ -1,8 +1,6 @@
 ﻿package io.github.odomu.honorduo.ui.screen
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.annotation.DrawableRes
@@ -64,8 +62,12 @@ import io.github.odomu.honorduo.ui.control.SliderRow
 import io.github.odomu.honorduo.ui.control.contentControlsFor
 import io.github.odomu.honorduo.ui.control.geometrySliders
 import io.github.odomu.honorduo.ui.control.slidersForEditor
+import io.github.odomu.honorduo.ui.dialog.SmallestWidthPreference
+import io.github.odomu.honorduo.ui.manager.isLauncherIconHidden
+import io.github.odomu.honorduo.ui.manager.setLauncherIconHidden
 import io.github.odomu.honorduo.ui.manager.AppUpdater
 import io.github.odomu.honorduo.ui.manager.SettingsStore
+import io.github.odomu.honorduo.ui.manager.SmallestDisplayWidth
 import io.github.odomu.honorduo.ui.manager.UpdateState
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -81,7 +83,6 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.io.File
 
 /**
  * The settings grid: one tile per sheet, two to a row.
@@ -265,6 +266,7 @@ private fun LazyListScope.settingsGroupTitle(@StringRes title: Int) {
 
 internal fun LazyListScope.appearanceSettingsTab(
     settings: ModuleSettings,
+    smallestWidth: SmallestDisplayWidth,
     update: ((SettingsStore) -> Unit) -> Unit,
 ) {
     val appearance = StatusAppearance.of(settings)
@@ -274,6 +276,11 @@ internal fun LazyListScope.appearanceSettingsTab(
         ContentControl.CapsuleNoScale, ContentControl.Enabled,
     )
     settingsGroupTitle(R.string.settings_appearance_size)
+    item(key = "appearance-smallest-width") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            SmallestWidthPreference(smallestWidth)
+        }
+    }
     item(key = "appearance-size") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Column {
@@ -361,7 +368,12 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
             part = slider.editorOwner,
         )
     }
-    return controls + sliders
+    return controls + sliders + SearchSetting(
+        key = "smallest-width",
+        titleRes = R.string.smallest_width_title,
+        summaryRes = R.string.smallest_width_summary,
+        part = SettingsPart.Appearance,
+    )
 }
 
 internal fun settingSearchMatches(query: String, vararg values: String): Boolean =
@@ -457,15 +469,12 @@ internal fun highlightMatch(text: String, query: String, accent: Color): Annotat
     }
 }
 
-/** About tab: activation, updates, logs, font and navigation styles. */
+/** About tab: activation, navigation styles, updates and logs. */
 internal fun LazyListScope.aboutTab(
     settings: ModuleSettings,
     repository: SettingsStore,
     service: XposedService?,
     updater: AppUpdater,
-    installingFont: Boolean,
-    onChooseFont: () -> Unit,
-    onClearFont: (String) -> Unit,
     onOpenLogs: () -> Unit,
     onOpenAboutPage: () -> Unit,
     update: ((SettingsStore) -> Unit) -> Unit,
@@ -494,38 +503,6 @@ internal fun LazyListScope.aboutTab(
 
     item { ActivatedRow(settings = settings, service = service) }
     item { InfoCard(service = service) }
-
-    item {
-        Card {
-            LauncherIconEntry(rowMargin)
-            ArrowPreference(
-                title = stringResource(R.string.log_viewer_title),
-                summary = stringResource(R.string.log_viewer_summary),
-                insideMargin = rowMargin,
-                onClick = onOpenLogs,
-            )
-            val aboutSummary = when (val s = updater.state) {
-                is UpdateState.Checking -> stringResource(R.string.update_checking)
-                is UpdateState.UpToDate -> stringResource(R.string.update_uptodate, s.current)
-                is UpdateState.Available -> stringResource(R.string.update_available, s.info.version)
-                is UpdateState.Downloading -> "正在下载 ${(s.progress * 100).toInt()}%"
-                is UpdateState.Ready -> "新版本已下载完成，点击安装"
-                is UpdateState.NoRelease -> stringResource(R.string.update_no_release)
-                else -> stringResource(R.string.view_repository_summary)
-            }
-            ArrowPreference(
-                title = stringResource(R.string.about_title),
-                summary = aboutSummary,
-                insideMargin = rowMargin,
-                endActions = {
-                    if (updater.state is UpdateState.Checking || updater.state is UpdateState.Downloading) {
-                        CircularProgressIndicator(size = 18.dp, modifier = Modifier.padding(end = 4.dp))
-                    }
-                },
-                onClick = onOpenAboutPage,
-            )
-        }
-    }
 
     item {
         val activity = LocalActivity.current
@@ -570,29 +547,32 @@ internal fun LazyListScope.aboutTab(
 
     item {
         Card {
-            val chosen = settings.fontPath
+            LauncherIconEntry(rowMargin)
             ArrowPreference(
-                title = stringResource(R.string.font_title),
-                summary = when {
-                    installingFont -> stringResource(R.string.font_installing)
-                    chosen.isEmpty() -> stringResource(R.string.font_summary_system)
-                    else -> File(chosen).name
-                },
+                title = stringResource(R.string.log_viewer_title),
+                summary = stringResource(R.string.log_viewer_summary),
                 insideMargin = rowMargin,
-                enabled = !installingFont,
-                onClick = onChooseFont,
+                onClick = onOpenLogs,
             )
-            val nothingToClear = chosen.isEmpty()
+            val aboutSummary = when (val s = updater.state) {
+                is UpdateState.Checking -> stringResource(R.string.update_checking)
+                is UpdateState.UpToDate -> stringResource(R.string.update_uptodate, s.current)
+                is UpdateState.Available -> stringResource(R.string.update_available, s.info.version)
+                is UpdateState.Downloading -> "正在下载 ${(s.progress * 100).toInt()}%"
+                is UpdateState.Ready -> "新版本已下载完成，点击安装"
+                is UpdateState.NoRelease -> stringResource(R.string.update_no_release)
+                else -> stringResource(R.string.view_repository_summary)
+            }
             ArrowPreference(
-                title = stringResource(R.string.font_clear_title),
-                summary = if (nothingToClear) {
-                    stringResource(R.string.font_clear_summary_idle)
-                } else {
-                    stringResource(R.string.font_clear_summary)
-                },
+                title = stringResource(R.string.about_title),
+                summary = aboutSummary,
                 insideMargin = rowMargin,
-                enabled = !nothingToClear && !installingFont,
-                onClick = { onClearFont(chosen) },
+                endActions = {
+                    if (updater.state is UpdateState.Checking || updater.state is UpdateState.Downloading) {
+                        CircularProgressIndicator(size = 18.dp, modifier = Modifier.padding(end = 4.dp))
+                    }
+                },
+                onClick = onOpenAboutPage,
             )
         }
     }
@@ -741,31 +721,6 @@ private fun LauncherIconEntry(rowMargin: PaddingValues) {
                 }
             }
         }
-    }
-}
-
-private fun launcherAlias(context: Context): ComponentName =
-    ComponentName(context.packageName, Prefs.LAUNCHER_ALIAS)
-
-private fun isLauncherIconHidden(context: Context): Boolean = try {
-    context.packageManager.getComponentEnabledSetting(launcherAlias(context)) ==
-        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-} catch (_: Throwable) {
-    false
-}
-
-private fun setLauncherIconHidden(context: Context, hidden: Boolean) {
-    try {
-        context.packageManager.setComponentEnabledSetting(
-            launcherAlias(context),
-            if (hidden) {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            },
-            PackageManager.DONT_KILL_APP,
-        )
-    } catch (_: Throwable) {
     }
 }
 

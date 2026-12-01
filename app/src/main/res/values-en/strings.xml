@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="screenshot_signal_title">Stacked signal (original signal style)</string>
+    <string name="screenshot_signal_title">Stacked signal (original style)</string>
     <string name="screenshot_signal_summary">Stack both SIMs and show data activity above the active data SIM’s first dot</string>
     <string name="drawing_order_title">In-ring order</string>
     <string name="app_name">HonorDuoX</string>
@@ -41,6 +41,18 @@
     <string name="settings_export_summary">Save current configuration</string>
     <string name="settings_import_summary">Restore configuration from a file</string>
     <string name="settings_appearance_size">Size and spacing</string>
+    <string name="smallest_width_title">Smallest width (dp)</string>
+    <string name="smallest_width_summary">Adjusts the system display density (DPI). A larger width makes the interface smaller. Use Refresh to reapply your saved width.</string>
+    <string name="smallest_width_current">Current %1$d dp (%2$d DPI)</string>
+    <string name="smallest_width_saved">Saved %1$d dp</string>
+    <string name="smallest_width_unavailable">Current display size unavailable</string>
+    <string name="smallest_width_range">Enter %1$d–%2$d dp</string>
+    <string name="smallest_width_apply">Apply</string>
+    <string name="smallest_width_running">Applying</string>
+    <string name="smallest_width_reset">Restore default</string>
+    <string name="smallest_width_failed">Could not apply display settings (%1$s)</string>
+    <string name="smallest_width_refresh_failed">System UI refreshed. Could not restore the smallest width (%1$s)</string>
+    <string name="smallest_width_restart_summary">Check and reapply the saved smallest width of %1$d dp before restarting System UI. Root access is required.</string>
     <string name="settings_appearance_icons">Status icons</string>
     <string name="settings_appearance_display">Display</string>
 
@@ -177,13 +189,13 @@
     <string name="shade_hide_bell_title">Hide bell</string>
     <string name="shade_hide_bell_summary">Removes the notification-management entry beside the shade clock.</string>
     <string name="shade_lunar_title">Show lunar</string>
-    <string name="shade_lunar_summary">Appends the lunar date to the Notification Shade (left pull) date line; the date itself stays intact.</string>
+    <string name="shade_lunar_summary">Swipe down from the left to see the lunar date next to the date in notifications.</string>
     <string name="shade_weather_title">Notification Shade weather</string>
     <string name="shade_weather_click_title">Weather click action</string>
     <string name="shade_weather_click_disabled">No response</string>
     <string name="shade_weather_click_open_app">Open the weather app</string>
     <string name="shade_weather_click_native">Keep the native action</string>
-    <string name="shade_weather_summary">Display real-time weather in Notification Shade (left pull) with customizable position and style.</string>
+    <string name="shade_weather_summary">Swipe down from the left to see the weather next to the date in notifications.</string>
 
 
 
@@ -388,10 +400,10 @@
     <string name="info_android_version">Android version</string>
     <string name="info_system_fingerprint">System fingerprint</string>
 
-    <string name="backup_export_title">Export Backup Settings</string>
+    <string name="backup_export_title">Export Backup</string>
     <string name="backup_export_summary">Export current module settings as a JSON file</string>
-    <string name="backup_import_title">Import Backup Settings</string>
-    <string name="backup_import_summary">Restore settings from an external JSON file</string>
+    <string name="backup_import_title">Import Backup</string>
+    <string name="backup_import_summary">Apply a backup from an external JSON file</string>
     <string name="backup_export_success">Backup exported successfully</string>
     <string name="backup_import_success">Imported %1$d settings successfully</string>
     <string name="backup_failed">Backup or restore failed: %1$s</string>
@@ -460,7 +472,7 @@
     <string name="ring_position_mobile">Mobile signal position</string>
     <string name="signal_mode_in_ring">In the ring</string>
     <string name="signal_mode_out_ring">Outside the ring</string>
-    <string name="stacked_signal_title">Stacked</string>
+    <string name="stacked_signal_title">Stacked signal (in ring)</string>
     <string name="stacked_signal_summary">Draw the module\'s own dot rows outside the ring; off hands the signal back to MagicOS.</string>
     <string name="stack_label_title">Type placement</string>
     <string name="stack_label_left">Beside bars</string>
@@ -555,7 +567,7 @@
     <string name="replace_status_icon_title">Replace status icons</string>
     <string name="replace_status_icon_summary">Replace alarm, NFC, hotspot, VPN, Bluetooth, silent, vibrate, DND, etc. with built-in style</string>
     <string name="font_title">Custom font</string>
-    <string name="font_summary_system">The system font. Tap to pick a font file (.ttf / .otf).</string>
+    <string name="font_summary_system">Trio text uses the system font. Tap to pick a font file (.ttf / .otf).</string>
     <string name="font_installing">Installing…</string>
     <string name="font_clear_title">Back to the system font</string>
     <string name="font_clear_summary">Removes the installed font file; the trio text goes back to the system face.</string>

@@ -750,6 +750,31 @@ class SettingsStore(val context: Context) {
     fun getAppLanguage(): Int = preferences().getInt(Prefs.KEY_APP_LANGUAGE, Prefs.DEF_APP_LANGUAGE)
     fun setAppLanguage(value: Int) = writeInt(Prefs.KEY_APP_LANGUAGE, value)
 
+    internal fun getSmallestDisplayWidth(): Int? = try {
+        preferences().getInt(Prefs.KEY_SMALLEST_DISPLAY_WIDTH, 0).takeIf { it in smallestWidthRange }
+    } catch (_: ClassCastException) {
+        null
+    }
+
+    internal fun saveSmallestDisplayWidth(width: Int?) {
+        val editor = preferences().edit()
+        if (width == null) editor.remove(Prefs.KEY_SMALLEST_DISPLAY_WIDTH)
+        else editor.putInt(Prefs.KEY_SMALLEST_DISPLAY_WIDTH, width)
+        check(editor.commit()) { "Could not save the smallest width" }
+    }
+
+    internal fun observeSmallestDisplayWidth(onChanged: (Int?) -> Unit): () -> Unit {
+        val prefs = preferences()
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == Prefs.KEY_SMALLEST_DISPLAY_WIDTH) {
+                onChanged(getSmallestDisplayWidth())
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onChanged(getSmallestDisplayWidth())
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     /**
      * Pushes every value currently in the app's own file to the framework.
      *
@@ -765,6 +790,17 @@ class SettingsStore(val context: Context) {
         // having to exchange two snapshots.
         val style = Prefs.normalizeTrioStyle(snapshot.trioStyle)
         push { prefs ->
+            prefs.clear()
+            for ((key, value) in current.all) {
+                when (value) {
+                    is Boolean -> prefs.putBoolean(key, value)
+                    is Int -> prefs.putInt(key, value)
+                    is Long -> prefs.putLong(key, value)
+                    is Float -> prefs.putFloat(key, value)
+                    is String -> prefs.putString(key, value)
+                    is Set<*> -> prefs.putStringSet(key, value.filterIsInstance<String>().toSet())
+                }
+            }
             prefs.putBoolean(Prefs.KEY_ENABLED, snapshot.enabled)
             prefs.putBoolean(Prefs.KEY_MERGE_ICONS, snapshot.mergeIcons)
             prefs.putBoolean(Prefs.styledKey(Prefs.KEY_SHOW_WIFI, style), snapshot.showWifi)

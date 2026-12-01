@@ -26,6 +26,18 @@
     <string name="settings_export_summary">保存当前配置</string>
     <string name="settings_import_summary">从文件恢复配置</string>
     <string name="settings_appearance_size">大小与间距</string>
+    <string name="smallest_width_title">最小宽度（dp）</string>
+    <string name="smallest_width_summary">调整全系统的显示大小（DPI）。宽度越大，界面越小。点右上角刷新可重新应用保存的宽度。</string>
+    <string name="smallest_width_current">当前 %1$d dp（%2$d DPI）</string>
+    <string name="smallest_width_saved">已保存 %1$d dp</string>
+    <string name="smallest_width_unavailable">无法读取当前显示大小</string>
+    <string name="smallest_width_range">请输入 %1$d–%2$d dp</string>
+    <string name="smallest_width_apply">应用</string>
+    <string name="smallest_width_running">正在应用</string>
+    <string name="smallest_width_reset">恢复系统默认</string>
+    <string name="smallest_width_failed">无法应用显示设置（%1$s）</string>
+    <string name="smallest_width_refresh_failed">系统界面已刷新，最小宽度恢复失败（%1$s）</string>
+    <string name="smallest_width_restart_summary">先检查并恢复已保存的 %1$d dp，再重启系统界面。此操作需要 Root 授权。</string>
     <string name="settings_appearance_icons">状态图标</string>
     <string name="settings_appearance_display">显示</string>
     <string name="card_battery_title">电池电量</string>
@@ -68,12 +80,12 @@
     <string name="ring_position_mobile">移动信号的位置</string>
     <string name="signal_mode_in_ring">环内</string>
     <string name="signal_mode_out_ring">环外</string>
-    <string name="stacked_signal_title">堆叠信号</string>
+    <string name="stacked_signal_title">堆叠信号（环内）</string>
     <string name="stacked_signal_summary">环外信号画成模块自己的两排点；关闭则交还 MagicOS 的原生信号格。</string>
     <string name="stack_label_title">网络类型样式</string>
     <string name="stack_label_left">单独显示</string>
     <string name="stack_label_above">信号上方</string>
-    <string name="screenshot_signal_title">信号堆叠（原信号样式）</string>
+    <string name="screenshot_signal_title">堆叠信号（原样式）</string>
     <string name="screenshot_signal_summary">双卡上下显示，数据卡信号圆点上方显示流量箭头</string>
     <string name="stack_style_title">堆叠风格</string>
     <string name="stack_style_dots">圆点副卡</string>
@@ -218,13 +230,13 @@
     <string name="shade_hide_bell_title">隐藏铃铛</string>
     <string name="shade_hide_bell_summary">移除通知面板（左侧下拉）大时间右侧的通知管理入口。</string>
     <string name="shade_lunar_title">显示农历</string>
-    <string name="shade_lunar_summary">在通知面板（左侧下拉）日期行后追加农历，不影响原日期显示。</string>
+    <string name="shade_lunar_summary">从屏幕左侧下拉，在通知栏日期后显示农历。</string>
     <string name="shade_weather_title">显示天气</string>
     <string name="shade_weather_click_title">点击效果</string>
     <string name="shade_weather_click_disabled">无响应</string>
     <string name="shade_weather_click_open_app">打开天气APP</string>
     <string name="shade_weather_click_native">保持原生操作</string>
-    <string name="shade_weather_summary">在通知面板（左侧下拉）中显示当前实时天气，支持位置与显示效果定制。</string>
+    <string name="shade_weather_summary">从屏幕左侧下拉，在通知栏日期后显示天气。</string>
 
 
 
@@ -428,10 +440,10 @@
     <string name="info_android_version">Android 版本</string>
     <string name="info_system_fingerprint">系统指纹</string>
 
-    <string name="backup_export_title">导出备份设置</string>
+    <string name="backup_export_title">导出备份</string>
     <string name="backup_export_summary">将当前模块完整配置导出为 JSON 文件</string>
-    <string name="backup_import_title">导入备份设置</string>
-    <string name="backup_import_summary">从外部 JSON 文件恢复设置并同步生效</string>
+    <string name="backup_import_title">导入备份</string>
+    <string name="backup_import_summary">从外部 JSON 文件恢复配置并同步生效</string>
     <string name="backup_export_success">备份已成功导出</string>
     <string name="backup_import_success">已成功导入 %1$d 项设置</string>
     <string name="backup_failed">备份或恢复失败：%1$s</string>
@@ -551,7 +563,7 @@
     <string name="replace_status_icon_title">替换状态图标</string>
     <string name="replace_status_icon_summary">闹钟、NFC、热点、VPN、蓝牙、静音、振动、勿扰、护眼、定位等状态图标换成内置风格</string>
     <string name="font_title">自定义字体</string>
-    <string name="font_summary_system">系统默认字体。点按选择字体文件（.ttf / .otf）。</string>
+    <string name="font_summary_system">当前三合一文字使用系统字体。点按选择字体文件（.ttf / .otf）。</string>
     <string name="font_installing">正在安装…</string>
     <string name="font_clear_title">恢复系统字体</string>
     <string name="font_clear_summary">移除已安装的字体文件，三合一文字回到系统字体。</string>

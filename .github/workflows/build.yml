@@ -17,11 +17,11 @@ on:
       versionName:
         description: versionName to stamp
         required: false
-        default: 1.2.8
+        default: 1.2.9
       versionCode:
         description: versionCode to stamp (must be higher than the installed one)
         required: false
-        default: '10208'
+        default: '10209'
 
 permissions:
   contents: write
@@ -134,7 +134,7 @@ jobs:
             IFS=. read -r major minor patch <<< "$name"
             code=$(( 10#${major:-0} * 10000 + 10#${minor:-0} * 100 + 10#${patch:-0} ))
           else
-            name="${INPUT_NAME:-1.2.8}"
+            name="${INPUT_NAME:-1.2.9}"
             IFS=. read -r major minor patch <<< "$name"
             code=$(( 10#${major:-0} * 10000 + 10#${minor:-0} * 100 + 10#${patch:-0} ))
           fi

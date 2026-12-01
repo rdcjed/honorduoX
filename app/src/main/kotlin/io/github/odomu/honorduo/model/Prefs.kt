@@ -1226,6 +1226,7 @@ object Prefs {
 
     const val KEY_IGNORE_UPDATE_VERSION = "ignore_update_version"
     const val KEY_APP_LANGUAGE = "app_language"
+    const val KEY_SMALLEST_DISPLAY_WIDTH = "smallest_display_width"
     const val APP_LANG_SYSTEM = 0
     const val APP_LANG_ZH = 1
     const val APP_LANG_EN = 2

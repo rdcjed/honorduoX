@@ -11,7 +11,9 @@
 
 package io.github.odomu.honorduo.ui.manager
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
@@ -25,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -126,7 +129,7 @@ fun rememberBackupManager(
 internal object ConfigBackupManager {
 
     private const val FILE_PREFIX = "HonorDuo_Backup_"
-    private const val BACKUP_VERSION = 1
+    private const val BACKUP_VERSION = 2
 
     fun createBackupFileName(): String {
         val date = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
@@ -143,18 +146,28 @@ internal object ConfigBackupManager {
         root.put("version", BACKUP_VERSION)
         root.put("timestamp", System.currentTimeMillis())
         root.put("package", context.packageName)
+        root.put("launcherIconHidden", isLauncherIconHidden(context))
 
         val data = JSONObject()
+        val types = JSONObject()
         for ((key, value) in all) {
             when (value) {
                 is Boolean -> data.put(key, value)
                 is Int -> data.put(key, value)
-                is Long -> data.put(key, value)
-                is Float -> data.put(key, value.toDouble())
+                is Long -> {
+                    data.put(key, value)
+                    types.put(key, "long")
+                }
+                is Float -> {
+                    data.put(key, value.toDouble())
+                    types.put(key, "float")
+                }
                 is String -> data.put(key, value)
+                is Set<*> -> data.put(key, JSONArray(value.filterIsInstance<String>()))
             }
         }
         root.put("preferences", data)
+        if (types.length() != 0) root.put("types", types)
         return root.toString(2)
     }
 
@@ -169,8 +182,10 @@ internal object ConfigBackupManager {
         } ?: throw IllegalArgumentException("Cannot open backup file")
 
         val root = JSONObject(jsonString)
+        require(root.optInt("version", 1) in 1..BACKUP_VERSION) { "Unsupported backup version" }
         val data = root.optJSONObject("preferences")
             ?: throw IllegalArgumentException("Invalid backup format: missing preferences object")
+        val types = root.optJSONObject("types")
 
         val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
         val editor = prefs.edit()
@@ -186,19 +201,57 @@ internal object ConfigBackupManager {
             val value = data.get(key)
             when (value) {
                 is Boolean -> editor.putBoolean(key, value)
-                is Int -> editor.putInt(key, value)
-                is Long -> editor.putLong(key, value)
-                is Double -> editor.putFloat(key, value.toFloat())
+                is Number -> when (types?.optString(key)) {
+                    "float" -> editor.putFloat(key, value.toFloat())
+                    "long" -> editor.putLong(key, value.toLong())
+                    else -> when (value) {
+                        is Int -> editor.putInt(key, value)
+                        is Long -> editor.putLong(key, value)
+                        else -> editor.putFloat(key, value.toFloat())
+                    }
+                }
                 is String -> editor.putString(key, value)
+                is JSONArray -> {
+                    editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
+                }
+                else -> continue
             }
             count++
         }
         // commit, not apply: the framework push below reads the file through a different
         // process and must see the restored values, not the ones it replaces.
-        editor.commit()
+        check(editor.commit()) { "Could not save restored preferences" }
+        if (root.has("launcherIconHidden")) {
+            setLauncherIconHidden(context, root.getBoolean("launcherIconHidden"))
+        }
 
         // Push restored preferences to the framework service and refresh active state
         repository.syncAllToFramework()
         return count
+    }
+}
+
+private fun launcherAlias(context: Context): ComponentName =
+    ComponentName(context.packageName, Prefs.LAUNCHER_ALIAS)
+
+internal fun isLauncherIconHidden(context: Context): Boolean = try {
+    context.packageManager.getComponentEnabledSetting(launcherAlias(context)) ==
+        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+} catch (_: Throwable) {
+    false
+}
+
+internal fun setLauncherIconHidden(context: Context, hidden: Boolean) {
+    try {
+        context.packageManager.setComponentEnabledSetting(
+            launcherAlias(context),
+            if (hidden) {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            },
+            PackageManager.DONT_KILL_APP,
+        )
+    } catch (_: Throwable) {
     }
 }

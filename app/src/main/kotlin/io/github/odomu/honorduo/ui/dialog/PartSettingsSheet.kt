@@ -62,6 +62,34 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
+
+@Composable
+internal fun TrioFontRows(
+    chosen: String,
+    installingFont: Boolean,
+    onChooseFont: () -> Unit,
+    onClearFont: (String) -> Unit,
+) {
+    ArrowPreference(
+        title = stringResource(R.string.font_title),
+        summary = when {
+            installingFont -> stringResource(R.string.font_installing)
+            chosen.isEmpty() -> stringResource(R.string.font_summary_system)
+            else -> File(chosen).name
+        },
+        insideMargin = SettingsItemMargin,
+        enabled = !installingFont,
+        onClick = onChooseFont,
+    )
+    ArrowPreference(
+        title = stringResource(R.string.font_clear_title),
+        summary = stringResource(if (chosen.isEmpty()) R.string.font_clear_summary_idle else R.string.font_clear_summary),
+        insideMargin = SettingsItemMargin,
+        enabled = chosen.isNotEmpty() && !installingFont,
+        onClick = { onClearFont(chosen) },
+    )
+}
 
 @Composable
 internal fun PartSettingsSheet(
@@ -74,6 +102,7 @@ internal fun PartSettingsSheet(
     onDismiss: () -> Unit,
     onDismissFinished: () -> Unit,
     onOpenTrioLayout: (() -> Unit)? = null,
+    trioFontSettings: (@Composable () -> Unit)? = null,
     preview: (@Composable () -> Unit)? = null,
     ringSettings: ModuleSettings = settings,
 ) {
@@ -132,6 +161,7 @@ internal fun PartSettingsSheet(
                             onClick = onOpenTrioLayout,
                         )
                     }
+                    if (part == SettingsPart.Trio) trioFontSettings?.invoke()
                     if (rows.isEmpty() && colors.isEmpty() && controls.isEmpty()) {
                         Text(
                             text = stringResource(R.string.drawing_settings_none),

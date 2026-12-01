@@ -14,6 +14,7 @@ package io.github.odomu.honorduo.ui.screen
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -91,6 +92,7 @@ import io.github.odomu.honorduo.ui.component.SectionList
 import io.github.odomu.honorduo.ui.control.SettingsPart
 import io.github.odomu.honorduo.ui.dialog.ColorDialog
 import io.github.odomu.honorduo.ui.dialog.PartSettingsSheet
+import io.github.odomu.honorduo.ui.dialog.TrioFontRows
 import io.github.odomu.honorduo.ui.dialog.ReleaseNotesDialog
 import io.github.odomu.honorduo.ui.dialog.ResetColorsDialog
 import io.github.odomu.honorduo.ui.dialog.RestartDialog
@@ -103,6 +105,7 @@ import io.github.odomu.honorduo.ui.manager.InstallResult
 import io.github.odomu.honorduo.ui.manager.RestartState
 import io.github.odomu.honorduo.ui.manager.SettingsStore
 import io.github.odomu.honorduo.ui.manager.SystemUiRestarter
+import io.github.odomu.honorduo.ui.manager.SmallestDisplayWidth
 import io.github.odomu.honorduo.ui.manager.UpdateState
 import io.github.odomu.honorduo.ui.manager.rememberBackupManager
 import kotlinx.coroutines.launch
@@ -215,7 +218,10 @@ fun SettingsScreen(repository: SettingsStore) {
     val msgFontNotAFont = stringResource(R.string.font_not_a_font)
     val msgFontFailed = stringResource(R.string.font_failed)
     val restartDone = stringResource(R.string.restart_done)
+    val widthRefreshFailed = stringResource(R.string.smallest_width_refresh_failed)
 
+    val activity = LocalActivity.current
+    val displayedLanguage = remember { repository.getAppLanguage() }
     val backupManager = rememberBackupManager(
         context = context,
         repository = repository,
@@ -223,6 +229,7 @@ fun SettingsScreen(repository: SettingsStore) {
         onImportSuccess = { count ->
             settings = repository.read()
             showMessage(String.format(msgBackupImportSuccess, count))
+            if (repository.getAppLanguage() != displayedLanguage) activity?.recreate()
         },
         onError = { message -> showMessage(String.format(msgBackupFailed, message)) },
     )
@@ -234,7 +241,8 @@ fun SettingsScreen(repository: SettingsStore) {
 
     // Same reasoning as the updater: the dialog can be dismissed mid-kill, and a
     // root prompt that outlives the dialog still has to land somewhere.
-    val restarter = remember { SystemUiRestarter() }
+    val smallestWidth = remember(repository) { SmallestDisplayWidth(repository) }
+    val restarter = remember(smallestWidth) { SystemUiRestarter(smallestWidth) }
     DisposableEffect(restarter) { onDispose { restarter.dispose() } }
 
     // Single funnel: apply the write, then re-read so the preview never shows a
@@ -313,11 +321,24 @@ fun SettingsScreen(repository: SettingsStore) {
         }
     }
 
+    val trioFontSettings: @Composable () -> Unit = {
+        TrioFontRows(
+            chosen = settingsState.value.fontPath,
+            installingFont = installingFont,
+            onChooseFont = { fontPicker.launch(arrayOf("*/*")) },
+            onClearFont = { fontPath ->
+                update { it.setFontPath("") }
+                scope.launch { GlyphFontInstaller.remove(fontPath) }
+            },
+        )
+    }
+
     // The kill lands on System UI, not on this process, so the confirmation
     // outlives the dialog and has to be shown from here.
     LaunchedEffect(restarter.state) {
-        if (restarter.state is RestartState.Done) {
-            showMessage(restartDone)
+        val state = restarter.state
+        if (state is RestartState.Done) {
+            showMessage(state.widthError?.let { String.format(widthRefreshFailed, it) } ?: restartDone)
             restarting = false
         }
     }
@@ -365,7 +386,7 @@ fun SettingsScreen(repository: SettingsStore) {
                 bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                 onBack = closeAppearance,
             ) {
-                appearanceSettingsTab(settingsState.value) { block -> update(block) }
+                appearanceSettingsTab(settingsState.value, smallestWidth) { block -> update(block) }
             }
         } else {
             Scaffold(
@@ -469,6 +490,7 @@ fun SettingsScreen(repository: SettingsStore) {
                                     update = { block -> update(block) },
                                     onEditColor = { role -> editing = role },
                                     onResetColors = { resettingColors = true },
+                                    trioFontSettings = trioFontSettings,
                                     snapshotForStyle = { style -> repository.readForStyle(style) },
                                 )
 
@@ -485,12 +507,6 @@ fun SettingsScreen(repository: SettingsStore) {
                                     repository = repository,
                                     service = serviceState.value,
                                     updater = updater,
-                                    installingFont = installingFont,
-                                    onChooseFont = { fontPicker.launch(arrayOf("*/*")) },
-                                    onClearFont = { fontPath ->
-                                        update { it.setFontPath("") }
-                                        scope.launch { GlyphFontInstaller.remove(fontPath) }
-                                    },
                                     onOpenLogs = { showingLogs = true },
                                     onOpenAboutPage = { showingAboutPage = true },
                                 ) { block -> update(block) }
@@ -551,6 +567,7 @@ fun SettingsScreen(repository: SettingsStore) {
             RestartDialog(
                 controller = restarter,
                 show = restarting,
+                savedWidth = if (restarting) smallestWidth.savedWidth() else null,
                 onDismiss = { restarting = false },
             )
 
@@ -567,6 +584,7 @@ fun SettingsScreen(repository: SettingsStore) {
                     onResetColors = { resettingColors = true },
                     onDismiss = { activeSettingPart = null },
                     onDismissFinished = { activeSettingPart = null },
+                    trioFontSettings = trioFontSettings,
                     onOpenTrioLayout = if (activePart == SettingsPart.Trio) {
                         {
                             activeSettingPart = null

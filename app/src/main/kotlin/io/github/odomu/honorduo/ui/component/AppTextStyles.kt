@@ -1,6 +1,7 @@
 package io.github.odomu.honorduo.ui.component
 
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
@@ -21,7 +22,7 @@ internal fun compactAppTextStyles(): TextStyles {
         headline2 = defaults.headline2.labelSize(),
         title1 = defaults.title1.labelSize(),
         title2 = defaults.title2.labelSize(),
-        title3 = defaults.title3.labelSize(),
-        title4 = defaults.title4.labelSize(),
+        title3 = defaults.title3.copy(fontSize = 20.sp, lineHeight = 26.sp),
+        title4 = defaults.title4.copy(fontSize = 18.sp, lineHeight = 24.sp),
     )
 }

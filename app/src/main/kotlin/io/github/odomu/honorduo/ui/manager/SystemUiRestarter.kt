@@ -39,6 +39,17 @@ import kotlinx.coroutines.withContext
  */
 private const val ROOT_SHELL = "su"
 
+internal fun runRootCommand(command: String): String {
+    val process = ProcessBuilder(ROOT_SHELL, "-c", command)
+        .redirectErrorStream(true)
+        .start()
+    // Drain the merged pipe before waiting so a full pipe cannot block the command.
+    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    val exit = process.waitFor()
+    check(exit == 0) { output.ifBlank { "$ROOT_SHELL exited with code $exit" } }
+    return output
+}
+
 /** Everything the restart sheet can be showing. */
 internal sealed interface RestartState {
     /** Nothing asked yet, or the sheet was closed after a finished attempt. */
@@ -48,7 +59,7 @@ internal sealed interface RestartState {
     data object Running : RestartState
 
     /** The kill was accepted, which is as much as the shell can report. */
-    data object Done : RestartState
+    data class Done(val widthError: String?) : RestartState
 
     /**
      * @param detail the shell's own words — a refusal code, or the `IOException`
@@ -61,7 +72,7 @@ internal sealed interface RestartState {
 /**
  * Owns the one-shot "restart System UI" action.
  */
-internal class SystemUiRestarter {
+internal class SystemUiRestarter(private val smallestWidth: SmallestDisplayWidth) {
 
     var state: RestartState by mutableStateOf(RestartState.Idle)
         private set
@@ -88,32 +99,17 @@ internal class SystemUiRestarter {
         if (state is RestartState.Running) return
         state = RestartState.Running
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { killSystemUi() } }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val widthError = runCatching { smallestWidth.reapplySaved() }.exceptionOrNull()
+                    runRootCommand("killall ${Prefs.SYSTEMUI_PACKAGE}")
+                    RestartState.Done(widthError?.let { it.message ?: it.javaClass.simpleName })
+                }
+            }
             state = result.fold(
-                onSuccess = { RestartState.Done },
+                onSuccess = { it },
                 onFailure = { RestartState.Failed(it.message?.takeIf(String::isNotBlank)) },
             )
         }
-    }
-
-    /**
-     * Runs `su -c "killall com.android.systemui"` and insists on a zero status.
-     *
-     * `su -c` rather than feeding commands into a bare `su`: the exit status
-     * then belongs to the command that matters, so a refusal at the
-     * authorisation prompt and a failure of the kill itself are both visible as
-     * a non-zero code, and neither has to be guessed at from the output.
-     *
-     * stdout and stderr are merged and drained *before* waiting, because a
-     * shell that fills its unread pipe blocks on write forever and `waitFor`
-     * would never return.
-     */
-    private fun killSystemUi() {
-        val process = ProcessBuilder(ROOT_SHELL, "-c", "killall ${Prefs.SYSTEMUI_PACKAGE}")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        val exit = process.waitFor()
-        check(exit == 0) { output.ifBlank { "$ROOT_SHELL exited with code $exit" } }
     }
 }

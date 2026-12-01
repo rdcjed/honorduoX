@@ -50,6 +50,8 @@ internal object NotifCenterHook {
     private const val WEATHER_PACKAGE = "com.hihonor.android.totemweather"
 
     @Volatile private var sTimeManager: WeakReference<Any>? = null
+    @Volatile private var clockDateOwner: WeakReference<Any>? = null
+    private var configuredDateFlags = -1
 
     fun install(module: XposedModule, cl: ClassLoader): Int {
         var n = 0
@@ -80,6 +82,9 @@ internal object NotifCenterHook {
         val interactor = Refl.cls(CLS_NOTIF_INTERACTOR, cl) ?: return 0
         val method = Refl.methodNamed(interactor, "getCurrentClockDate", 1) ?: return 0
         return SystemUiHook.hook(module, method, "honorduo-notif-date") { chain ->
+            chain.thisObject?.let { owner ->
+                if (clockDateOwner?.get() !== owner) clockDateOwner = WeakReference(owner)
+            }
             val line = chain.proceed() as? String
             val a = ModuleConfig.appearance()
             if (!a.enabled || line.isNullOrEmpty() || (!a.shadeLunar && !a.shadeWeather)) {
@@ -297,30 +302,42 @@ internal object NotifCenterHook {
     }
 
     fun onConfigChanged(a: StatusAppearance) {
-        logDebug("onConfigChanged: shadeWeather=${a.shadeWeather}, shadeLunar=${a.shadeLunar}")
         HiddenViews.applyAll(a)
-        refreshDateLine()
+        val flags = (if (a.shadeLunar) 1 else 0) or
+            (if (a.shadeWeather) (a.shadeWeatherStyle + 1) shl 1 else 0)
+        if (flags != configuredDateFlags) {
+            val previous = configuredDateFlags
+            configuredDateFlags = flags
+            if (previous != -1 || flags != 0) refreshDateLine()
+        }
     }
 
     /** A new weather reading landed; updates the date line immediately. */
     fun onWeatherChanged() {
-        logDebug("onWeatherChanged received, refreshing date line")
-        refreshDateLine()
+        if (ModuleConfig.appearance().shadeWeather) refreshDateLine()
     }
 
     /**
      * Recomposes the date line via TimeManager time tick.
      */
     private fun refreshDateLine() {
+        dateCacheOut = null
         runCatching {
             val manager = timeManager() ?: return@runCatching
             Refl.methodNamed(manager.javaClass, "updateNextTimeMinute", 1)?.invoke(manager, 0L)
-            Refl.methodNamed(manager.javaClass, "updateNextTimeSecond", 1)?.invoke(manager, 0L)
         }
     }
 
     private fun timeManager(): Any? {
         sTimeManager?.get()?.let { return it }
+        clockDateOwner?.get()?.let { owner ->
+            val delegate = Refl.get(Refl.field(owner.javaClass, "timeManager\$delegate"), owner)
+            val manager = delegate?.let { Refl.invoke(Refl.methodNamed(it.javaClass, "getValue", 0), it) }
+            if (manager != null) {
+                sTimeManager = WeakReference(manager)
+                return manager
+            }
+        }
         val loader = StatusState.appContext()?.classLoader ?: return null
         val dependency = Refl.cls("com.android.systemui.plugins.Dependency", loader) ?: return null
         val managerClass = Refl.cls("com.android.systemui.time.TimeManager", loader) ?: return null

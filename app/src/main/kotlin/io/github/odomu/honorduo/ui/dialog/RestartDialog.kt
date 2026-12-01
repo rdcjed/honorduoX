@@ -37,6 +37,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun RestartDialog(
     controller: SystemUiRestarter,
     show: Boolean,
+    savedWidth: Int?,
     onDismiss: () -> Unit,
 ) {
     val state = controller.state
@@ -45,7 +46,8 @@ internal fun RestartDialog(
     OverlayDialog(
         show = show,
         title = stringResource(R.string.restart_title),
-        summary = stringResource(R.string.restart_summary),
+        summary = if (savedWidth == null) stringResource(R.string.restart_summary)
+        else stringResource(R.string.smallest_width_restart_summary, savedWidth),
         onDismissRequest = { if (!running) onDismiss() },
     ) {
         Column(
