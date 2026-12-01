@@ -377,17 +377,6 @@ fun SettingsScreen(repository: SettingsStore) {
                     updater.check()
                 },
             )
-        } else if (activeSettingPart == SettingsPart.Appearance) {
-            val closeAppearance = { activeSettingPart = null }
-            BackHandler(onBack = closeAppearance)
-            SettingsPage(
-                titleRes = R.string.section_appearance,
-                isTop = true,
-                bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                onBack = closeAppearance,
-            ) {
-                appearanceSettingsTab(settingsState.value, smallestWidth) { block -> update(block) }
-            }
         } else {
             Scaffold(
                 bottomBar = {
@@ -572,7 +561,14 @@ fun SettingsScreen(repository: SettingsStore) {
             )
 
             val activePart = activeSettingPart
-            if (activePart != null) {
+            if (activePart == SettingsPart.Appearance) {
+                AppearanceSettingsSheet(
+                    settings = settingsState.value,
+                    smallestWidth = smallestWidth,
+                    onDismiss = { activeSettingPart = null },
+                    update = { block -> update(block) },
+                )
+            } else if (activePart != null) {
                 var previewScene by rememberSaveable { mutableStateOf(PreviewScene.Normal) }
                 val isDark = isSystemInDarkTheme()
                 PartSettingsSheet(

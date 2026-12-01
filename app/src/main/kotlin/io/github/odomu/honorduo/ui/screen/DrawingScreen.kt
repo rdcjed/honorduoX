@@ -304,10 +304,10 @@ private fun DrawingEditorCard(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DrawingSection(R.string.section_feature_switches, PaddingValues(0.dp)) {
-            ContentControlRow(ContentControl.Enabled, settings, update)
-            ContentControlRow(ContentControl.MergeIcons, settings, update)
-            ContentControlRow(ContentControl.AntiBurnIn, settings, update)
-            ContentControlRow(ContentControl.EffectiveScope, settings, update)
+            ContentControlRow(ContentControl.Enabled, settings, update, showIcon = true)
+            ContentControlRow(ContentControl.MergeIcons, settings, update, showIcon = true)
+            ContentControlRow(ContentControl.AntiBurnIn, settings, update, showIcon = true)
+            ContentControlRow(ContentControl.EffectiveScope, settings, update, showIcon = true)
         }
 
         DrawingSection(R.string.section_merge_style) {

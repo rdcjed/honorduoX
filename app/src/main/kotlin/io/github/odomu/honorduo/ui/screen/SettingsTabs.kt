@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +52,8 @@ import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.ui.component.ActivatedContainer
+import io.github.odomu.honorduo.ui.component.LocalCompactSettings
+import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.component.ActivatedContainerDark
 import io.github.odomu.honorduo.ui.component.ActivatedContent
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
@@ -80,6 +84,17 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.DpSize
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -135,6 +150,7 @@ private data class SettingsLink(
     @StringRes val title: Int,
     @StringRes val summary: Int,
     @DrawableRes val icon: Int,
+    val color: Color = Color(0xFF3485D4),
     val open: () -> Unit,
 )
 
@@ -150,9 +166,9 @@ internal fun LazyListScope.settingsTab(
     ) { onOpenPart(SettingsPart.Trio) }
     val backup = listOf(
         SettingsLink(R.string.backup_export_title, R.string.settings_export_summary,
-            R.drawable.ic_lucide_share, onExportBackup),
+            R.drawable.ic_lucide_share, open = onExportBackup),
         SettingsLink(R.string.backup_import_title, R.string.settings_import_summary,
-            R.drawable.ic_lucide_rotate_ccw, onImportBackup),
+            R.drawable.ic_lucide_rotate_ccw, color = Color(0xFF21A28E), open = onImportBackup),
     )
 
     item(key = "settings-search") {
@@ -216,7 +232,17 @@ internal fun LazyListScope.settingsTab(
         return
     }
     val statusBar = STATUS_BAR_ENTRIES.map { entry ->
-        SettingsLink(entry.title, entry.summary, entry.icon) { onOpenPart(entry.part) }
+        val color = when (entry.part) {
+            SettingsPart.Battery -> Color(0xFF258044)
+            SettingsPart.Wifi -> Color(0xFF168C9E)
+            SettingsPart.Mobile -> Color(0xFFDC7541)
+            SettingsPart.Clock -> Color(0xFF9953C7)
+            SettingsPart.Readouts -> Color(0xFFC4841E)
+            SettingsPart.Type -> Color(0xFF735DC2)
+            SettingsPart.Shade -> Color(0xFF21A28E)
+            else -> Color(0xFF3485D4)
+        }
+        SettingsLink(entry.title, entry.summary, entry.icon, color) { onOpenPart(entry.part) }
     }
     settingsLinkSection(R.string.settings_group_trio, listOf(trio), columns = 1)
     settingsLinkSection(R.string.settings_group_status_bar, statusBar, columns = 2)
@@ -242,6 +268,7 @@ private fun LazyListScope.settingsLinkSection(
                         title = stringResource(entry.title),
                         summary = stringResource(entry.summary),
                         icon = ImageVector.vectorResource(entry.icon),
+                        iconColor = entry.color,
                         onClick = entry.open,
                         modifier = Modifier.weight(1f),
                         showChevron = columns == 1,
@@ -261,6 +288,42 @@ private fun LazyListScope.settingsGroupTitle(@StringRes title: Int) {
             text = stringResource(title),
             insideMargin = PaddingValues(start = 8.dp, top = 7.dp, end = 8.dp, bottom = 2.dp),
         )
+    }
+}
+
+@Composable
+internal fun AppearanceSettingsSheet(
+    settings: ModuleSettings,
+    smallestWidth: SmallestDisplayWidth,
+    onDismiss: () -> Unit,
+    update: ((SettingsStore) -> Unit) -> Unit,
+) {
+    val density = LocalDensity.current
+    val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val backdrop = rememberLayerBackdrop()
+    OverlayBottomSheet(
+        show = true,
+        modifier = Modifier.layerBackdrop(backdrop),
+        title = stringResource(R.string.section_appearance),
+        insideMargin = DpSize(12.dp, 6.dp),
+        onDismissRequest = onDismiss,
+        onDismissFinished = onDismiss,
+    ) {
+        CompositionLocalProvider(
+            LocalDropdownBackdrop provides backdrop,
+            LocalCompactSettings provides true,
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(max = (windowHeight - topInset - 64.dp).coerceAtLeast(0.dp))
+                    .padding(bottom = bottomInset),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                appearanceSettingsTab(settings, smallestWidth, update)
+            }
+        }
     }
 }
 

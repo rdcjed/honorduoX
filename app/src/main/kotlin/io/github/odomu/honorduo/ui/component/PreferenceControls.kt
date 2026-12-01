@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +50,10 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
-val SettingsItemMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+internal val LocalCompactSettings = staticCompositionLocalOf { false }
+
+val SettingsItemMargin: PaddingValues
+    @Composable get() = PaddingValues(horizontal = 16.dp, vertical = if (LocalCompactSettings.current) 4.dp else 8.dp)
 
 internal val ActivatedContainer = Color(0xFFE4F9E5)
 internal val ActivatedContent = Color(0xFF101010)
@@ -96,6 +100,7 @@ fun SettingTile(
     title: String,
     summary: String,
     icon: ImageVector,
+    iconColor: Color = MiuixTheme.colorScheme.primary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showChevron: Boolean = false,
@@ -110,12 +115,11 @@ fun SettingTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                modifier = Modifier.size(30.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(17.dp),
-                    tint = MiuixTheme.colorScheme.primary)
+                    tint = iconColor)
             }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.SemiBold,
@@ -250,9 +254,9 @@ fun IntSlider(
             steps = ((max - min) / step - 1).coerceAtLeast(0),
             insideMargin = PaddingValues(
                 start = 16.dp,
-                top = 7.dp,
+                top = if (LocalCompactSettings.current) 3.dp else 7.dp,
                 end = if (hasReset) 48.dp else 16.dp,
-                bottom = 7.dp,
+                bottom = if (LocalCompactSettings.current) 3.dp else 7.dp,
             ),
         )
 

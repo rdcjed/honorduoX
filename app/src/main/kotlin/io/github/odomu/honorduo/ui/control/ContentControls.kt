@@ -12,6 +12,8 @@
 package io.github.odomu.honorduo.ui.control
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,7 @@ import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
 import io.github.odomu.honorduo.ui.component.GlassMultiDropdownPreference
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
+import io.github.odomu.honorduo.ui.component.LocalCompactSettings
 import io.github.odomu.honorduo.ui.dialog.zoneLabelRes
 import io.github.odomu.honorduo.ui.manager.SettingsStore
 import io.github.odomu.honorduo.ui.render.IconZones
@@ -248,6 +251,45 @@ internal fun contentControlsFor(part: SettingsPart): List<ContentControl> =
 
 @Composable
 internal fun ContentControlRow(
+    control: ContentControl,
+    settings: ModuleSettings,
+    update: ((SettingsStore) -> Unit) -> Unit,
+    ringSettings: ModuleSettings = settings,
+    showIcon: Boolean = false,
+) {
+    if (!showIcon) {
+        ContentControlBody(control, settings, update, ringSettings)
+        return
+    }
+    androidx.compose.foundation.layout.Row(
+        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Box(
+            modifier = androidx.compose.ui.Modifier.padding(start = 16.dp, end = 0.dp),
+        ) {
+            val dark = io.github.odomu.honorduo.ui.component.isDarkTheme()
+            val (drawable, light, night) = when (control) {
+                ContentControl.Enabled -> Triple(R.drawable.ic_menu_power, 0xFF3485D4, 0xFF83BCF1)
+                ContentControl.MergeIcons -> Triple(R.drawable.ic_lucide_circle_dot, 0xFF9953C7, 0xFFD3A0F0)
+                ContentControl.AntiBurnIn -> Triple(R.drawable.ic_menu_shield, 0xFF21A28E, 0xFF80D6C6)
+                ContentControl.EffectiveScope -> Triple(R.drawable.ic_menu_scope, 0xFFDC7541, 0xFFFFB493)
+                else -> Triple(null, 0L, 0L)
+            }
+            io.github.odomu.honorduo.ui.component.MenuIcon(
+                control.owner,
+                drawable = drawable,
+                color = if (drawable == null) null else androidx.compose.ui.graphics.Color(if (dark) night else light),
+            )
+        }
+        androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+            ContentControlBody(control, settings, update, ringSettings)
+        }
+    }
+}
+
+@Composable
+private fun ContentControlBody(
     control: ContentControl,
     settings: ModuleSettings,
     update: ((SettingsStore) -> Unit) -> Unit,
@@ -1179,7 +1221,7 @@ private fun ContentToggle(
             checked = checked,
             title = stringResource(title),
             summary = summaryRes?.let { stringResource(it) },
-            insideMargin = insideMargin,
+            insideMargin = if (LocalCompactSettings.current) SettingsItemMargin else insideMargin,
             onCheckedChange = onChange,
         )
     }

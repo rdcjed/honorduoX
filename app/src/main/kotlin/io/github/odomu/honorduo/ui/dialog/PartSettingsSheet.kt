@@ -45,6 +45,7 @@ import io.github.odomu.honorduo.ui.component.BackgroundChip
 import io.github.odomu.honorduo.ui.component.IntSlider
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
+import io.github.odomu.honorduo.ui.component.LocalCompactSettings
 import io.github.odomu.honorduo.ui.component.Swatch
 import io.github.odomu.honorduo.ui.control.ContentControlRow
 import io.github.odomu.honorduo.ui.control.SettingsPart
@@ -133,7 +134,10 @@ internal fun PartSettingsSheet(
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {
-        CompositionLocalProvider(LocalDropdownBackdrop provides sheetBackdrop) {
+        CompositionLocalProvider(
+            LocalDropdownBackdrop provides sheetBackdrop,
+            LocalCompactSettings provides true,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
