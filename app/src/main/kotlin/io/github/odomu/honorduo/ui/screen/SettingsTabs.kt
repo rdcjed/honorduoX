@@ -162,7 +162,7 @@ internal fun LazyListScope.settingsTab(
     onImportBackup: () -> Unit,
 ) {
     val trio = SettingsLink(
-        R.string.settings_trio_title, R.string.settings_trio_summary, R.drawable.ic_lucide_circle_dot,
+        R.string.settings_trio_title, R.string.settings_trio_summary, R.drawable.ic_card_trio,
     ) { onOpenPart(SettingsPart.Trio) }
     val backup = listOf(
         SettingsLink(R.string.backup_export_title, R.string.settings_export_summary,

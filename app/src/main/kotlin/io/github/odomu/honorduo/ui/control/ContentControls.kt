@@ -266,7 +266,6 @@ internal fun ContentControlRow(
             val dark = io.github.odomu.honorduo.ui.component.isDarkTheme()
             val (drawable, light, night) = when (control) {
                 ContentControl.Enabled -> Triple(R.drawable.ic_menu_power, 0xFF3485D4, 0xFF83BCF1)
-                ContentControl.MergeIcons -> Triple(R.drawable.ic_lucide_circle_dot, 0xFF9953C7, 0xFFD3A0F0)
                 ContentControl.AntiBurnIn -> Triple(R.drawable.ic_menu_shield, 0xFF21A28E, 0xFF80D6C6)
                 ContentControl.EffectiveScope -> Triple(R.drawable.ic_menu_scope, 0xFFDC7541, 0xFFFFB493)
                 else -> Triple(null, 0L, 0L)

@@ -21,7 +21,7 @@ internal fun MenuIcon(part: SettingsPart, drawable: Int? = null, color: Color? =
         SettingsPart.Readouts -> Triple(R.drawable.ic_card_readouts, 0xFFC4841E, 0xFFF1C77B)
         SettingsPart.Type -> Triple(R.drawable.ic_card_type, 0xFF735DC2, 0xFFB9A8F0)
         SettingsPart.Shade -> Triple(R.drawable.ic_lucide_sliders_horizontal, 0xFF21A28E, 0xFF80D6C6)
-        SettingsPart.Trio -> Triple(R.drawable.ic_lucide_circle_dot, 0xFF9953C7, 0xFFD3A0F0)
+        SettingsPart.Trio -> Triple(R.drawable.ic_card_trio, 0xFF9953C7, 0xFFD3A0F0)
         else -> Triple(R.drawable.ic_card_appearance, 0xFF3485D4, 0xFF83BCF1)
     }
     Icon(
