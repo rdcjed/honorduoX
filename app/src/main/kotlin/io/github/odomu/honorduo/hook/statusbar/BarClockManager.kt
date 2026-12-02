@@ -244,6 +244,7 @@ internal object BarClockManager {
             lunarGap = a.clockLunarGap * density, rowGap = a.clockRowGap * density,
             availableWidth = availableWidth,
         )
+        view.timeColor = a.clockTimeColor(isDark, ink)
         view.digitColors = if (isDark) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight
     }
 

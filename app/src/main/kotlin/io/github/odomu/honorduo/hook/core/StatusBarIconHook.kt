@@ -47,6 +47,17 @@ internal object StatusBarIconHook {
         "stat_sys_data_bluetooth",
         "stat_sys_data_bluetooth_connected",
     )
+    private val BLUETOOTH_DEVICE_PREFIXES = listOf(
+        "ic_hnstatusbar_bluetooth_device_",
+        "ic_hnstatusbar_bluetooth_battery",
+        "ic_hnstatusbar_earphone_battery",
+        "ic_hnstatusbar_earservices_battery",
+        "ic_hnstatusbar_loudspeaker_battery",
+        "ic_hnstatusbar_magicpencil_battery",
+        "stat_sys_data_bluetooth_register_",
+        "stat_sys_data_bluetooth_unregister_",
+        "stat_sys_data_bluetooth_voice_",
+    )
 
     /** Dynamic switch state for Wi-Fi icon replacement. */
     @Volatile
@@ -74,7 +85,7 @@ internal object StatusBarIconHook {
 
     private val sWifiCache = ConcurrentHashMap<String, Bitmap>()
     private val wifiSignal = Regex("""stat_sys_(?:charged_)?wifi(?:\d|\dplus|\d_plus|\d_\d(?:plus)?)?_signal_([0-4])(?:_fully)?""")
-    private val wifiDrawables = WeakHashMap<StatusWifiDrawable, Unit>()
+    private val recolorableDrawables = WeakHashMap<Drawable, Unit>()
     private val sStatusCache = ConcurrentHashMap<String, Bitmap>()
     private val RES_ID_ENTRY_CACHE = ConcurrentHashMap<Int, String>()
     private const val EMPTY_ENTRY_SENTINEL = ""
@@ -161,7 +172,7 @@ internal object StatusBarIconHook {
         sStatusEnabled = replaceStatus
         sHideAlarm = hideAlarm
         sHideBluetooth = hideBluetooth
-        val drawables = synchronized(wifiDrawables) { wifiDrawables.keys.toList() }
+        val drawables = synchronized(recolorableDrawables) { recolorableDrawables.keys.toList() }
         drawables.forEach { it.invalidateSelf() }
     }
 
@@ -169,7 +180,7 @@ internal object StatusBarIconHook {
      * Look up replacement drawable by matching resource entry name against asset catalogs.
      */
     private fun lookup(resources: Resources, resId: Int, wifiOnly: Boolean, original: Drawable?): Drawable? {
-        if (original is StatusWifiDrawable) return null
+        if (original is StatusWifiDrawable || original is StatusBluetoothDrawable) return null
         if (resId ushr 24 != 0x7f && !sWifiEnabled && !sStatusEnabled && !sHideAlarm && !sHideBluetooth) return null
         val cached = RES_ID_ENTRY_CACHE[resId]
         if (cached == EMPTY_ENTRY_SENTINEL) return null
@@ -182,9 +193,19 @@ internal object StatusBarIconHook {
         // whatever this returns, and one with no intrinsic size collapses the slot
         // instead of leaving a gap where the icon was.
         if (!wifiOnly) {
-            val hide = (sHideAlarm && entry in ALARM_ENTRIES) ||
-                (sHideBluetooth && entry in BLUETOOTH_ENTRIES)
+            val bluetooth = entry in BLUETOOTH_ENTRIES
+            val hide = (sHideAlarm && entry in ALARM_ENTRIES) || (sHideBluetooth && bluetooth)
             if (hide) return Color.TRANSPARENT.toDrawable()
+            if (original != null) {
+                val device = (entry.startsWith("ic_hnstatusbar_") || entry.startsWith("stat_sys_data_bluetooth_")) &&
+                    BLUETOOTH_DEVICE_PREFIXES.any { entry.startsWith(it) }
+                if (bluetooth || device) {
+                    val source = if (sStatusEnabled && bluetooth) {
+                        getIcon(ASSET_STATUS_PREFIX, entry, sStatusCache)?.toDrawable(resources) ?: original
+                    } else original
+                    return track(StatusBluetoothDrawable(source, device))
+                }
+            }
         }
 
         if (entry.startsWith("stat_sys_") && "wifi" in entry) {
@@ -193,9 +214,7 @@ internal object StatusBarIconHook {
                 val source = if (sWifiEnabled) {
                     getIcon(ASSET_WIFI_PREFIX, entry, sWifiCache)?.toDrawable(resources) ?: original
                 } else original
-                return StatusWifiDrawable(source, level).also {
-                    synchronized(wifiDrawables) { wifiDrawables[it] = Unit }
-                }
+                return track(StatusWifiDrawable(source, level))
             }
         }
 
@@ -214,6 +233,11 @@ internal object StatusBarIconHook {
         }
 
         return null
+    }
+
+    private fun track(drawable: Drawable): Drawable {
+        synchronized(recolorableDrawables) { recolorableDrawables[drawable] = Unit }
+        return drawable
     }
 
     /**

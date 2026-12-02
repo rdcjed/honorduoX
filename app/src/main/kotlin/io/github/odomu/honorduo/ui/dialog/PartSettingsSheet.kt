@@ -42,6 +42,7 @@ import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.StatusState
 import io.github.odomu.honorduo.ui.component.BackgroundChip
+import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.IntSlider
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
@@ -63,34 +64,17 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.io.File
 
-@Composable
-internal fun TrioFontRows(
-    chosen: String,
-    installingFont: Boolean,
-    onChooseFont: () -> Unit,
-    onClearFont: (String) -> Unit,
-) {
-    ArrowPreference(
-        title = stringResource(R.string.font_title),
-        summary = when {
-            installingFont -> stringResource(R.string.font_installing)
-            chosen.isEmpty() -> stringResource(R.string.font_summary_system)
-            else -> File(chosen).name
-        },
-        insideMargin = SettingsItemMargin,
-        enabled = !installingFont,
-        onClick = onChooseFont,
-    )
-    ArrowPreference(
-        title = stringResource(R.string.font_clear_title),
-        summary = stringResource(if (chosen.isEmpty()) R.string.font_clear_summary_idle else R.string.font_clear_summary),
-        insideMargin = SettingsItemMargin,
-        enabled = chosen.isNotEmpty() && !installingFont,
-        onClick = { onClearFont(chosen) },
-    )
-}
+private val dependentControls = mapOf(
+    ContentControl.BoltAnimEnabled to listOf(ContentControl.BoltAnim),
+    ContentControl.Temperature to listOf(ContentControl.TempChargingOnly),
+    ContentControl.Current to listOf(ContentControl.CurrentUnit, ContentControl.CurrentPositive),
+    ContentControl.BtBatteryMode to listOf(ContentControl.BtBatteryStyle),
+    ContentControl.ClockWeekday to listOf(ContentControl.ClockWeekdayFormat),
+    ContentControl.ClockWeather to listOf(ContentControl.ClockWeatherStyle),
+    ContentControl.ShadeWeather to listOf(ContentControl.ShadeWeatherStyle, ContentControl.ShadeWeatherClick),
+)
+private val childControls = dependentControls.values.flatten().toSet()
 
 @Composable
 internal fun PartSettingsSheet(
@@ -103,7 +87,6 @@ internal fun PartSettingsSheet(
     onDismiss: () -> Unit,
     onDismissFinished: () -> Unit,
     onOpenTrioLayout: (() -> Unit)? = null,
-    trioFontSettings: (@Composable () -> Unit)? = null,
     preview: (@Composable () -> Unit)? = null,
     ringSettings: ModuleSettings = settings,
 ) {
@@ -114,8 +97,6 @@ internal fun PartSettingsSheet(
     val colors = when (part) {
         SettingsPart.Battery ->
             listOf(RoleColor.Low, RoleColor.Charging, RoleColor.Critical)
-        SettingsPart.Readouts ->
-            listOf(RoleColor.HighTemp)
         else -> part.part?.let(::roleColorsForPart).orEmpty()
     }
     val density = LocalDensity.current
@@ -154,8 +135,19 @@ internal fun PartSettingsSheet(
                     if (part == SettingsPart.Shade) {
                         rows.forEach { SliderRow(it, settings, update) }
                     }
-                    controls.filterNot { it == ContentControl.WifiStyleSwitch }.forEach { control ->
+                    controls.filterNot {
+                        it == ContentControl.WifiStyleSwitch || it in childControls
+                    }.forEach { control ->
                         ContentControlRow(control, settings, update, ringSettings)
+                        val children = dependentControls[control]
+                        if (children != null) {
+                            DependentSettings {
+                                children.forEach { ContentControlRow(it, settings, update, ringSettings) }
+                                if (control == ContentControl.Temperature && settings.perfTemp) {
+                                    TemperatureAlertSettings(settings, a.roleColorsTemp, update, onEditColor)
+                                }
+                            }
+                        }
                     }
                     if (onOpenTrioLayout != null) {
                         ArrowPreference(
@@ -165,7 +157,6 @@ internal fun PartSettingsSheet(
                             onClick = onOpenTrioLayout,
                         )
                     }
-                    if (part == SettingsPart.Trio) trioFontSettings?.invoke()
                     if (rows.isEmpty() && colors.isEmpty() && controls.isEmpty()) {
                         Text(
                             text = stringResource(R.string.drawing_settings_none),
@@ -183,38 +174,19 @@ internal fun PartSettingsSheet(
                             onCheckedChange = { value -> update { it.setRoleColors(value) } },
                         )
                         if (a.roleColors) {
-                            IntSlider(
-                                value = settings.lowThreshold,
-                                min = Prefs.MIN_LOW_THRESHOLD,
-                                max = Prefs.MAX_LOW_THRESHOLD,
-                                title = stringResource(R.string.low_threshold_title),
-                                summary = stringResource(R.string.low_threshold_summary),
-                                enabled = true,
-                                onValueChange = { value -> update { it.setLowThreshold(value) } },
-                                onReset = { update { it.setLowThreshold(Prefs.DEF_LOW_THRESHOLD) } },
-                            )
-                        }
-                    }
-                    if (part == SettingsPart.Readouts && settings.perfTemp) {
-                        SwitchPreference(
-                            checked = a.roleColorsTemp,
-                            title = stringResource(R.string.color_role_temp_title),
-                            summary = stringResource(R.string.color_role_temp_summary),
-                            insideMargin = SettingsItemMargin,
-                            onCheckedChange = { value -> update { it.setRoleColorsTemp(value) } },
-                        )
-                        if (a.roleColorsTemp) {
-                            IntSlider(
-                                value = settings.tempThreshold,
-                                min = Prefs.MIN_TEMP_THRESHOLD,
-                                max = Prefs.MAX_TEMP_THRESHOLD,
-                                title = stringResource(R.string.temp_threshold_title),
-                                summary = stringResource(R.string.temp_threshold_summary),
-                                valueTextSuffix = "℃",
-                                enabled = true,
-                                onValueChange = { value -> update { it.setTempThreshold(value) } },
-                                onReset = { update { it.setTempThreshold(Prefs.DEF_TEMP_THRESHOLD) } },
-                            )
+                            DependentSettings {
+                                IntSlider(
+                                    value = settings.lowThreshold,
+                                    min = Prefs.MIN_LOW_THRESHOLD,
+                                    max = Prefs.MAX_LOW_THRESHOLD,
+                                    title = stringResource(R.string.low_threshold_title),
+                                    summary = stringResource(R.string.low_threshold_summary),
+                                    enabled = true,
+                                    onValueChange = { value -> update { it.setLowThreshold(value) } },
+                                    onReset = { update { it.setLowThreshold(Prefs.DEF_LOW_THRESHOLD) } },
+                                )
+                                if (a.glyph) colors.forEach { RoleColorRow(it, settings, onEditColor) }
+                            }
                         }
                     }
 
@@ -226,13 +198,7 @@ internal fun PartSettingsSheet(
                         }
                     }
 
-                    val showColors = when (part) {
-                        SettingsPart.Battery -> a.glyph && a.roleColors
-                        SettingsPart.Readouts -> settings.perfTemp && a.roleColorsTemp
-                        SettingsPart.Clock, SettingsPart.Bolt -> true
-                        else -> false
-                    }
-                    if (showColors) {
+                    if (part == SettingsPart.Clock || part == SettingsPart.Bolt) {
                         if (part == SettingsPart.Clock) {
                             ArrowPreference(
                                 title = stringResource(R.string.clock_digit_colors_title),
@@ -241,20 +207,7 @@ internal fun PartSettingsSheet(
                                 onClick = { showDigitColorDialog = true },
                             )
                         }
-                        colors.forEach { role ->
-                            ArrowPreference(
-                                title = stringResource(role.labelRes),
-                                summary = stringResource(R.string.color_field_summary),
-                                insideMargin = SettingsItemMargin,
-                                startAction = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Swatch(colorFor(settings, role, onDark = true))
-                                        Swatch(colorFor(settings, role, onDark = false))
-                                    }
-                                },
-                                onClick = { onEditColor(role) },
-                            )
-                        }
+                        colors.forEach { RoleColorRow(it, settings, onEditColor) }
                     }
 
                     if (part == SettingsPart.Battery || part == SettingsPart.Clock || part == SettingsPart.Bolt || (part == SettingsPart.Readouts && a.roleColorsTemp)) {
@@ -282,6 +235,54 @@ internal fun PartSettingsSheet(
     }
 }
 
+@Composable
+private fun TemperatureAlertSettings(
+    settings: ModuleSettings,
+    alertEnabled: Boolean,
+    update: ((SettingsStore) -> Unit) -> Unit,
+    onEditColor: (RoleColor) -> Unit,
+) {
+    SwitchPreference(
+        checked = alertEnabled,
+        title = stringResource(R.string.color_role_temp_title),
+        summary = stringResource(R.string.color_role_temp_summary),
+        insideMargin = SettingsItemMargin,
+        onCheckedChange = { value -> update { it.setRoleColorsTemp(value) } },
+    )
+    if (alertEnabled) {
+        DependentSettings {
+            IntSlider(
+                value = settings.tempThreshold,
+                min = Prefs.MIN_TEMP_THRESHOLD,
+                max = Prefs.MAX_TEMP_THRESHOLD,
+                title = stringResource(R.string.temp_threshold_title),
+                summary = stringResource(R.string.temp_threshold_summary),
+                valueTextSuffix = "℃",
+                enabled = true,
+                onValueChange = { value -> update { it.setTempThreshold(value) } },
+                onReset = { update { it.setTempThreshold(Prefs.DEF_TEMP_THRESHOLD) } },
+            )
+            RoleColorRow(RoleColor.HighTemp, settings, onEditColor)
+        }
+    }
+}
+
+@Composable
+private fun RoleColorRow(role: RoleColor, settings: ModuleSettings, onEditColor: (RoleColor) -> Unit) {
+    ArrowPreference(
+        title = stringResource(role.labelRes),
+        summary = stringResource(R.string.color_field_summary),
+        insideMargin = SettingsItemMargin,
+        startAction = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Swatch(colorFor(settings, role, onDark = true))
+                Swatch(colorFor(settings, role, onDark = false))
+            }
+        },
+        onClick = { onEditColor(role) },
+    )
+}
+
 /**
  * Dedicated modal dialog for customizing per-character time colors.
  */
@@ -296,7 +297,12 @@ internal fun ClockDigitColorDialog(
     val sample = StatusState.sClockBarText.ifEmpty { StatusState.sClockText }.ifEmpty { "19:41:05" }
     val colors = if (onDark) settings.clockDigitColorsOnDark else settings.clockDigitColorsOnLight
     val selectedColor = colors.getOrElse(selected) { 0 }
-    val defaultInk = if (onDark) Color.White else Color.Black
+    val timeColor = colorFor(settings, RoleColor.ClockTime, onDark)
+    val defaultInk = when {
+        timeColor != Prefs.DEF_COLOR_CLOCK -> Color(timeColor)
+        onDark -> Color.White
+        else -> Color.Black
+    }
 
     OverlayDialog(
         show = true,

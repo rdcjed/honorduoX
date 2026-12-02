@@ -31,6 +31,7 @@ enum class RoleColor(val labelRes: Int) {
     Charging(R.string.color_charging_title),
     Critical(R.string.color_critical_title),
     HighTemp(R.string.color_high_temp_title),
+    ClockTime(R.string.color_clock_time_title),
     ClockWeekday(R.string.color_clock_weekday_title),
     ClockDate(R.string.color_clock_date_title),
     ClockLunar(R.string.color_clock_lunar_title),
@@ -45,6 +46,7 @@ fun colorFor(settings: ModuleSettings, role: RoleColor, onDark: Boolean): Int =
         RoleColor.Critical -> if (onDark) settings.criticalOnDark else settings.criticalOnLight
         RoleColor.Low -> if (onDark) settings.lowOnDark else settings.lowOnLight
         RoleColor.Charging -> if (onDark) settings.chargingOnDark else settings.chargingOnLight
+        RoleColor.ClockTime -> if (onDark) settings.clockTimeColorOnDark else settings.clockTimeColorOnLight
         RoleColor.ClockWeekday -> if (onDark) settings.clockWeekdayColorOnDark else settings.clockWeekdayColorOnLight
         RoleColor.ClockDate -> if (onDark) settings.clockDateColorOnDark else settings.clockDateColorOnLight
         RoleColor.ClockLunar -> if (onDark) settings.clockLunarColorOnDark else settings.clockLunarColorOnLight
@@ -58,7 +60,8 @@ fun defaultColorFor(role: RoleColor, onDark: Boolean): Int =
         RoleColor.Low -> if (onDark) Prefs.DEF_COLOR_LOW_ON_DARK else Prefs.DEF_COLOR_LOW_ON_LIGHT
         RoleColor.Charging -> if (onDark) Prefs.DEF_COLOR_CHARGING_ON_DARK else Prefs.DEF_COLOR_CHARGING_ON_LIGHT
         RoleColor.HighTemp -> if (onDark) Prefs.DEF_COLOR_HIGH_TEMP_ON_DARK else Prefs.DEF_COLOR_HIGH_TEMP_ON_LIGHT
-        RoleColor.ClockWeekday, RoleColor.ClockDate, RoleColor.ClockLunar, RoleColor.ClockWeather -> Prefs.DEF_COLOR_CLOCK
+        RoleColor.ClockTime, RoleColor.ClockWeekday, RoleColor.ClockDate,
+        RoleColor.ClockLunar, RoleColor.ClockWeather -> Prefs.DEF_COLOR_CLOCK
     }
 
 /**
@@ -72,6 +75,10 @@ fun ColorDialog(
     onDismiss: () -> Unit,
 ) {
     var onDark by remember { mutableStateOf(false) }
+    val selectedColor = colorFor(settings, role, onDark)
+    val paletteColor = if (role == RoleColor.ClockTime && selectedColor == Prefs.DEF_COLOR_CLOCK) {
+        if (onDark) Color.White else Color.Black
+    } else Color(selectedColor)
 
     OverlayDialog(
         show = true,
@@ -96,7 +103,7 @@ fun ColorDialog(
                 ) { onDark = true }
             }
             ColorPalette(
-                color = Color(colorFor(settings, role, onDark)),
+                color = paletteColor,
                 onColorChanged = { picked -> onPick(onDark, picked.toArgb()) },
                 modifier = Modifier.padding(top = 8.dp),
             )

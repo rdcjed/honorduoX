@@ -776,7 +776,9 @@ internal fun slidersForEditor(part: SettingsPart): List<SliderSpec> = when (part
 internal fun roleColorsForPart(part: IconZones.Part): List<RoleColor> = when (part) {
     IconZones.Part.VALUE -> listOf(RoleColor.Low, RoleColor.Critical)
     IconZones.Part.BOLT -> listOf(RoleColor.Charging)
-    IconZones.Part.CLOCK -> listOf(RoleColor.ClockWeekday, RoleColor.ClockDate, RoleColor.ClockLunar, RoleColor.ClockWeather)
+    IconZones.Part.CLOCK -> listOf(
+        RoleColor.ClockTime, RoleColor.ClockWeekday, RoleColor.ClockDate, RoleColor.ClockLunar, RoleColor.ClockWeather,
+    )
     else -> emptyList()
 }
 

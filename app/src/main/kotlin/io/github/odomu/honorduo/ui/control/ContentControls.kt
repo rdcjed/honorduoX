@@ -24,6 +24,7 @@ import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.ReadoutPlacement
 import io.github.odomu.honorduo.ui.dialog.ClockPatternControl
 import io.github.odomu.honorduo.model.StatusAppearance
+import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
 import io.github.odomu.honorduo.ui.component.GlassMultiDropdownPreference
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
@@ -44,11 +45,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
  * ("where is this drawn?"). Size, weight and colour rows live in [geometrySliders] and
  * come after these, in their own groups.
  *
- * Only one placement choice is left, and only one piece has it: the network type's
- * "show it beside the ring". Every other piece is placed or released - add it to a third
- * and it is drawn there, do not and MagicOS keeps its own icon - so the old "signal in ring /
- * out of ring" switch, and the "stacked signal" style that went with it, were asking the
- * user to choose between states the layout already decides.
+ * Signal placement determines which of its settings are available in the drawer.
  */
 
 /**
@@ -101,8 +98,6 @@ internal enum class ContentControl(val owner: SettingsPart) {
      * the row, not a second component.
      */
     Mobile(SettingsPart.Mobile),
-    ScreenshotSignal(SettingsPart.Mobile),
-    DataSim(SettingsPart.Mobile),
     /**
      * The out-of-ring rendering: the module's own stacked reading, or MagicOS' icon.
      *
@@ -111,9 +106,13 @@ internal enum class ContentControl(val owner: SettingsPart) {
      * the position row it depends on.
      */
     Stacked(SettingsPart.Mobile),
-    MobileActivity(SettingsPart.Mobile),
+    StackStyle(SettingsPart.Mobile),
     Sim1(SettingsPart.Mobile),
     Sim2(SettingsPart.Mobile),
+    RingStackStyle(SettingsPart.Mobile),
+    MobileActivity(SettingsPart.Mobile),
+    DataSim(SettingsPart.Mobile),
+    HideSim2(SettingsPart.Mobile),
     Value(SettingsPart.Battery),
     Percent(SettingsPart.Battery),
     /**
@@ -139,15 +138,6 @@ internal enum class ContentControl(val owner: SettingsPart) {
     ShowOutType(SettingsPart.Type),
     NetworkSpeedPosition(SettingsPart.Readouts),
     Power(SettingsPart.Readouts),
-    StackStyle(SettingsPart.Mobile),
-    /**
-     * How the ring draws its two stacked rows: along its arc or as flat horizontal rows.
-     *
-     * Owned by the signal card: it changes only which shape the signal reading takes,
-     * never where it is placed. Only the ring has an arc to follow, so the row is gated
-     * on that arrangement.
-     */
-    RingStackStyle(SettingsPart.Mobile),
     StackLabel(SettingsPart.Type),
     /**
      * The type steps aside while Wi-Fi is up.
@@ -200,6 +190,8 @@ internal enum class ContentControl(val owner: SettingsPart) {
     ClockStyle(SettingsPart.Clock),
     HideAlarmIcon(SettingsPart.Appearance),
     HideBluetoothIcon(SettingsPart.Appearance),
+    BluetoothIconColor(SettingsPart.Appearance),
+    BluetoothDeviceIconColor(SettingsPart.Appearance),
     /**
      * The green camera/mic privacy dot at the right of the bar.
      *
@@ -215,8 +207,6 @@ internal enum class ContentControl(val owner: SettingsPart) {
      */
     CapsuleNoScale(SettingsPart.Appearance),
     CapsuleThreeCentre(SettingsPart.Trio),
-    /** Native secondary-SIM icon removal; owned by the signal card. */
-    HideSim2(SettingsPart.Mobile),
     /** Native 5G/4G label removal; owned by the type card. */
     HideNetType(SettingsPart.Type),
     FiveGaStyle(SettingsPart.Type),
@@ -246,8 +236,13 @@ internal fun contentControlsFor(part: SettingsPart): List<ContentControl> =
                 ContentControl.BoltAnimEnabled,
                 ContentControl.BoltAnim,
             ))
-        matchesOwner
+        matchesOwner && it !in signalPositionChildren
     }
+
+private val signalPositionChildren = setOf(
+    ContentControl.Stacked, ContentControl.StackStyle, ContentControl.Sim1,
+    ContentControl.Sim2, ContentControl.RingStackStyle,
+)
 
 @Composable
 internal fun ContentControlRow(
@@ -321,16 +316,6 @@ private fun ContentControlBody(
         TypePositionControl(settings, update, zonesAllowed = a.slotted)
         return
     }
-    if (control == ContentControl.Mobile) {
-        SignalPositionControl(settings, update)
-    }
-    if (control == ContentControl.Sim1 && a.slotted) {
-        SignalCardPositionControl(IconZones.Part.SIM_1, settings, update, visible = signalInsideRing(a))
-    }
-    if (control == ContentControl.Sim2 && a.slotted) {
-        SignalCardPositionControl(IconZones.Part.SIM_2, settings, update, visible = signalInsideRing(a))
-    }
-
     when (control) {
         ContentControl.Enabled -> ContentToggle(settings.enabled, R.string.master_module_title,
             null, emptyList(), insideMargin = HomeSwitchMargin) { value -> update { it.setEnabled(value) } }
@@ -402,18 +387,10 @@ private fun ContentControlBody(
         ) { index ->
             update { it.setWifiStyleOptions(index, settings.wifiStyleSwitch && index != Prefs.WIFI_STYLE_ORIGINAL) }
         }
-        ContentControl.WifiIconColor -> {
-            // Retain the saved IDs from the test build so existing colors keep their meaning.
-            val colors = listOf(0, 2, 3, 4)
-            ContentChoice(
-                selected = colors.indexOf(settings.wifiIconColor).coerceAtLeast(0),
-                title = R.string.wifi_icon_color_title,
-                summaryRes = R.string.wifi_icon_color_summary,
-                options = listOf(R.string.wifi_color_auto, R.string.wifi_color_blue,
-                    R.string.wifi_color_green, R.string.wifi_color_pink),
-                dependencies = emptyList(),
-            ) { index -> update { it.setWifiIconColor(colors[index]) } }
-        }
+        ContentControl.WifiIconColor ->
+            IconColorChoice(settings.wifiIconColor, R.string.wifi_icon_color_title, R.string.wifi_icon_color_summary) {
+                value -> update { it.setWifiIconColor(value) }
+            }
         ContentControl.WifiStyleSwitch -> ContentToggle(
             checked = settings.wifiStyleSwitch,
             title = R.string.wifi_style_switch_title,
@@ -437,53 +414,59 @@ private fun ContentControlBody(
             summaryRes = R.string.replace_status_icon_summary,
             dependencies = emptyList(),
         ) { value -> update { it.setReplaceStatusIcon(value) } }
-        ContentControl.Mobile -> Unit
-        ContentControl.ScreenshotSignal -> ContentToggle(
-            checked = settings.screenshotSignal,
-            title = R.string.screenshot_signal_title,
-            summaryRes = R.string.screenshot_signal_summary,
-            dependencies = listOf(settings.enabled to R.string.master_module_title),
-        ) { value -> update { it.setScreenshotSignal(value) } }
-        ContentControl.DataSim -> ContentToggle(a.dataSimOnly, R.string.data_sim_only_title,
-            null, emptyList()) { value -> update { it.setDataSimOnly(value) } }
-        ContentControl.Stacked -> ContentToggle(
-            checked = a.stackedSignal,
-            title = R.string.stacked_signal_title,
-            summaryRes = R.string.stacked_signal_summary,
-            dependencies = listOf(a.signalOutOfRing to R.string.ring_position_mobile),
-        ) { value -> update { it.setStackedSignal(value) } }
-        ContentControl.MobileActivity -> if (a.signalOutOfRing && !a.screenshotSignal) {
-            ContentToggle(
-                checked = settings.showMobileActivity,
-                title = R.string.show_mobile_activity_title,
-                summaryRes = R.string.show_mobile_activity_summary,
-                dependencies = listOf(true to R.string.ring_position_mobile),
-            ) { value -> update { it.setShowMobileActivity(value) } }
-        } else Unit
-        // A row that is placed in the layout is shown because it is placed, so its
-        // switch would only argue with the placement: it stays hidden until the row is
-        // removed again, which is the same rule removal already follows.
-        ContentControl.Sim1 -> {
-            if (!a.hasRingPart(Prefs.PART_SIM_1)) {
-                ContentToggle(
-                    checked = a.showSim1,
-                    title = R.string.show_sim_1_title,
-                    summaryRes = null,
-                    dependencies = listOf(a.mobile to R.string.show_mobile_title) +
-                        (signalInsideRing(a) to R.string.ring_position_mobile),
-                ) { value -> update { it.setShowSim1(value) } }
+        ContentControl.Mobile -> {
+            val outside = settings.screenshotSignal || settings.signalMode == Prefs.SIGNAL_OUT_RING
+            SignalPositionControl(outside, settings.enabled, update)
+            DependentSettings {
+                if (outside) {
+                    ContentControlRow(ContentControl.Stacked, settings, update)
+                    ContentControlRow(ContentControl.StackStyle, settings, update)
+                } else {
+                    ContentControlRow(ContentControl.Sim1, settings, update)
+                    ContentControlRow(ContentControl.Sim2, settings, update)
+                    ContentControlRow(ContentControl.RingStackStyle, settings, update)
+                }
             }
         }
-        ContentControl.Sim2 -> {
-            if (!a.hasRingPart(Prefs.PART_SIM_2)) {
-                ContentToggle(
-                    checked = a.showSim2,
-                    title = R.string.show_sim_2_title,
-                    summaryRes = null,
-                    dependencies = listOf(a.mobile to R.string.show_mobile_title) +
-                        (signalInsideRing(a) to R.string.ring_position_mobile),
-                ) { value -> update { it.setShowSim2(value) } }
-            }
+        ContentControl.DataSim -> ContentToggle(a.dataSimOnly, R.string.data_sim_only_title,
+            null, emptyList()) { value -> update { it.setDataSimOnly(value) } }
+        ContentControl.Stacked -> SwitchPreference(
+            checked = settings.screenshotSignal || settings.stackedSignal,
+            title = stringResource(R.string.stacked_signal_title),
+            summary = stringResource(R.string.stacked_signal_summary),
+            insideMargin = SettingsItemMargin,
+            enabled = settings.enabled,
+            onCheckedChange = { value -> update { it.setOutsideSignalStack(value) } },
+        )
+        ContentControl.MobileActivity -> {
+            val automatic = settings.screenshotSignal
+            SwitchPreference(
+                checked = automatic || settings.showMobileActivity,
+                title = stringResource(R.string.show_mobile_activity_title),
+                summary = stringResource(
+                    if (automatic) R.string.show_mobile_activity_automatic else R.string.show_mobile_activity_summary,
+                ),
+                insideMargin = SettingsItemMargin,
+                enabled = a.signalOutOfRing && !automatic,
+                onCheckedChange = { value -> update { it.setShowMobileActivity(value) } },
+            )
+        }
+        ContentControl.Sim1, ContentControl.Sim2 -> {
+            val first = control == ContentControl.Sim1
+            val part = if (first) IconZones.Part.SIM_1 else IconZones.Part.SIM_2
+            val placed = a.hasRingPart(IconZones.encodePart(part))
+            val editable = signalInsideRing(a)
+            SignalCardPositionControl(part, settings, update, enabled = editable)
+            // A placed row is already visible. Its position controls removal.
+            SwitchPreference(
+                checked = placed || if (first) settings.showSim1 else settings.showSim2,
+                title = stringResource(if (first) R.string.show_sim_1_title else R.string.show_sim_2_title),
+                insideMargin = SettingsItemMargin,
+                enabled = editable && !placed,
+                onCheckedChange = { value ->
+                    update { if (first) it.setShowSim1(value) else it.setShowSim2(value) }
+                },
+            )
         }
         ContentControl.Value -> ContentToggle(a.value, R.string.show_value_title, null, emptyList()) { value -> update { it.setShowValue(value) } }
         ContentControl.Percent -> ContentToggle(
@@ -579,6 +562,14 @@ private fun ContentControlBody(
             summaryRes = R.string.hide_bluetooth_icon_summary,
             dependencies = listOf(settings.enabled to R.string.master_module_title),
         ) { value -> update { it.setHideBluetoothIcon(value) } }
+        ContentControl.BluetoothIconColor ->
+            IconColorChoice(settings.bluetoothIconColor, R.string.bluetooth_icon_color_title) {
+                value -> update { it.setBluetoothIconColor(value) }
+            }
+        ContentControl.BluetoothDeviceIconColor ->
+            IconColorChoice(settings.bluetoothDeviceIconColor, R.string.bluetooth_device_icon_color_title) {
+                value -> update { it.setBluetoothDeviceIconColor(value) }
+            }
         ContentControl.HidePrivacyChip -> ContentToggle(
             checked = settings.hidePrivacyChip,
             title = R.string.hide_privacy_chip_title,
@@ -719,23 +710,22 @@ private fun ContentControlBody(
                 emptyList(),
             ) { value -> update { it.setStackLabel(value) } }
         }
-        // With one card both styles draw the same row, so the choice changes nothing.
-        ContentControl.StackStyle ->
-            if (!a.dataSimOnly) {
-                ContentChoice(
-                    settings.stackStyle, R.string.stack_style_title, null,
-                    listOf(R.string.stack_style_dots, R.string.stack_style_rows),
-                    listOf(a.stackedOut() to R.string.stacked_signal_title),
-                ) { value -> update { it.setStackStyle(value) } }
-            }
-        ContentControl.RingStackStyle ->
-            if (a.ring) {
-                ContentChoice(
-                    settings.ringStackStyle, R.string.ring_stack_style_title, null,
-                    listOf(R.string.ring_stack_arc, R.string.ring_stack_flat),
-                    listOf(a.ring to R.string.trio_style_ring),
-                ) { value -> update { it.setRingStackStyle(value) } }
-            }
+        ContentControl.StackStyle -> {
+            val style = if (settings.screenshotSignal) Prefs.STACK_STYLE_ROWS else settings.stackStyle
+            val styles = listOf(Prefs.STACK_STYLE_ROWS, Prefs.STACK_STYLE_DOTS)
+            ContentChoice(
+                styles.indexOf(style), R.string.stack_style_title, null,
+                listOf(R.string.stack_style_rows, R.string.stack_style_dots),
+                dependencies = emptyList(),
+                enabled = settings.enabled && (settings.screenshotSignal || settings.stackedSignal),
+            ) { index -> update { it.setOutsideSignalStack(true, styles[index]) } }
+        }
+        ContentControl.RingStackStyle -> ContentChoice(
+            settings.ringStackStyle, R.string.ring_stack_style_title, null,
+            listOf(R.string.ring_stack_arc, R.string.ring_stack_flat),
+            dependencies = emptyList(),
+            enabled = a.ring,
+        ) { value -> update { it.setRingStackStyle(value) } }
         ContentControl.TempChargingOnly -> ContentToggle(
             checked = settings.perfTempChargingOnly,
             title = R.string.perf_temp_charging_only_title,
@@ -877,19 +867,18 @@ private fun ContentControlBody(
  */
 @Composable
 private fun SignalPositionControl(
-    settings: ModuleSettings,
+    outside: Boolean,
+    enabled: Boolean,
     update: ((SettingsStore) -> Unit) -> Unit,
 ) {
-    val outside = settings.signalMode == Prefs.SIGNAL_OUT_RING
     ContentChoice(
         selected = if (outside) 1 else 0,
         title = R.string.ring_position_mobile,
         summaryRes = null,
         options = listOf(R.string.signal_mode_in_ring, R.string.signal_mode_out_ring),
-        dependencies = listOf(settings.enabled to R.string.master_title),
-        onChange = { value ->
-            update { it.setSignalMode(if (value == 1) Prefs.SIGNAL_OUT_RING else Prefs.SIGNAL_IN_RING) }
-        },
+        dependencies = emptyList(),
+        enabled = enabled,
+        onChange = { value -> update { it.setMobileSignalPosition(value == 1) } },
     )
 }
 
@@ -921,9 +910,8 @@ private fun SignalCardPositionControl(
     part: IconZones.Part,
     settings: ModuleSettings,
     update: ((SettingsStore) -> Unit) -> Unit,
-    visible: Boolean,
+    enabled: Boolean,
 ) {
-    if (!visible) return
     val id = IconZones.encodePart(part)
     val twin = if (part == IconZones.Part.SIM_1) IconZones.Part.SIM_2 else IconZones.Part.SIM_1
     val twinId = IconZones.encodePart(twin)
@@ -963,7 +951,8 @@ private fun SignalCardPositionControl(
             R.string.drawing_hint_bottom,
             R.string.drawing_hint_right,
         ),
-        dependencies = listOf(settings.enabled to R.string.master_title),
+        dependencies = emptyList(),
+        enabled = enabled,
         blockedIndices = blocked,
         onChange = { value ->
             val targetZone = if (value in 1..targetZones.size) targetZones[value - 1] else null
@@ -1207,6 +1196,29 @@ private fun RingPositionControl(
  * (whose options name the slots). Miuix drops the description line entirely when
  * the summary is null, so the row is not left with an empty second line.
  */
+@Composable
+private fun IconColorChoice(
+    color: Int,
+    title: Int,
+    summary: Int? = null,
+    onChange: (Int) -> Unit,
+) {
+    val options = listOf(
+        Prefs.ICON_COLOR_SYSTEM to R.string.wifi_color_auto,
+        Prefs.ICON_COLOR_DEEP_BLUE to R.string.wifi_color_blue,
+        Prefs.ICON_COLOR_SKY_BLUE to R.string.wifi_color_sky_blue,
+        Prefs.ICON_COLOR_GREEN to R.string.wifi_color_green,
+        Prefs.ICON_COLOR_PINK to R.string.wifi_color_pink,
+    )
+    ContentChoice(
+        selected = options.indexOfFirst { it.first == color }.coerceAtLeast(0),
+        title = title,
+        summaryRes = summary,
+        options = options.map { it.second },
+        dependencies = emptyList(),
+    ) { index -> onChange(options[index].first) }
+}
+
 @Composable
 private fun ContentToggle(
     checked: Boolean,

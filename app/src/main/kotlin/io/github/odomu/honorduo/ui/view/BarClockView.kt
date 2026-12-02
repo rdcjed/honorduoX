@@ -49,6 +49,7 @@ internal class BarClockView(context: Context) : View(context) {
          * changes nothing else, and an array cannot be compared with `==` in that early-out.
          */
         var digitColors: IntArray = IntArray(0)
+        var timeColor: Int = Prefs.DEF_COLOR_CLOCK
         var geometryVersion: Long = 0
             private set
 
@@ -88,10 +89,11 @@ internal class BarClockView(context: Context) : View(context) {
             if (time.isEmpty()) return
             paint.getTextBounds(time, 0, time.length, bounds)
             timeInkLeft = x + bounds.left
+            val timeInk = if (timeColor != Prefs.DEF_COLOR_CLOCK) timeColor else inkFallback
             var cursor = x
             for (i in time.indices) {
                 val picked = if (i < digitColors.size) digitColors[i] else 0
-                paint.color = if (picked != 0) picked else inkFallback
+                paint.color = if (picked != 0) picked else timeInk
                 val advance = paint.measureText(time, i, i + 1)
                 canvas.drawText(time, i, i + 1, cursor, baseline, paint)
                 cursor += advance

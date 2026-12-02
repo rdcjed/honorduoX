@@ -562,10 +562,11 @@ internal object RingRenderer {
         TEXT.textAlign = Paint.Align.CENTER
         TEXT.textSize = fitted
         if (part == Prefs.PART_CLOCK) {
+            val onDark = isDarkBackground(fg)
             drawTimeGlyphs(
                 c, TEXT, text, 0f, baseline,
-                if (isDarkBackground(fg)) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight,
-                fg,
+                if (onDark) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight,
+                a.clockTimeColor(onDark, fg),
             )
         } else {
             val tempIsHigh = a.roleColorsTemp && part == Prefs.PART_TEMP && StatusState.sBatteryHot
@@ -581,7 +582,7 @@ internal object RingRenderer {
     private fun drawRingFlankWifi(
         c: Canvas, wifiLevel: Int, foreground: Int, a: StatusAppearance, isLeft: Boolean,
     ) {
-        val fg = WifiIconRenderer.color(a.wifiIconColor, a, foreground) ?: foreground
+        val fg = StatusIconPalette.color(a.wifiIconColor, a, foreground) ?: foreground
         val cx = IconGeometry.B_CX
         val cy = IconGeometry.B_CY
         val inactive = withAlpha(fg, a.trackAlpha)
@@ -950,7 +951,7 @@ internal object RingRenderer {
     private val WIFI_STYLE_PAINT = Paint(Paint.ANTI_ALIAS_FLAG)
 
     internal fun drawWifiArcs(c: Canvas, level: Int, foreground: Int, a: StatusAppearance) {
-        val fg = WifiIconRenderer.color(a.wifiIconColor, a, foreground) ?: foreground
+        val fg = StatusIconPalette.color(a.wifiIconColor, a, foreground) ?: foreground
         if (a.wifiStyleSwitch || a.wifiIconStyle != Prefs.WIFI_STYLE_ORIGINAL) {
             val halfWidth = IconGeometry.W_INK_W / 2f
             val halfHeight = IconGeometry.W_INK_H / 2f

@@ -319,9 +319,37 @@ class SettingsStore(val context: Context) {
     fun setSignalMode(value: Int) = writeStyled(style(), Prefs.KEY_SIGNAL_MODE) { e, k ->
         e.putInt(k, value.coerceIn(Prefs.MIN_SIGNAL_MODE, Prefs.MAX_SIGNAL_MODE)) }
 
-    /** Out of ring, draw the module's own reading rather than handing the icon back. */
-    fun setStackedSignal(value: Boolean) = writeStyled(style(), Prefs.KEY_STACKED_SIGNAL) { e, k ->
-        e.putBoolean(k, value) }
+    fun setMobileSignalPosition(outside: Boolean) {
+        val current = read()
+        if (outside == (current.screenshotSignal || current.signalMode == Prefs.SIGNAL_OUT_RING)) return
+        val stacked = current.screenshotSignal || current.stackedSignal
+        val stackStyle = if (current.screenshotSignal) Prefs.STACK_STYLE_ROWS else current.stackStyle
+        val position = if (outside) Prefs.SIGNAL_OUT_RING else Prefs.SIGNAL_IN_RING
+        writeMobileSignalOptions(current.trioStyle, position, stacked, stackStyle)
+    }
+
+    fun setOutsideSignalStack(enabled: Boolean, selectedStyle: Int? = null) {
+        val current = read()
+        val stackStyle = selectedStyle
+            ?: if (current.screenshotSignal) Prefs.STACK_STYLE_ROWS else current.stackStyle
+        writeMobileSignalOptions(current.trioStyle, Prefs.SIGNAL_OUT_RING, enabled, stackStyle)
+    }
+
+    private fun writeMobileSignalOptions(arrangement: Int, position: Int, stacked: Boolean, stackStyle: Int) {
+        // The two-row menu choice uses the original-style renderer. Keep the existing
+        // keys so importing or opening a legacy configuration never rewrites it.
+        val screenshot = position == Prefs.SIGNAL_OUT_RING && stacked && stackStyle == Prefs.STACK_STYLE_ROWS
+        val write: (SharedPreferences.Editor) -> Unit = { editor ->
+            editor.putInt(Prefs.styledKey(Prefs.KEY_SIGNAL_MODE, arrangement), position)
+            editor.putBoolean(Prefs.styledKey(Prefs.KEY_STACKED_SIGNAL, arrangement), stacked)
+            editor.putInt(Prefs.KEY_STACK_STYLE, stackStyle)
+            editor.putBoolean(Prefs.KEY_SCREENSHOT_SIGNAL, screenshot)
+        }
+        preferences().edit(commit = true) { write(this) }
+        push(write)
+        notifyModule()
+    }
+
     fun setShowMobileActivity(value: Boolean) = writeStyled(style(), Prefs.KEY_SHOW_MOBILE_ACTIVITY) { e, k ->
         e.putBoolean(k, value) }
 
@@ -357,7 +385,11 @@ class SettingsStore(val context: Context) {
         }
         notifyModule()
     }
-    fun setWifiIconColor(value: Int) = writeInt(Prefs.KEY_WIFI_ICON_COLOR, value)
+    fun setWifiIconColor(value: Int) = writeInt(Prefs.KEY_WIFI_ICON_COLOR, Prefs.normalizeIconColor(value))
+    fun setBluetoothIconColor(value: Int) =
+        writeInt(Prefs.KEY_BLUETOOTH_ICON_COLOR, Prefs.normalizeIconColor(value))
+    fun setBluetoothDeviceIconColor(value: Int) =
+        writeInt(Prefs.KEY_BLUETOOTH_DEVICE_ICON_COLOR, Prefs.normalizeIconColor(value))
     fun setNetworkSpeedScale(value: Int) = writeInt(Prefs.KEY_NETWORK_SPEED_SCALE, value)
     fun setNetworkSpeedPosition(value: Int) = writeInt(Prefs.KEY_NETWORK_SPEED_POSITION, value)
     fun setStatusIconScale(value: Int) = writeInt(Prefs.KEY_STATUS_ICON_SCALE, value)
@@ -381,7 +413,6 @@ class SettingsStore(val context: Context) {
     fun setHideBluetoothIcon(value: Boolean) = writeBoolean(Prefs.KEY_HIDE_BLUETOOTH_ICON, value)
     fun setHidePrivacyChip(value: Boolean) = writeBoolean(Prefs.KEY_HIDE_PRIVACY_CHIP, value)
     fun setHideSim2(value: Boolean) = writeBoolean(Prefs.KEY_HIDE_SIM2, value)
-    fun setScreenshotSignal(value: Boolean) = writeBoolean(Prefs.KEY_SCREENSHOT_SIGNAL, value)
     fun setHideNetType(value: Boolean) = writeBoolean(Prefs.KEY_HIDE_NET_TYPE, value)
     fun setFiveGaStyle(value: Int) = writeInt(Prefs.KEY_FIVE_GA_STYLE, value)
     fun setCapsuleThreeCentre(value: Boolean) = writeBoolean(Prefs.KEY_CAPSULE_THREE_CENTRE, value)
@@ -432,6 +463,8 @@ class SettingsStore(val context: Context) {
         notifyModule()
     }
     fun setClockWeekdayFormat(value: Int) = writeInt(Prefs.KEY_CLOCK_WEEKDAY_FORMAT, value)
+    fun setClockTimeColor(onDark: Boolean, value: Int) =
+        writeInt(if (onDark) Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK else Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT, value)
     fun setColorClockWeekdayOnDark(value: Int) = writeInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK, value)
     fun setColorClockWeekdayOnLight(value: Int) = writeInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT, value)
     fun setColorClockDateOnDark(value: Int) = writeInt(Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK, value)
@@ -631,7 +664,7 @@ class SettingsStore(val context: Context) {
     fun setColorLowOnDark(value: Int) = writeInt(Prefs.KEY_COLOR_LOW_ON_DARK, value)
     fun setColorLowOnLight(value: Int) = writeInt(Prefs.KEY_COLOR_LOW_ON_LIGHT, value)
 
-    /** Restores every role colour, the clock's three included, to its default. */
+    /** Restores role colours and per-character clock colours to their defaults. */
     fun resetRoleColors() {
         preferences().edit(commit = true) {
             putInt(Prefs.KEY_COLOR_CRITICAL_ON_DARK, Prefs.DEF_COLOR_CRITICAL_ON_DARK)
@@ -642,6 +675,8 @@ class SettingsStore(val context: Context) {
             putInt(Prefs.KEY_COLOR_LOW_ON_LIGHT, Prefs.DEF_COLOR_LOW_ON_LIGHT)
             putInt(Prefs.KEY_COLOR_HIGH_TEMP_ON_DARK, Prefs.DEF_COLOR_HIGH_TEMP_ON_DARK)
             putInt(Prefs.KEY_COLOR_HIGH_TEMP_ON_LIGHT, Prefs.DEF_COLOR_HIGH_TEMP_ON_LIGHT)
+            putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK, Prefs.DEF_COLOR_CLOCK)
+            putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT, Prefs.DEF_COLOR_CLOCK)
             putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK, Prefs.DEF_COLOR_CLOCK)
             putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT, Prefs.DEF_COLOR_CLOCK)
             putInt(Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK, Prefs.DEF_COLOR_CLOCK)
@@ -662,6 +697,8 @@ class SettingsStore(val context: Context) {
             prefs.putInt(Prefs.KEY_COLOR_LOW_ON_LIGHT, Prefs.DEF_COLOR_LOW_ON_LIGHT)
             prefs.putInt(Prefs.KEY_COLOR_HIGH_TEMP_ON_DARK, Prefs.DEF_COLOR_HIGH_TEMP_ON_DARK)
             prefs.putInt(Prefs.KEY_COLOR_HIGH_TEMP_ON_LIGHT, Prefs.DEF_COLOR_HIGH_TEMP_ON_LIGHT)
+            prefs.putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK, Prefs.DEF_COLOR_CLOCK)
+            prefs.putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT, Prefs.DEF_COLOR_CLOCK)
             prefs.putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK, Prefs.DEF_COLOR_CLOCK)
             prefs.putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT, Prefs.DEF_COLOR_CLOCK)
             prefs.putInt(Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK, Prefs.DEF_COLOR_CLOCK)
@@ -703,9 +740,6 @@ class SettingsStore(val context: Context) {
     /** Bar spacing of the out-of-ring reading - see [Prefs.KEY_OUT_BAR_PITCH]. */
     fun setOutBarPitch(value: Int) =
         writeInt(Prefs.KEY_OUT_BAR_PITCH, value.coerceIn(Prefs.MIN_OUT_BAR_PITCH, Prefs.MAX_OUT_BAR_PITCH))
-
-    /** Stacked look of the out-of-ring reading - see [Prefs.KEY_STACK_STYLE]. */
-    fun setStackStyle(value: Int) = writeInt(Prefs.KEY_STACK_STYLE, value)
 
     /** Arc or flat rows for the ring's two stacked signal rows. */
     fun setRingStackStyle(value: Int) = writeInt(
@@ -835,6 +869,8 @@ class SettingsStore(val context: Context) {
             prefs.putString(Prefs.KEY_CLOCK_DATE_PATTERN, snapshot.clockDatePattern)
             prefs.putInt(Prefs.KEY_LEFT_READOUTS, snapshot.leftReadouts)
             prefs.putInt(Prefs.KEY_CLOCK_WEEKDAY_FORMAT, snapshot.clockWeekdayFormat)
+            prefs.putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK, snapshot.clockTimeColorOnDark)
+            prefs.putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT, snapshot.clockTimeColorOnLight)
             prefs.putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK, snapshot.clockWeekdayColorOnDark)
             prefs.putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT, snapshot.clockWeekdayColorOnLight)
             prefs.putInt(Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK, snapshot.clockDateColorOnDark)
@@ -891,6 +927,8 @@ class SettingsStore(val context: Context) {
             prefs.putBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, snapshot.wifiStyleSwitch)
             prefs.putInt(Prefs.KEY_WIFI_ICON_STYLE, snapshot.wifiIconStyle)
             prefs.putInt(Prefs.KEY_WIFI_ICON_COLOR, snapshot.wifiIconColor)
+            prefs.putInt(Prefs.KEY_BLUETOOTH_ICON_COLOR, snapshot.bluetoothIconColor)
+            prefs.putInt(Prefs.KEY_BLUETOOTH_DEVICE_ICON_COLOR, snapshot.bluetoothDeviceIconColor)
             prefs.putInt(Prefs.KEY_NETWORK_SPEED_SCALE, snapshot.networkSpeedScale)
             prefs.putInt(Prefs.KEY_NETWORK_SPEED_POSITION, snapshot.networkSpeedPosition)
             prefs.putInt(Prefs.KEY_STATUS_ICON_SCALE, snapshot.statusIconScale)

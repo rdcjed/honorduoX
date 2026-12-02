@@ -117,6 +117,7 @@ internal object OutSignalRenderer {
         applyWeight(a.clockWeight)
         val userScale = a.clockSize / Prefs.DEF_CLOCK_SIZE.toFloat()
         val isDark = isDarkBackground(fg)
+        val timeColor = a.clockTimeColor(isDark, fg)
         val wkColor = if (isDark) a.clockWeekdayColorOnDark else a.clockWeekdayColorOnLight
         val dtColor = if (isDark) a.clockDateColorOnDark else a.clockDateColorOnLight
         val lnColor = if (isDark) a.clockLunarColorOnDark else a.clockLunarColorOnLight
@@ -259,7 +260,7 @@ internal object OutSignalRenderer {
             TEXT.color = fg
             drawTimeGlyphs(
                 c, TEXT, time, botX, timeBaseline,
-                if (isDark) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight, fg,
+                if (isDark) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight, timeColor,
             )
         } else {
             val step = lineSize * 0.2f
@@ -317,7 +318,7 @@ internal object OutSignalRenderer {
             TEXT.color = fg
             drawTimeGlyphs(
                 c, TEXT, time, currX, timeBaseline,
-                if (isDark) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight, fg,
+                if (isDark) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight, timeColor,
             )
             currX += TEXT.measureText(time) + step
             drawWeather(currX, captionBaseline, lineSize)

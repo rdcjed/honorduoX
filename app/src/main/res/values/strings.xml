@@ -72,23 +72,21 @@
     <string name="drawing_move_summary">%1$s 目前在%2$s。移到这里后，%2$s 就不再有它了。</string>
     <string name="drawing_move_confirm">移到这里</string>
     <string name="drawing_priority_add">添加组件</string>
-    <string name="show_sim_1_title">显示卡一信号点</string>
+    <string name="show_sim_1_title">卡一信号点</string>
     <string name="show_sim_1_summary">把卡一自己的信号画成一行四点。</string>
-    <string name="show_sim_2_title">显示卡二信号点</string>
+    <string name="show_sim_2_title">卡二信号点</string>
     <string name="show_sim_2_summary">把卡二自己的信号画成一行四点。</string>
     <string name="ring_position_wifi">Wi-Fi 弧形的位置</string>
-    <string name="ring_position_mobile">移动信号的位置</string>
+    <string name="ring_position_mobile">信号位置</string>
     <string name="signal_mode_in_ring">环内</string>
     <string name="signal_mode_out_ring">环外</string>
-    <string name="stacked_signal_title">堆叠信号（环内）</string>
-    <string name="stacked_signal_summary">环外信号画成模块自己的两排点；关闭则交还 MagicOS 的原生信号格。</string>
+    <string name="stacked_signal_title">信号堆叠开关</string>
+    <string name="stacked_signal_summary">在环外将双卡信号上下排列。</string>
     <string name="stack_label_title">网络类型样式</string>
     <string name="stack_label_left">单独显示</string>
     <string name="stack_label_above">信号上方</string>
-    <string name="screenshot_signal_title">堆叠信号（原样式）</string>
-    <string name="screenshot_signal_summary">双卡上下显示，数据卡信号圆点上方显示流量箭头</string>
-    <string name="stack_style_title">堆叠风格</string>
-    <string name="stack_style_dots">圆点副卡</string>
+    <string name="stack_style_title">信号堆叠样式</string>
+    <string name="stack_style_dots">副卡圆点</string>
     <string name="stack_style_rows">双排柱</string>
     <string name="ring_stack_style_title">环内信号排布</string>
     <string name="ring_stack_arc">弧状</string>
@@ -103,8 +101,8 @@
     <string name="out_signal_size_summary">默认 16dp，可调 6–20dp。</string>
     <string name="out_signal_margin_title">环外间距</string>
     <string name="out_signal_margin_summary">统一控制环外组件之间的左右间距，默认 0dp，可调 0–16dp。</string>
-    <string name="ring_position_sim_1">卡一信号点的位置</string>
-    <string name="ring_position_sim_2">卡二信号点的位置</string>
+    <string name="ring_position_sim_1">卡一信号位置</string>
+    <string name="ring_position_sim_2">卡二信号位置</string>
     <string name="ring_position_value">电量数字的位置</string>
     <string name="ring_position_bolt">充电闪电的位置</string>
     <string name="ring_position_type">网络类型的位置</string>
@@ -191,8 +189,9 @@
 
     <string name="show_mobile_title">显示移动信号点</string>
     <string name="show_mobile_summary">底部绘制四个电平点表示移动信号强度。</string>
-    <string name="show_mobile_activity_title">显示流量活动图标</string>
+    <string name="show_mobile_activity_title">显示流量图标</string>
     <string name="show_mobile_activity_summary">在环外信号旁显示上下行数据活动箭头。</string>
+    <string name="show_mobile_activity_automatic">双排柱原样式在上网卡上自动显示系统流量箭头。</string>
 
 
     <string name="charging_shows_value_title">充电时环内显示电量</string>
@@ -386,6 +385,7 @@
     <string name="clock_lunar_gap_summary">调整日期与农历之间的间距。</string>
     <string name="clock_row_gap_title">上下间距</string>
     <string name="clock_row_gap_summary">调整时间与日期之间的垂直间距。</string>
+    <string name="color_clock_time_title">时间颜色</string>
     <string name="color_clock_weekday_title">星期颜色</string>
     <string name="color_clock_date_title">日期颜色</string>
     <string name="color_clock_lunar_title">农历颜色</string>
@@ -591,8 +591,11 @@
     <string name="wifi_icon_color_summary">选择状态栏 WiFi 图标的颜色</string>
     <string name="wifi_color_auto">跟随系统</string>
     <string name="wifi_color_blue">深蓝色</string>
+    <string name="wifi_color_sky_blue">天蓝色</string>
     <string name="wifi_color_green">绿色</string>
     <string name="wifi_color_pink">粉色</string>
+    <string name="bluetooth_icon_color_title">蓝牙图标颜色</string>
+    <string name="bluetooth_device_icon_color_title">蓝牙设备图标颜色</string>
     <string name="network_speed_position_title">网速位置</string>
     <string name="network_speed_right_top">状态栏右顶</string>
     <string name="network_speed_center">状态栏中部</string>
@@ -608,7 +611,7 @@
     <string name="battery_icon_scale_summary" formatted="false">关闭三合一时可调整独立电池图标，默认 100%，可调 50%–130%。</string>
     <string name="show_battery_indicator_title">显示电池图标</string>
     <string name="show_wifi_indicator_title">显示 WiFi 图标</string>
-    <string name="show_mobile_indicator_title">显示移动信号图标</string>
+    <string name="show_mobile_indicator_title">信号图标显示</string>
     <string name="status_indicator_summary">关闭后隐藏状态栏里的该项图标</string>
     <string name="status_icon_scale_title">状态栏图标整体缩放</string>
     <string name="status_icon_scale_summary">同时调整通知、Wi-Fi、移动信号、电池等图标的大小。</string>

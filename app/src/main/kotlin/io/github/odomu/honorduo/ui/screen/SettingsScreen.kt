@@ -92,7 +92,6 @@ import io.github.odomu.honorduo.ui.component.SectionList
 import io.github.odomu.honorduo.ui.control.SettingsPart
 import io.github.odomu.honorduo.ui.dialog.ColorDialog
 import io.github.odomu.honorduo.ui.dialog.PartSettingsSheet
-import io.github.odomu.honorduo.ui.dialog.TrioFontRows
 import io.github.odomu.honorduo.ui.dialog.ReleaseNotesDialog
 import io.github.odomu.honorduo.ui.dialog.ResetColorsDialog
 import io.github.odomu.honorduo.ui.dialog.RestartDialog
@@ -321,18 +320,6 @@ fun SettingsScreen(repository: SettingsStore) {
         }
     }
 
-    val trioFontSettings: @Composable () -> Unit = {
-        TrioFontRows(
-            chosen = settingsState.value.fontPath,
-            installingFont = installingFont,
-            onChooseFont = { fontPicker.launch(arrayOf("*/*")) },
-            onClearFont = { fontPath ->
-                update { it.setFontPath("") }
-                scope.launch { GlyphFontInstaller.remove(fontPath) }
-            },
-        )
-    }
-
     // The kill lands on System UI, not on this process, so the confirmation
     // outlives the dialog and has to be shown from here.
     LaunchedEffect(restarter.state) {
@@ -479,7 +466,6 @@ fun SettingsScreen(repository: SettingsStore) {
                                     update = { block -> update(block) },
                                     onEditColor = { role -> editing = role },
                                     onResetColors = { resettingColors = true },
-                                    trioFontSettings = trioFontSettings,
                                     snapshotForStyle = { style -> repository.readForStyle(style) },
                                 )
 
@@ -498,6 +484,12 @@ fun SettingsScreen(repository: SettingsStore) {
                                     updater = updater,
                                     onOpenLogs = { showingLogs = true },
                                     onOpenAboutPage = { showingAboutPage = true },
+                                    installingFont = installingFont,
+                                    onChooseFont = { fontPicker.launch(arrayOf("*/*")) },
+                                    onClearFont = { fontPath ->
+                                        update { it.setFontPath("") }
+                                        scope.launch { GlyphFontInstaller.remove(fontPath) }
+                                    },
                                 ) { block -> update(block) }
                             }
                         }
@@ -535,6 +527,8 @@ fun SettingsScreen(repository: SettingsStore) {
                                 RoleColor.ClockWeekday ->
                                     if (onDark) repo.setColorClockWeekdayOnDark(argb)
                                     else repo.setColorClockWeekdayOnLight(argb)
+
+                                RoleColor.ClockTime -> repo.setClockTimeColor(onDark, argb)
 
                                 RoleColor.ClockDate ->
                                     if (onDark) repo.setColorClockDateOnDark(argb)
@@ -580,7 +574,6 @@ fun SettingsScreen(repository: SettingsStore) {
                     onResetColors = { resettingColors = true },
                     onDismiss = { activeSettingPart = null },
                     onDismissFinished = { activeSettingPart = null },
-                    trioFontSettings = trioFontSettings,
                     onOpenTrioLayout = if (activePart == SettingsPart.Trio) {
                         {
                             activeSettingPart = null

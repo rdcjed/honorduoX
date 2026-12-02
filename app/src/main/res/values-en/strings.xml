@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="screenshot_signal_title">Stacked signal (original style)</string>
-    <string name="screenshot_signal_summary">Stack both SIMs and show data activity above the active data SIM’s first dot</string>
     <string name="drawing_order_title">In-ring order</string>
     <string name="app_name">HonorDuoX</string>
     <string name="module_description">Honor status bar · Network, signal and battery, unified</string>
@@ -147,6 +145,7 @@
     <string name="show_mobile_summary">Draw four level dots for mobile network signal strength.</string>
     <string name="show_mobile_activity_title">Show data activity icon</string>
     <string name="show_mobile_activity_summary">Show upload/download data activity arrows beside out-of-ring signal.</string>
+    <string name="show_mobile_activity_automatic">The original two-row style shows system data arrows on the data SIM automatically.</string>
 
 
     <string name="show_sim_1_title">SIM 1 dots</string>
@@ -345,6 +344,7 @@
     <string name="clock_weight_title">Overall clock weight</string>
     <string name="clock_weight_summary">The default is 600 and the slider covers 100–900.</string>
 
+    <string name="color_clock_time_title">Time color</string>
     <string name="color_clock_weekday_title">Weekday color</string>
     <string name="color_clock_date_title">Date color</string>
     <string name="color_clock_lunar_title">Lunar calendar color</string>
@@ -472,13 +472,13 @@
     <string name="ring_position_mobile">Mobile signal position</string>
     <string name="signal_mode_in_ring">In the ring</string>
     <string name="signal_mode_out_ring">Outside the ring</string>
-    <string name="stacked_signal_title">Stacked signal (in ring)</string>
-    <string name="stacked_signal_summary">Draw the module\'s own dot rows outside the ring; off hands the signal back to MagicOS.</string>
+    <string name="stacked_signal_title">Enable stacked signal</string>
+    <string name="stacked_signal_summary">Stack both SIM signals outside the ring.</string>
     <string name="stack_label_title">Type placement</string>
     <string name="stack_label_left">Beside bars</string>
     <string name="stack_label_above">Above bars</string>
-    <string name="stack_style_title">Stacked style</string>
-    <string name="stack_style_dots">Dots</string>
+    <string name="stack_style_title">Stacked signal style</string>
+    <string name="stack_style_dots">Secondary SIM dots</string>
     <string name="stack_style_rows">Two bar rows</string>
     <string name="ring_stack_style_title">Ring signal layout</string>
     <string name="ring_stack_arc">Arc</string>
@@ -595,8 +595,11 @@
     <string name="wifi_icon_color_summary">Choose a color for the status bar Wi-Fi icon.</string>
     <string name="wifi_color_auto">Follow system</string>
     <string name="wifi_color_blue">Deep blue</string>
+    <string name="wifi_color_sky_blue">Sky blue</string>
     <string name="wifi_color_green">Green</string>
     <string name="wifi_color_pink">Pink</string>
+    <string name="bluetooth_icon_color_title">Bluetooth icon color</string>
+    <string name="bluetooth_device_icon_color_title">Bluetooth device icon color</string>
     <string name="network_speed_position_title">Network speed position</string>
     <string name="network_speed_right_top">Top right</string>
     <string name="network_speed_center">Above the capsule</string>

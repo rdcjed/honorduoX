@@ -79,6 +79,27 @@ class StatusBarRegressionTest {
     }
 
     @Test
+    fun timeColorLeavesDateInkWhileIndividualDigitsTakePriority() {
+        val view = renderer(Color.WHITE)
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(72, View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, 240, 72)
+        val geometry = view.geometryVersion
+        view.timeColor = Color.CYAN
+        view.digitColors = intArrayOf(Color.MAGENTA)
+        val bitmap = Bitmap.createBitmap(240, 72, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val inks = mutableSetOf<Int>()
+        for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+            inks.add(bitmap.getPixel(x, y))
+        }
+        assertTrue(inks.containsAll(listOf(Color.WHITE, Color.CYAN, Color.MAGENTA)))
+        assertEquals(geometry, view.geometryVersion)
+    }
+
+    @Test
     fun twoLineClockFitsTheBarBudgetAndOverflowsTheShorterBox() {
         val view = renderer(Color.WHITE)
         // The native clock's own box is shorter than the bar; 1.0.4 fitted the bar height.

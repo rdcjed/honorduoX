@@ -206,7 +206,6 @@ internal fun LazyListScope.drawingTab(
     update: ((SettingsStore) -> Unit) -> Unit,
     onEditColor: (RoleColor) -> Unit,
     onResetColors: () -> Unit,
-    trioFontSettings: @Composable () -> Unit,
     /**
      * The stored snapshot for a given arrangement, used by the style tiles.
      *
@@ -224,7 +223,6 @@ internal fun LazyListScope.drawingTab(
             update = update,
             onEditColor = onEditColor,
             onResetColors = onResetColors,
-            trioFontSettings = trioFontSettings,
             snapshotForStyle = snapshotForStyle,
         )
     }
@@ -246,7 +244,6 @@ private fun DrawingEditorCard(
     update: ((SettingsStore) -> Unit) -> Unit,
     onEditColor: (RoleColor) -> Unit,
     onResetColors: () -> Unit,
-    trioFontSettings: @Composable () -> Unit,
     snapshotForStyle: (Int) -> ModuleSettings,
 ) {
     // Which component's settings dialog is open, if any.
@@ -527,7 +524,6 @@ private fun DrawingEditorCard(
             settings = settings,
             ringSettings = ringSettings,
             update = update,
-            trioFontSettings = trioFontSettings,
             // The colour picker is the page's own, opened over this dialog.
             onEditColor = { role ->
                 pendingColor = role

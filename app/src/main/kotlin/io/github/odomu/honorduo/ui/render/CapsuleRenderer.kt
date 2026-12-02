@@ -1314,10 +1314,11 @@ internal object CapsuleRenderer {
             }
         }
         val baseline = cy + (size * CapsuleGeometry.CAP_HEIGHT_RATIO) * 0.5f
+        val onDark = isDarkBackground(fg)
         drawTimeGlyphs(
             c, TEXT, text, x, baseline,
-            if (isDarkBackground(fg)) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight,
-            fg,
+            if (onDark) a.clockDigitColorsOnDark else a.clockDigitColorsOnLight,
+            a.clockTimeColor(onDark, fg),
         )
     }
 
@@ -1427,7 +1428,7 @@ internal object CapsuleRenderer {
         c: Canvas, stroke: Float, wifiLevel: Int, foreground: Int, a: StatusAppearance,
         left: Float, right: Float, isLeft: Boolean,
     ) {
-        val fg = WifiIconRenderer.color(a.wifiIconColor, a, foreground) ?: foreground
+        val fg = StatusIconPalette.color(a.wifiIconColor, a, foreground) ?: foreground
         val capR = CapsuleGeometry.CAP_RADIUS
         val capCy = (CapsuleGeometry.CAP_TOP + CapsuleGeometry.CAP_BOTTOM) * 0.5f
         val arcCenterCx = if (isLeft) left + capR else right - capR

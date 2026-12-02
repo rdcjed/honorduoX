@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -36,6 +38,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import io.github.odomu.honorduo.R
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -54,6 +57,26 @@ internal val LocalCompactSettings = staticCompositionLocalOf { false }
 
 val SettingsItemMargin: PaddingValues
     @Composable get() = PaddingValues(horizontal = 16.dp, vertical = if (LocalCompactSettings.current) 4.dp else 8.dp)
+
+@Composable
+internal fun DependentSettings(content: @Composable () -> Unit) {
+    val lineColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val inset = 16.dp.toPx()
+                val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset
+                val endPadding = 4.dp.toPx()
+                if (size.height > 2 * endPadding) {
+                    drawLine(lineColor, Offset(x, endPadding), Offset(x, size.height - endPadding), 1.dp.toPx())
+                }
+            }
+            .padding(start = 16.dp),
+    ) {
+        content()
+    }
+}
 
 internal val ActivatedContainer = Color(0xFFE4F9E5)
 internal val ActivatedContent = Color(0xFF101010)

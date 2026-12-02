@@ -73,6 +73,8 @@ class ModuleSettings {
     var wifiStyleSwitch = Prefs.DEF_WIFI_STYLE_SWITCH
     var wifiIconStyle = Prefs.DEF_WIFI_ICON_STYLE
     var wifiIconColor = Prefs.DEF_WIFI_ICON_COLOR
+    var bluetoothIconColor = Prefs.ICON_COLOR_SYSTEM
+    var bluetoothDeviceIconColor = Prefs.ICON_COLOR_SYSTEM
     var networkSpeedScale = Prefs.DEF_NETWORK_SPEED_SCALE
     var networkSpeedPosition = Prefs.NETWORK_SPEED_SYSTEM
     var statusIconScale = Prefs.DEF_STATUS_ICON_SCALE
@@ -361,6 +363,8 @@ class ModuleSettings {
     @JvmField
     var clockWeekdayFormat = Prefs.DEF_CLOCK_WEEKDAY_FORMAT
 
+    @JvmField var clockTimeColorOnDark = Prefs.DEF_COLOR_CLOCK
+    @JvmField var clockTimeColorOnLight = Prefs.DEF_COLOR_CLOCK
     @JvmField var clockWeekdayColorOnDark = Prefs.DEF_COLOR_CLOCK
     @JvmField var clockWeekdayColorOnLight = Prefs.DEF_COLOR_CLOCK
     @JvmField var clockDateColorOnDark = Prefs.DEF_COLOR_CLOCK
@@ -497,6 +501,8 @@ class ModuleSettings {
             wifiStyleSwitch = Prefs.DEF_WIFI_STYLE_SWITCH
             wifiIconStyle = Prefs.DEF_WIFI_ICON_STYLE
             wifiIconColor = Prefs.DEF_WIFI_ICON_COLOR
+            bluetoothIconColor = Prefs.ICON_COLOR_SYSTEM
+            bluetoothDeviceIconColor = Prefs.ICON_COLOR_SYSTEM
             networkSpeedScale = Prefs.DEF_NETWORK_SPEED_SCALE
             networkSpeedPosition = Prefs.NETWORK_SPEED_SYSTEM
             statusIconScale = Prefs.DEF_STATUS_ICON_SCALE
@@ -550,6 +556,8 @@ class ModuleSettings {
             clockDatePattern = ""
             leftReadouts = 0
             clockWeekdayFormat = Prefs.DEF_CLOCK_WEEKDAY_FORMAT
+            clockTimeColorOnDark = Prefs.DEF_COLOR_CLOCK
+            clockTimeColorOnLight = Prefs.DEF_COLOR_CLOCK
             clockWeekdayColorOnDark = Prefs.DEF_COLOR_CLOCK
             clockWeekdayColorOnLight = Prefs.DEF_COLOR_CLOCK
             clockDateColorOnDark = Prefs.DEF_COLOR_CLOCK
@@ -747,7 +755,9 @@ class ModuleSettings {
             s.showMobileIndicator = p.getBoolean(Prefs.KEY_SHOW_MOBILE_INDICATOR, true)
             s.wifiStyleSwitch = p.getBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, Prefs.DEF_WIFI_STYLE_SWITCH)
             s.wifiIconStyle = p.getInt(Prefs.KEY_WIFI_ICON_STYLE, Prefs.DEF_WIFI_ICON_STYLE).coerceIn(0, Prefs.WIFI_STYLE_ORIGINAL)
-            s.wifiIconColor = p.getInt(Prefs.KEY_WIFI_ICON_COLOR, Prefs.DEF_WIFI_ICON_COLOR).coerceIn(0, 4)
+            s.wifiIconColor = Prefs.normalizeIconColor(p.getInt(Prefs.KEY_WIFI_ICON_COLOR, Prefs.DEF_WIFI_ICON_COLOR))
+            s.bluetoothIconColor = Prefs.normalizeIconColor(p.getInt(Prefs.KEY_BLUETOOTH_ICON_COLOR, Prefs.ICON_COLOR_SYSTEM))
+            s.bluetoothDeviceIconColor = Prefs.normalizeIconColor(p.getInt(Prefs.KEY_BLUETOOTH_DEVICE_ICON_COLOR, Prefs.ICON_COLOR_SYSTEM))
             s.networkSpeedScale = p.getInt(Prefs.KEY_NETWORK_SPEED_SCALE, Prefs.DEF_NETWORK_SPEED_SCALE).coerceIn(Prefs.MIN_NETWORK_SPEED_SCALE, Prefs.MAX_NETWORK_SPEED_SCALE)
             s.networkSpeedPosition = p.getInt(Prefs.KEY_NETWORK_SPEED_POSITION, Prefs.NETWORK_SPEED_SYSTEM)
                 .takeIf { it in Prefs.NETWORK_SPEED_SYSTEM..Prefs.NETWORK_SPEED_LEFT_TOP } ?: Prefs.NETWORK_SPEED_SYSTEM
@@ -807,6 +817,8 @@ class ModuleSettings {
             s.clockDatePattern = p.getString(Prefs.KEY_CLOCK_DATE_PATTERN, "").orEmpty().take(ClockPattern.MAX_LENGTH)
             s.leftReadouts = p.getInt(Prefs.KEY_LEFT_READOUTS, 0)
             s.clockWeekdayFormat = p.getInt(Prefs.KEY_CLOCK_WEEKDAY_FORMAT, Prefs.DEF_CLOCK_WEEKDAY_FORMAT)
+            s.clockTimeColorOnDark = p.getInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK, Prefs.DEF_COLOR_CLOCK)
+            s.clockTimeColorOnLight = p.getInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT, Prefs.DEF_COLOR_CLOCK)
             s.clockWeekdayColorOnDark = p.getInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK, Prefs.DEF_COLOR_CLOCK)
             s.clockWeekdayColorOnLight = p.getInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT, Prefs.DEF_COLOR_CLOCK)
             s.clockDateColorOnDark = p.getInt(Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK, Prefs.DEF_COLOR_CLOCK)
@@ -1124,7 +1136,9 @@ class ModuleSettings {
             s.showMobileIndicator = bundle.getBoolean(Prefs.KEY_SHOW_MOBILE_INDICATOR, true)
             s.wifiStyleSwitch = bundle.getBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, Prefs.DEF_WIFI_STYLE_SWITCH)
             s.wifiIconStyle = bundle.getInt(Prefs.KEY_WIFI_ICON_STYLE, Prefs.DEF_WIFI_ICON_STYLE).coerceIn(0, Prefs.WIFI_STYLE_ORIGINAL)
-            s.wifiIconColor = bundle.getInt(Prefs.KEY_WIFI_ICON_COLOR, Prefs.DEF_WIFI_ICON_COLOR).coerceIn(0, 4)
+            s.wifiIconColor = Prefs.normalizeIconColor(bundle.getInt(Prefs.KEY_WIFI_ICON_COLOR, Prefs.DEF_WIFI_ICON_COLOR))
+            s.bluetoothIconColor = Prefs.normalizeIconColor(bundle.getInt(Prefs.KEY_BLUETOOTH_ICON_COLOR, Prefs.ICON_COLOR_SYSTEM))
+            s.bluetoothDeviceIconColor = Prefs.normalizeIconColor(bundle.getInt(Prefs.KEY_BLUETOOTH_DEVICE_ICON_COLOR, Prefs.ICON_COLOR_SYSTEM))
             s.networkSpeedScale = bundle.getInt(Prefs.KEY_NETWORK_SPEED_SCALE, Prefs.DEF_NETWORK_SPEED_SCALE).coerceIn(Prefs.MIN_NETWORK_SPEED_SCALE, Prefs.MAX_NETWORK_SPEED_SCALE)
             s.networkSpeedPosition = bundle.getInt(Prefs.KEY_NETWORK_SPEED_POSITION, Prefs.NETWORK_SPEED_SYSTEM)
                 .takeIf { it in Prefs.NETWORK_SPEED_SYSTEM..Prefs.NETWORK_SPEED_LEFT_TOP } ?: Prefs.NETWORK_SPEED_SYSTEM
@@ -1181,6 +1195,8 @@ class ModuleSettings {
             s.clockDatePattern = bundle.getString(Prefs.KEY_CLOCK_DATE_PATTERN, "").orEmpty().take(ClockPattern.MAX_LENGTH)
             s.leftReadouts = bundle.getInt(Prefs.KEY_LEFT_READOUTS, 0)
             s.clockWeekdayFormat = bundle.getInt(Prefs.KEY_CLOCK_WEEKDAY_FORMAT, Prefs.DEF_CLOCK_WEEKDAY_FORMAT)
+            s.clockTimeColorOnDark = bundle.getInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK, s.clockTimeColorOnDark)
+            s.clockTimeColorOnLight = bundle.getInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT, s.clockTimeColorOnLight)
             s.clockWeekdayColorOnDark = bundle.getInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK, Prefs.DEF_COLOR_CLOCK)
             s.clockWeekdayColorOnLight = bundle.getInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT, Prefs.DEF_COLOR_CLOCK)
             s.clockDateColorOnDark = bundle.getInt(Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK, Prefs.DEF_COLOR_CLOCK)
@@ -1631,6 +1647,8 @@ class ModuleSettings {
         s.wifiStyleSwitch = wifiStyleSwitch
         s.wifiIconStyle = wifiIconStyle
         s.wifiIconColor = wifiIconColor
+        s.bluetoothIconColor = bluetoothIconColor
+        s.bluetoothDeviceIconColor = bluetoothDeviceIconColor
         s.networkSpeedScale = networkSpeedScale
         s.networkSpeedPosition = networkSpeedPosition
         s.statusIconScale = statusIconScale
@@ -1674,6 +1692,8 @@ class ModuleSettings {
         s.clockDatePattern = clockDatePattern
         s.leftReadouts = leftReadouts
         s.clockWeekdayFormat = clockWeekdayFormat
+        s.clockTimeColorOnDark = clockTimeColorOnDark
+        s.clockTimeColorOnLight = clockTimeColorOnLight
         s.clockWeekdayColorOnDark = clockWeekdayColorOnDark
         s.clockWeekdayColorOnLight = clockWeekdayColorOnLight
         s.clockDateColorOnDark = clockDateColorOnDark
@@ -1837,6 +1857,8 @@ class ModuleSettings {
             Prefs.KEY_WIFI_STYLE_SWITCH -> wifiStyleSwitch = src.wifiStyleSwitch
             Prefs.KEY_WIFI_ICON_STYLE -> wifiIconStyle = src.wifiIconStyle
             Prefs.KEY_WIFI_ICON_COLOR -> wifiIconColor = src.wifiIconColor
+            Prefs.KEY_BLUETOOTH_ICON_COLOR -> bluetoothIconColor = src.bluetoothIconColor
+            Prefs.KEY_BLUETOOTH_DEVICE_ICON_COLOR -> bluetoothDeviceIconColor = src.bluetoothDeviceIconColor
             Prefs.KEY_NETWORK_SPEED_SCALE -> networkSpeedScale = src.networkSpeedScale
             Prefs.KEY_NETWORK_SPEED_POSITION -> networkSpeedPosition = src.networkSpeedPosition
             Prefs.KEY_STATUS_ICON_SCALE -> statusIconScale = src.statusIconScale
@@ -1881,6 +1903,8 @@ class ModuleSettings {
             Prefs.KEY_CLOCK_DATE_PATTERN -> clockDatePattern = src.clockDatePattern
             Prefs.KEY_LEFT_READOUTS -> leftReadouts = src.leftReadouts
             Prefs.KEY_CLOCK_WEEKDAY_FORMAT -> clockWeekdayFormat = src.clockWeekdayFormat
+            Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK -> clockTimeColorOnDark = src.clockTimeColorOnDark
+            Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT -> clockTimeColorOnLight = src.clockTimeColorOnLight
             Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK -> clockWeekdayColorOnDark = src.clockWeekdayColorOnDark
             Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT -> clockWeekdayColorOnLight = src.clockWeekdayColorOnLight
             Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK -> clockDateColorOnDark = src.clockDateColorOnDark
@@ -2012,6 +2036,8 @@ class ModuleSettings {
         putBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, wifiStyleSwitch)
         putInt(Prefs.KEY_WIFI_ICON_STYLE, wifiIconStyle)
         putInt(Prefs.KEY_WIFI_ICON_COLOR, wifiIconColor)
+        putInt(Prefs.KEY_BLUETOOTH_ICON_COLOR, bluetoothIconColor)
+        putInt(Prefs.KEY_BLUETOOTH_DEVICE_ICON_COLOR, bluetoothDeviceIconColor)
         putInt(Prefs.KEY_NETWORK_SPEED_SCALE, networkSpeedScale)
         putInt(Prefs.KEY_NETWORK_SPEED_POSITION, networkSpeedPosition)
         putInt(Prefs.KEY_STATUS_ICON_SCALE, statusIconScale)
@@ -2056,6 +2082,8 @@ class ModuleSettings {
         putString(Prefs.KEY_CLOCK_DATE_PATTERN, clockDatePattern)
         putInt(Prefs.KEY_LEFT_READOUTS, leftReadouts)
         putInt(Prefs.KEY_CLOCK_WEEKDAY_FORMAT, clockWeekdayFormat)
+        putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_DARK, clockTimeColorOnDark)
+        putInt(Prefs.KEY_COLOR_CLOCK_TIME_ON_LIGHT, clockTimeColorOnLight)
         putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_DARK, clockWeekdayColorOnDark)
         putInt(Prefs.KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT, clockWeekdayColorOnLight)
         putInt(Prefs.KEY_COLOR_CLOCK_DATE_ON_DARK, clockDateColorOnDark)
@@ -2182,6 +2210,7 @@ class ModuleSettings {
             wifiStyleSwitch == other.wifiStyleSwitch &&
             wifiIconStyle == other.wifiIconStyle &&
             wifiIconColor == other.wifiIconColor &&
+            bluetoothIconColor == other.bluetoothIconColor && bluetoothDeviceIconColor == other.bluetoothDeviceIconColor &&
             showBatteryIndicator == other.showBatteryIndicator &&
             batteryIconScale == other.batteryIconScale && batteryIconVertical == other.batteryIconVertical &&
             batteryGreenAbove20 == other.batteryGreenAbove20 &&
@@ -2244,6 +2273,7 @@ class ModuleSettings {
             criticalOnLight == other.criticalOnLight && chargingOnDark == other.chargingOnDark &&
             chargingOnLight == other.chargingOnLight && lowOnDark == other.lowOnDark && lowOnLight == other.lowOnLight &&
             highTempOnDark == other.highTempOnDark && highTempOnLight == other.highTempOnLight &&
+            clockTimeColorOnDark == other.clockTimeColorOnDark && clockTimeColorOnLight == other.clockTimeColorOnLight &&
             clockWeekdayColorOnDark == other.clockWeekdayColorOnDark && clockWeekdayColorOnLight == other.clockWeekdayColorOnLight &&
             clockDateColorOnDark == other.clockDateColorOnDark && clockDateColorOnLight == other.clockDateColorOnLight &&
             clockLunarColorOnDark == other.clockLunarColorOnDark && clockLunarColorOnLight == other.clockLunarColorOnLight &&

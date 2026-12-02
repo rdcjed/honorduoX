@@ -391,6 +391,9 @@ private val CONTROL_TITLE_ALIASES = mapOf(
     ContentControl.Enabled to "master_module_title",
     ContentControl.MergeIcons to "master_title",
     ContentControl.Style to "trio_style_title",
+    ContentControl.Mobile to "ring_position_mobile",
+    ContentControl.Stacked to "stacked_signal_title",
+    ContentControl.RingStackStyle to "ring_stack_style_title",
     ContentControl.MobileActivity to "show_mobile_activity_title",
     ContentControl.Sim1 to "show_sim_1_title",
     ContentControl.Sim2 to "show_sim_2_title",
@@ -540,6 +543,9 @@ internal fun LazyListScope.aboutTab(
     updater: AppUpdater,
     onOpenLogs: () -> Unit,
     onOpenAboutPage: () -> Unit,
+    installingFont: Boolean,
+    onChooseFont: () -> Unit,
+    onClearFont: (String) -> Unit,
     update: ((SettingsStore) -> Unit) -> Unit,
 ) {
     val isActivated = service != null
@@ -605,6 +611,27 @@ internal fun LazyListScope.aboutTab(
                 selectedIndex = Prefs.normalizeNavLabels(settings.navLabels),
                 insideMargin = rowMargin,
             ) { index -> update { it.setNavLabels(index) } }
+            val fontPath = settings.fontPath
+            ArrowPreference(
+                title = stringResource(R.string.font_title),
+                summary = when {
+                    installingFont -> stringResource(R.string.font_installing)
+                    fontPath.isEmpty() -> stringResource(R.string.font_summary_system)
+                    else -> java.io.File(fontPath).name
+                },
+                insideMargin = rowMargin,
+                enabled = !installingFont,
+                onClick = onChooseFont,
+            )
+            ArrowPreference(
+                title = stringResource(R.string.font_clear_title),
+                summary = stringResource(
+                    if (fontPath.isEmpty()) R.string.font_clear_summary_idle else R.string.font_clear_summary,
+                ),
+                insideMargin = rowMargin,
+                enabled = fontPath.isNotEmpty() && !installingFont,
+                onClick = { onClearFont(fontPath) },
+            )
         }
     }
 

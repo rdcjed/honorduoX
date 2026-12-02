@@ -93,6 +93,8 @@ class StatusAppearance(c: ModuleSettings) {
     @JvmField val wifiStyleSwitch: Boolean = c.wifiStyleSwitch
     @JvmField val wifiIconStyle: Int = c.wifiIconStyle
     @JvmField val wifiIconColor: Int = c.wifiIconColor
+    @JvmField val bluetoothIconColor: Int = c.bluetoothIconColor
+    @JvmField val bluetoothDeviceIconColor: Int = c.bluetoothDeviceIconColor
     @JvmField val networkSpeedScale: Int = c.networkSpeedScale
     @JvmField val networkSpeedPosition: Int = c.networkSpeedPosition
     @JvmField val statusIconScale: Float = c.statusIconScale / 100f
@@ -245,6 +247,14 @@ class StatusAppearance(c: ModuleSettings) {
     @JvmField val clockLunar: Boolean = enabled && c.clockLunar
     @JvmField val clockDateFormat: Int = c.clockDateFormat
     @JvmField val clockWeekdayFormat: Int = c.clockWeekdayFormat
+    private val clockTimeColorOnDark = c.clockTimeColorOnDark
+    private val clockTimeColorOnLight = c.clockTimeColorOnLight
+
+    fun clockTimeColor(onDark: Boolean, foreground: Int): Int {
+        val color = if (onDark) clockTimeColorOnDark else clockTimeColorOnLight
+        return if (color != Prefs.DEF_COLOR_CLOCK) color else foreground
+    }
+
     @JvmField val clockWeekdayColorOnDark: Int = c.clockWeekdayColorOnDark
     @JvmField val clockWeekdayColorOnLight: Int = c.clockWeekdayColorOnLight
     @JvmField val clockDateColorOnDark: Int = c.clockDateColorOnDark
@@ -334,6 +344,8 @@ class StatusAppearance(c: ModuleSettings) {
     /** Per-character time colours; index into the drawn string, `0` = unset. */
     @JvmField val clockDigitColorsOnDark: IntArray = c.clockDigitColorsOnDark
     @JvmField val clockDigitColorsOnLight: IntArray = c.clockDigitColorsOnLight
+    private val hasClockDigitColors = clockDigitColorsOnDark.any { it != 0 } ||
+        clockDigitColorsOnLight.any { it != 0 }
 
     /** Overall size of the glyph, in percent of the fit the host box implies. */
     @JvmField val glyphScale: Int = c.glyphScale
@@ -697,6 +709,8 @@ class StatusAppearance(c: ModuleSettings) {
         clockLunarGap != Prefs.DEF_CLOCK_LUNAR_GAP ||
         clockRowGap != Prefs.DEF_CLOCK_ROW_GAP ||
         clockSize != Prefs.DEF_CLOCK_SIZE || clockWeight != Prefs.DEF_CLOCK_WEIGHT ||
+        clockTimeColorOnDark != Prefs.DEF_COLOR_CLOCK || clockTimeColorOnLight != Prefs.DEF_COLOR_CLOCK ||
+        hasClockDigitColors ||
         clockWeekdayColorOnDark != 0 || clockWeekdayColorOnLight != 0 ||
         clockDateColorOnDark != 0 || clockDateColorOnLight != 0 ||
         clockLunarColorOnDark != 0 || clockLunarColorOnLight != 0 ||

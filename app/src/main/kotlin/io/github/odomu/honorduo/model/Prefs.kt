@@ -210,7 +210,19 @@ object Prefs {
     const val DEF_WIFI_ICON_STYLE = 0
     const val WIFI_STYLE_ORIGINAL = 3
     const val KEY_WIFI_ICON_COLOR = "wifi_icon_color"
-    const val DEF_WIFI_ICON_COLOR = 0
+    const val KEY_BLUETOOTH_ICON_COLOR = "bluetooth_icon_color"
+    const val KEY_BLUETOOTH_DEVICE_ICON_COLOR = "bluetooth_device_icon_color"
+    const val ICON_COLOR_SYSTEM = 0
+    // ID 1 was the retired black preset. Preserve the IDs of the existing colors.
+    const val ICON_COLOR_DEEP_BLUE = 2
+    const val ICON_COLOR_GREEN = 3
+    const val ICON_COLOR_PINK = 4
+    const val ICON_COLOR_SKY_BLUE = 5
+    const val DEF_WIFI_ICON_COLOR = ICON_COLOR_SYSTEM
+
+    fun normalizeIconColor(value: Int): Int =
+        if (value in ICON_COLOR_DEEP_BLUE..ICON_COLOR_SKY_BLUE) value else ICON_COLOR_SYSTEM
+
     const val KEY_NETWORK_SPEED_SCALE = "network_speed_scale"
     const val KEY_NETWORK_SPEED_POSITION = "network_speed_position"
     const val NETWORK_SPEED_SYSTEM = 0
@@ -808,6 +820,8 @@ object Prefs {
     const val KEY_CLOCK_LUNAR = "clock_lunar"
     const val KEY_CLOCK_DATE_FORMAT = "clock_date_format"
     const val KEY_CLOCK_WEEKDAY_FORMAT = "clock_weekday_format"
+    const val KEY_COLOR_CLOCK_TIME_ON_DARK = "color_clock_time_on_dark"
+    const val KEY_COLOR_CLOCK_TIME_ON_LIGHT = "color_clock_time_on_light"
     const val KEY_COLOR_CLOCK_WEEKDAY_ON_DARK = "color_clock_weekday_on_dark"
     const val KEY_COLOR_CLOCK_WEEKDAY_ON_LIGHT = "color_clock_weekday_on_light"
     const val KEY_COLOR_CLOCK_DATE_ON_DARK = "color_clock_date_on_dark"

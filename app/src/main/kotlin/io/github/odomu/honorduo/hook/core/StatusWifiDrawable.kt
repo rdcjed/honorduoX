@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import io.github.odomu.honorduo.ui.render.WifiIconRenderer
 
 /** Keep the native slot, dimensions and state while allowing the Wi-Fi ink to change live. */
@@ -33,7 +34,7 @@ internal class StatusWifiDrawable(
     override fun draw(canvas: Canvas) {
         val a = ModuleConfig.appearance()
         val foreground = tint?.getColorForState(state, tint?.defaultColor ?: Color.WHITE) ?: Color.WHITE
-        val fixed = if (a.enabled) WifiIconRenderer.color(a.wifiIconColor, a, foreground) else null
+        val fixed = if (a.enabled) StatusIconPalette.color(a.wifiIconColor, a, foreground) else null
         box.set(bounds)
         if (a.enabled && (a.wifiIconStyle != Prefs.WIFI_STYLE_ORIGINAL || a.wifiStyleSwitch)) {
             val scale = a.wifiScaleFactor()
