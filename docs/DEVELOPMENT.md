@@ -29,15 +29,8 @@
 - `app/build/outputs/apk/debug/app-debug.apk`
 - `app/build/outputs/apk/release/app-release.apk`
 
-正式包沿用 HonorDuoX 的签名，可覆盖同签名的已安装版本。开发者可在本地忽略的
-`.tools/signing.properties` 中填写 `storeFile`、`storePassword` 和 `keyPassword`，
-或者提供 `HONORDUOX_SIGNING_STORE_FILE`、`HONORDUOX_SIGNING_STORE_PASSWORD` 和
-`HONORDUOX_SIGNING_KEY_PASSWORD` 环境变量。密钥文件和密码保存在私密位置。
-
-提供签名配置时，debug 和 release 使用同一证书。普通克隆在未配置正式签名时可以构建
-Android 默认签名的 debug 包。GitHub Actions 在配置仓库的加密 Secrets 后可生成正式签名包，
-默认运行 debug 构建。正式版本也可从私密配置已就绪的开发机器构建并发布。
-应用包名为 `io.github.rdcjed.honorduox`。
+debug 与 release 都使用 `.tools/debug.keystore` 签名，所以一个可以覆盖安装另一个。包名是
+`io.github.odomu.honorduo`，与上游 HyperDuo 是两个不同的应用。
 
 ## 源码结构
 

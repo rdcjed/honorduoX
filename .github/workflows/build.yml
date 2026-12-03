@@ -4,10 +4,11 @@
 # beyond the checkout, the tracked .tools/maven repository and public Maven
 # artifacts.
 #
-# Release signing uses the repository's encrypted Actions secrets.
+# The APK is signed with the tracked .tools/debug.keystore, so a new build installs
+# in place over an existing HonorDuoX.
 name: build
 
-# When private signing is configured, a version tag publishes the signed APK.
+# A version tag builds the APK and publishes it to GitHub Releases.
 on:
   push:
     tags: ['v*']
@@ -141,39 +142,20 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
-      - name: Build APK
-        id: apk_build
-        env:
-          SIGNING_STORE_BASE64: ${{ secrets.HONORDUOX_SIGNING_STORE_BASE64 }}
-          HONORDUOX_SIGNING_STORE_PASSWORD: ${{ secrets.HONORDUOX_SIGNING_STORE_PASSWORD }}
-          HONORDUOX_SIGNING_KEY_PASSWORD: ${{ secrets.HONORDUOX_SIGNING_KEY_PASSWORD }}
+      - name: Build release APK
         run: |
-          if [[ -z "$SIGNING_STORE_BASE64" || -z "$HONORDUOX_SIGNING_STORE_PASSWORD" || -z "$HONORDUOX_SIGNING_KEY_PASSWORD" ]]; then
-            echo "::notice::Private release signing is unavailable. Building the debug variant."
-            ./gradlew assembleDebug
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          umask 077
-          export HONORDUOX_SIGNING_STORE_FILE="$RUNNER_TEMP/honorduox-release.keystore"
-          trap 'rm -f -- "$HONORDUOX_SIGNING_STORE_FILE"' EXIT
-          printf '%s' "$SIGNING_STORE_BASE64" | base64 --decode > "$HONORDUOX_SIGNING_STORE_FILE"
-          unset SIGNING_STORE_BASE64
           ./gradlew assembleRelease \
             -PversionName="${{ steps.stamp.outputs.name }}" \
             -PversionCode="${{ steps.stamp.outputs.code }}" \
             -Prepo="${{ github.repository }}"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Collect
-        if: steps.apk_build.outputs.signed == 'true'
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk \
              "dist/HonorDuoX-${{ steps.stamp.outputs.name }}.apk"
 
       - uses: actions/upload-artifact@v4
-        if: steps.apk_build.outputs.signed == 'true'
         with:
           name: HonorDuoX-${{ steps.stamp.outputs.name }}
           path: dist/*.apk
@@ -185,7 +167,7 @@ jobs:
       # as releases nobody asked for, and the committed apk snapshot that used to go with
       # them is gone as well - it rewrote the branch on every manual run.
       - name: Read release notes
-        if: startsWith(github.ref, 'refs/tags/') && steps.apk_build.outputs.signed == 'true'
+        if: startsWith(github.ref, 'refs/tags/')
         id: notes
         run: |
           file="docs/release-notes/release-notes-${{ steps.stamp.outputs.name }}.md"
@@ -196,7 +178,7 @@ jobs:
           fi
 
       - name: Publish a release for the APK
-        if: startsWith(github.ref, 'refs/tags/') && steps.apk_build.outputs.signed == 'true'
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}

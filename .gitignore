@@ -1,15 +1,13 @@
 # ---------------------------------------------------------------------------
 # Local toolchain (.tools) is ~2.4 GB (JDK, Android SDK, Gradle dist, caches).
-# A fresh clone includes the vendored dependencies. Signing files stay local.
+# Only the two pieces a fresh clone actually needs to build are tracked:
 #   .tools/maven/        vendored io.github.libxposed:*:102.0.0 artifacts,
 #                        referenced first in settings.gradle.kts so --offline works
+#   .tools/debug.keystore  the signing key app/build.gradle.kts points at
 # ---------------------------------------------------------------------------
 /.tools/*
 !/.tools/maven
-*.keystore
-*.jks
-*.p12
-*.pfx
+!/.tools/debug.keystore
 
 # Reference material and decompiled SystemUI (analysis only, ~800 MB)
 /.ref/
