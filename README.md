@@ -10,7 +10,25 @@
 
 全层（宿主层 Hook、图形渲染引擎、状态采样与设置界面）统一采用 Kotlin 实现，应用包名 `io.github.rdcjed.honorduox`。
 
-<img src="docs/images/statusbar.png" width="100%" alt="状态栏实拍：三合一字形接管 Wi-Fi、信号与电池">
+## 效果展示
+
+**深色状态栏**展示自定义时钟、蓝牙设备配色和双卡堆叠。
+
+<img src="docs/images/showcase/statusbar-dark.png" width="100%" alt="深色状态栏实拍，浅黄色时间、粉色耳机与设备电量、双排双卡信号和绿色电池">
+
+**圆环与胶囊**。两种三合一样式的真机状态栏与首页预览。
+
+<p>
+  <img src="docs/images/showcase/home-ring.png" width="48%" alt="首页选择圆环，状态栏显示圆环三合一图标">
+  <img src="docs/images/showcase/home-capsule.png" width="48%" alt="首页选择胶囊，状态栏显示胶囊三合一图标">
+</p>
+
+**独立图标与设置页**。关闭合并后，状态栏分别显示 Wi‑Fi、信号和电池。右图是设置入口。
+
+<p>
+  <img src="docs/images/showcase/home-separate-icons.png" width="48%" alt="关闭三合一后，Wi-Fi、双卡信号和电池在状态栏独立显示">
+  <img src="docs/images/showcase/settings.png" width="48%" alt="设置页展示三合一、状态栏组件和备份恢复入口">
+</p>
 
 ## 核心特性
 

@@ -19,6 +19,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `images/statusbar.png` | 状态栏实拍，三合一字形与原生图标并排的效果 |
+| [images/showcase/](images/showcase/) | 项目首页的五张真机截图，展示深色状态栏、圆环、胶囊、独立图标和设置页。 |
 
 ## scripts/
 
