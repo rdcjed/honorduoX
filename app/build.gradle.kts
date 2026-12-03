@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -15,6 +17,20 @@ val tagVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull
 // leaves the update card as a plain repository link instead of a check that can
 // only ever 404.
 val repoSlug = providers.gradleProperty("repo").orNull?.trim().orEmpty()
+
+val localSigning = Properties().apply {
+    val file = rootProject.file(".tools/signing.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun signingValue(environmentName: String, propertyName: String): String? =
+    providers.environmentVariable(environmentName).orNull?.takeIf { it.isNotBlank() }
+        ?: localSigning.getProperty(propertyName)?.takeIf { it.isNotBlank() }
+
+val signingStore = signingValue("HONORDUOX_SIGNING_STORE_FILE", "storeFile")?.let { rootProject.file(it) }
+val signingStorePassword = signingValue("HONORDUOX_SIGNING_STORE_PASSWORD", "storePassword")
+val signingKeyPassword = signingValue("HONORDUOX_SIGNING_KEY_PASSWORD", "keyPassword")
+val signingReady = signingStore?.isFile == true && signingStorePassword != null && signingKeyPassword != null
 
 android {
     namespace = "io.github.odomu.honorduo"
@@ -35,20 +51,18 @@ android {
     }
 
     signingConfigs {
-        // Fixed keystore so every build of this module carries the same certificate,
-        // which is what lets one build install over the previous one.
         create("release") {
-            storeFile = rootProject.file(".tools/debug.keystore")
-            storePassword = "android"
+            storeFile = signingStore
+            storePassword = signingStorePassword
             keyAlias = "honorduo"
-            keyPassword = "android"
+            keyPassword = signingKeyPassword
         }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (signingReady) signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = true
@@ -57,7 +71,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName("release")
+            if (signingReady) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -105,6 +119,14 @@ kotlin {
 }
 
 // Unit tests load the framework-facing classes outside LSPosed.
+tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach {
+    doFirst {
+        check(signingReady) {
+            "HonorDuoX release signing is unavailable. See docs/DEVELOPMENT.md for private signing configuration."
+        }
+    }
+}
+
 configurations.named("testImplementation") {
     extendsFrom(configurations.getByName("compileOnly"))
 }
