@@ -3,6 +3,7 @@ package io.github.odomu.honorduo.ui.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,8 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +55,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal val LocalCompactSettings = staticCompositionLocalOf { false }
@@ -241,6 +246,8 @@ fun Swatch(color: Int) {
     }
 }
 
+private const val SLIDER_PREVIEW_INTERVAL_MS = 100L
+
 /**
  * Integer slider over a closed range, showing the current value at the end.
  */
@@ -259,19 +266,46 @@ fun IntSlider(
 ) {
     var showResetConfirm by remember { mutableStateOf(false) }
     val hasReset = onReset != null && enabled
+    var pending by remember { mutableStateOf<Int?>(null) }
+    var lastPublishedAt by remember { mutableLongStateOf(0L) }
+    var lastPublishedValue by remember(value) { mutableIntStateOf(value) }
+    val publishValue by rememberUpdatedState(onValueChange)
+
+    fun publishPending() {
+        val next = pending ?: return
+        pending = null
+        lastPublishedAt = SystemClock.uptimeMillis()
+        lastPublishedValue = next
+        publishValue(next)
+    }
+
+    // A tap or an accessibility action can change the value without ending a drag.
+    // Flush its last value too. The update callback writes to disk and SystemUI.
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            delay((SLIDER_PREVIEW_INTERVAL_MS - (SystemClock.uptimeMillis() - lastPublishedAt)).coerceAtLeast(0))
+            publishPending()
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxWidth(),
     ) {
         SliderPreference(
-            value = value.toFloat(),
+            value = (pending ?: value).toFloat(),
             onValueChange = { raw: Float ->
-                val snapped = (raw / step).roundToInt() * step
-                onValueChange(snapped.coerceIn(min, max))
+                val snapped = ((raw / step).roundToInt() * step).coerceIn(min, max)
+                if (snapped != (pending ?: lastPublishedValue)) {
+                    pending = snapped.takeUnless { it == lastPublishedValue }
+                    if (SystemClock.uptimeMillis() - lastPublishedAt >= SLIDER_PREVIEW_INTERVAL_MS) {
+                        publishPending()
+                    }
+                }
             },
+            onValueChangeFinished = { publishPending() },
             title = title,
             summary = summary,
-            valueText = value.toString() + (valueTextSuffix ?: ""),
+            valueText = (pending ?: value).toString() + (valueTextSuffix ?: ""),
             enabled = enabled,
             valueRange = min.toFloat()..max.toFloat(),
             steps = ((max - min) / step - 1).coerceAtLeast(0),
@@ -327,6 +361,7 @@ fun IntSlider(
                 Button(
                     onClick = {
                         showResetConfirm = false
+                        pending = null
                         onReset?.invoke()
                     },
                     colors = ButtonDefaults.buttonColorsPrimary(),

@@ -29,6 +29,7 @@ import androidx.core.content.ContextCompat
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.hook.core.SystemUiHook
 import io.github.odomu.honorduo.hook.statusbar.ClockTicker
+import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
 import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.BatteryPresence
 import io.github.odomu.honorduo.hook.tracker.FpsTicker
@@ -590,8 +591,7 @@ internal class StatusState(val host: View) {
                     SystemUiHook.invalidateHosts()
                 }
                 FpsTicker.start(app)
-                startDataActivityListener(app)
-                startDataActivitySampler(app)
+                startDataActivityTracking(app)
             } catch (_: Throwable) {
                 // Leave it null; the reading stays on the single-row fallback.
             }
@@ -1020,77 +1020,90 @@ internal class StatusState(val host: View) {
             null
         }
 
-        private var sDataActivityStarted = false
-        private var sDataActivitySampler = false
-        private var sDataActivityCallback: Any? = null
+        private const val DATA_ACTIVITY_POLL_MS = 1_000L
+        private const val NATIVE_ACTIVITY_GRACE_MS = 2_000L
+        private var activityTelephony: TelephonyManager? = null
+        private var dataActivityPollScheduled = false
+        private var dataActivityListenerAttempted = false
+        private var dataActivityCallback: TelephonyCallback? = null
 
-        /**
-         * Polls the modem's data-activity counter.
-         *
-         * The telephony callback is the precise source, but on this ROM it is delivered
-         * to the default subscription only and silently stops when the data SIM changes
-         * or a privileged listener is refused - which showed up as arrows that never lit.
-         * This one-second poll is the fallback: cheap, and it keeps the state honest even
-         * when the callback never arrives.
-         */
-        private fun startDataActivitySampler(context: Context) {
-            if (sDataActivitySampler) return
-            val tm = context.getSystemService(TelephonyManager::class.java) ?: return
-            sDataActivitySampler = true
-            val main = Handler(Looper.getMainLooper())
-            val tick = object : Runnable {
-                override fun run() {
-                    try {
-                        val appearance = ModuleConfig.appearance()
-                        // Hidden/disabled rows cannot use this fallback binder query.
-                        if (!ScreenStateTracker.isScreenOn || !BarVisibility.shown || !appearance.enabled) {
-                            main.postDelayed(this, DATA_ACTIVITY_POLL_MS)
-                            return
-                        }
-                        if (appearance.screenshotSignal) {
-                            sampleSimsIfDue()
-                        }
-                        val method = tm.javaClass.getMethod("getDataActivity")
-                        val direction = (method.invoke(tm) as? Number)?.toInt() ?: 0
-                        val recentNative = ModuleConfig.appearance().screenshotSignal &&
-                            SystemClock.elapsedRealtime() - sNativeActivityAt < 2_000L
-                        if (!recentNative && sDataActivity != direction) {
-                            sDataActivity = direction
-                            SystemUiHook.invalidateHosts()
-                        }
-                    } catch (_: Throwable) {
-                        // Hidden on some builds; the callback above still covers those.
-                    }
-                    main.postDelayed(this, DATA_ACTIVITY_POLL_MS)
+        private val dataActivityTick = object : Runnable {
+            override fun run() {
+                dataActivityPollScheduled = false
+                val appearance = ModuleConfig.appearance()
+                if (!needsDataActivity(appearance)) return
+
+                // The original-style stack also needs the data SIM and both signal levels
+                // to stay fresh when MagicOS does not deliver an icon update.
+                if (appearance.screenshotSignal) sampleSimsIfDue()
+                val showArrows = !appearance.screenshotSignal || (sMobileDataEnabled && !airplaneMode())
+                if (showArrows && !hasRecentNativeActivity(appearance)) {
+                    // The callback can go quiet after changing data SIM. Keep this fallback
+                    // for visible arrows and let the ROM's own image win when it reports one.
+                    runCatching { activityTelephony?.dataActivity }.getOrNull()?.let(::updateDataActivity)
                 }
+                val delay = if (showArrows) DATA_ACTIVITY_POLL_MS else SIMS_INTERVAL_MS
+                dataActivityPollScheduled = sMainHandler.postDelayed(this, delay)
             }
-            main.postDelayed(tick, DATA_ACTIVITY_POLL_MS)
         }
 
-        private const val DATA_ACTIVITY_POLL_MS = 1000L
+        private fun needsDataActivity(appearance: StatusAppearance): Boolean =
+            ScreenStateTracker.isScreenOn && BarVisibility.shown && !StatusBarRowManager.suppressed &&
+                appearance.stackedOut() && (appearance.screenshotSignal || appearance.showMobileActivity)
 
-        private fun startDataActivityListener(context: Context) {
-            if (sDataActivityStarted) return
-            try {
-                val tm = context.getSystemService(TelephonyManager::class.java) ?: return
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val executor = context.mainExecutor
-                    val callback = object : TelephonyCallback(),
-                        TelephonyCallback.DataActivityListener {
-                            override fun onDataActivity(direction: Int) {
-                                if (sDataActivity != direction) {
-                                    sDataActivity = direction
-                                    SystemUiHook.invalidateHosts()
-                                }
-                            }
-                        }
-                    tm.registerTelephonyCallback(executor, callback)
-                    // Telephony keeps a weak reference: retain the callback for SystemUI's lifetime.
-                    sDataActivityCallback = callback
-                    sDataActivityStarted = true
-                }
-            } catch (_: Throwable) {
+        private fun hasRecentNativeActivity(appearance: StatusAppearance): Boolean =
+            appearance.screenshotSignal && sNativeActivityAt != 0L &&
+                SystemClock.elapsedRealtime() - sNativeActivityAt < NATIVE_ACTIVITY_GRACE_MS
+
+        fun onDataActivityDemandChanged() {
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                sMainHandler.post { onDataActivityDemandChanged() }
+                return
             }
+            val tm = activityTelephony ?: return
+            if (!needsDataActivity(ModuleConfig.appearance())) {
+                if (dataActivityPollScheduled) {
+                    sMainHandler.removeCallbacks(dataActivityTick)
+                    dataActivityPollScheduled = false
+                }
+                return
+            }
+            if (dataActivityPollScheduled) return
+            appContext()?.let { startDataActivityListener(it, tm) }
+            dataActivityPollScheduled = sMainHandler.post(dataActivityTick)
+        }
+
+        private fun startDataActivityTracking(context: Context) {
+            activityTelephony = context.getSystemService(TelephonyManager::class.java) ?: return
+            ScreenStateTracker.addListener { onDataActivityDemandChanged() }
+            BarVisibility.addListener { onDataActivityDemandChanged() }
+            onDataActivityDemandChanged()
+        }
+
+        private fun startDataActivityListener(context: Context, tm: TelephonyManager) {
+            if (dataActivityListenerAttempted || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+            dataActivityListenerAttempted = true
+            try {
+                val callback = object : TelephonyCallback(), TelephonyCallback.DataActivityListener {
+                    override fun onDataActivity(direction: Int) {
+                        val appearance = ModuleConfig.appearance()
+                        if (!needsDataActivity(appearance)) return
+                        if (appearance.screenshotSignal && !sMobileDataEnabled) return
+                        if (!hasRecentNativeActivity(appearance)) updateDataActivity(direction)
+                    }
+                }
+                tm.registerTelephonyCallback(context.mainExecutor, callback)
+                // Telephony keeps a weak reference.
+                dataActivityCallback = callback
+            } catch (_: RuntimeException) {
+                // The poll still covers devices that refuse the privileged callback.
+            }
+        }
+
+        private fun updateDataActivity(direction: Int) {
+            if (sDataActivity == direction) return
+            sDataActivity = direction
+            StatusBarRowManager.invalidateSignalActivity()
         }
 
         private fun resolvePending(res: Resources?) {

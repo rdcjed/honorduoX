@@ -198,9 +198,9 @@ internal object SystemBarHook {
             val result = chain.proceed()
             val self = chain.thisObject
             if (self is View) {
+                SystemUiHook.ensureScreenStateTracker(self.context)
                 StatusState.attachContext(self.context)
                 ModuleConfig.installReceiver(self.context)
-                SystemUiHook.ensureScreenStateTracker(self.context)
                 ScopeTracker.start(self.context)
             }
             result

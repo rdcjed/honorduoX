@@ -36,6 +36,8 @@ class ConfigBackupTest {
             .putBoolean(Prefs.KEY_SHADE_LUNAR, true)
             .putInt(Prefs.KEY_APP_LANGUAGE, 2)
             .putString(Prefs.KEY_CLOCK_TIME_PATTERN, "HH:mm:ss")
+            .putInt(Prefs.KEY_SMALLEST_DISPLAY_WIDTH, 427)
+            .putString(Prefs.KEY_FONT_PATH, "/storage/emulated/0/example/font.ttf")
             .putFloat("test_float", 2f)
             .putLong("test_long", 7L)
             .putStringSet("test_set", setOf("a", "b"))
@@ -48,6 +50,8 @@ class ConfigBackupTest {
 
         assertEquals(expected.size, restore(context, backup))
         assertEquals(expected, prefs.all)
+        assertEquals(427, SettingsStore(context).getSmallestDisplayWidth())
+        assertEquals("/storage/emulated/0/example/font.ttf", SettingsStore(context).read().fontPath)
         assertTrue(isLauncherIconHidden(context))
     }
 

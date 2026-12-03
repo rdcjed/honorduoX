@@ -36,6 +36,7 @@ import io.github.odomu.honorduo.hook.core.SystemUiHook
 import io.github.odomu.honorduo.hook.core.StatusBarHeightHook
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager.PERF_MIN_SIZE_RATIO
 import io.github.odomu.honorduo.hook.tracker.BarVisibility
+import io.github.odomu.honorduo.hook.tracker.BatteryPresence
 import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Prefs
@@ -203,6 +204,8 @@ internal object StatusBarRowManager {
         // `syncRow` already settled each row's container, so this pass is only for the
         // bar's contents (the clock copy that lives outside the rows) and the hand-back.
         StatusBarIconManager.applyIconVisibility(rowsSettled = !suppressed)
+        BatteryPresence.onVisibilityChanged()
+        StatusState.onDataActivityDemandChanged()
     }
 
     private fun hideAll(row: Row) {
@@ -1196,6 +1199,11 @@ internal object StatusBarRowManager {
                 row.row.invalidate()
             }
         }
+    }
+
+    /** Flow direction is paint-only; the data SIM and signal levels are synced separately. */
+    fun invalidateSignalActivity() {
+        for (row in snapshot()) row.signal?.invalidate()
     }
 
     /**

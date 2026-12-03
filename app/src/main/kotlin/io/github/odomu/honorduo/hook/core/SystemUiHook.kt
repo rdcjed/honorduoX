@@ -108,6 +108,7 @@ internal object SystemUiHook {
         SystemBarHook.updateEffectiveScopeState()
         FpsTicker.onConfigChanged()
         BatteryPresence.onConfigChanged()
+        StatusState.onDataActivityDemandChanged()
         StatusState.appContext()?.let { WeatherManager.onConfigChanged(it) }
     }
 
