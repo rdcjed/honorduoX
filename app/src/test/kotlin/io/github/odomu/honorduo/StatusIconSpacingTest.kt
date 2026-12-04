@@ -32,9 +32,14 @@ class StatusIconSpacingTest {
         }
     }
 
-    private fun component(root: LinearLayout) = LayoutCountingView(root.context).also {
-        root.addView(it, LinearLayout.LayoutParams(100, 20).apply { gravity = Gravity.CENTER_VERTICAL })
-        it.writes = 0
+    private fun component(root: LinearLayout): LayoutCountingView {
+        if (root.childCount == 0) root.addView(View(root.context), LinearLayout.LayoutParams(20, 20).apply {
+            marginEnd = (4 * root.resources.displayMetrics.density).roundToInt()
+        })
+        return LayoutCountingView(root.context).also {
+            root.addView(it, LinearLayout.LayoutParams(100, 20).apply { gravity = Gravity.CENTER_VERTICAL })
+            it.writes = 0
+        }
     }
 
     /** Exercise the actual component layout writer, followed by the real spacing pass. */
@@ -93,6 +98,129 @@ class StatusIconSpacingTest {
         } finally {
             StatusIconSpacing.applyRight(root, 0)
         }
+    }
+
+    @Test
+    fun negativeSpacingDoesNotPullTheFirstVisibleIconOutsideItsParent() {
+        val root = LinearLayout(context)
+        val emptyGroup = View(context)
+        root.addView(emptyGroup, LinearLayout.LayoutParams(0, 20))
+        val signal = LayoutCountingView(context)
+        root.addView(signal, LinearLayout.LayoutParams(100, 20))
+        try {
+            StatusIconSpacing.applyRight(root, -3)
+            root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 300, 20)
+            assertEquals(0, (emptyGroup.layoutParams as LinearLayout.LayoutParams).marginStart)
+            assertEquals(0, signal.left)
+        } finally { StatusIconSpacing.applyRight(root, 0) }
+    }
+
+    @Test
+    fun negativeSpacingConsumesOnlyTheAvailableGapBetweenTightIcons() {
+        val root = LinearLayout(context)
+        val signal = View(context)
+        val battery = View(context)
+        root.addView(signal, LinearLayout.LayoutParams(100, 20).apply { marginEnd = 2 })
+        root.addView(battery, LinearLayout.LayoutParams(50, 20))
+        try {
+            StatusIconSpacing.applyRight(root, -3)
+            root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 300, 20)
+            assertEquals(0, signal.left)
+            assertEquals(signal.right, battery.left)
+        } finally { StatusIconSpacing.applyRight(root, 0) }
+    }
+
+    @Test
+    fun negativeSpacingPreservesScaledFootprintsAndThenRestoresTheNativeGap() {
+        val root = LinearLayout(context)
+        val signal = View(context)
+        val battery = View(context)
+        root.addView(signal, LinearLayout.LayoutParams(100, 20))
+        root.addView(battery, LinearLayout.LayoutParams(50, 20).apply { marginStart = 2 })
+        try {
+            for (scale in listOf(0.5f, 0.8f, 1.2f)) {
+                signal.measure(View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+                io.github.odomu.honorduo.hook.statusbar.StatusBarIconScale.apply(signal, scale)
+                StatusIconSpacing.applyRight(root, -3)
+                root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, 300, 20)
+                assertEquals(signal.left + 100 * scale, battery.left.toFloat(), 0.01f)
+            }
+            StatusIconSpacing.applyRight(root, 0)
+            assertEquals(2, (battery.layoutParams as LinearLayout.LayoutParams).marginStart)
+        } finally {
+            StatusIconSpacing.applyRight(root, 0)
+            io.github.odomu.honorduo.hook.statusbar.StatusBarIconScale.restore(signal)
+        }
+    }
+
+    @Test
+    fun nativeGroupLeadingIconIsNotIndentedOrClippedAndGapChangesRemainStable() {
+        val base = context.resources
+        val groupId = View.generateViewId()
+        val resources = object : Resources(base.assets, base.displayMetrics, base.configuration) {
+            override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int =
+                if (name == "signalIcons") groupId else 0
+        }
+        val wrapped = object : ContextWrapper(context) {
+            override fun getResources(): Resources = resources
+        }
+        val root = LinearLayout(wrapped)
+        val group = LinearLayout(wrapped).apply { id = groupId }
+        val first = LayoutCountingView(wrapped)
+        val second = LayoutCountingView(wrapped)
+        group.addView(first, LinearLayout.LayoutParams(50, 20).apply { marginEnd = 4 })
+        group.addView(second, LinearLayout.LayoutParams(40, 20))
+        root.addView(group, LinearLayout.LayoutParams(-2, 20))
+        try {
+            fun pass() {
+                StatusIconSpacing.applyRight(root, -3)
+                root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, 300, 20)
+            }
+            repeat(3) { pass() }
+            assertEquals(0, first.left)
+            assertEquals(0, (group.layoutParams as LinearLayout.LayoutParams).marginStart)
+            assertEquals(51, second.left)
+            val writes = first.writes + second.writes
+            repeat(30) { pass() }
+            assertEquals(writes, first.writes + second.writes)
+        } finally { StatusIconSpacing.applyRight(root, 0) }
+    }
+
+    @Test
+    fun disappearingLeadingIconRestoresTheNewLeadingMarginWithoutRepeatedLayouts() {
+        val root = LinearLayout(context)
+        val wifi = LayoutCountingView(context)
+        val signal = LayoutCountingView(context)
+        root.addView(wifi, LinearLayout.LayoutParams(20, 20).apply { marginEnd = 4 })
+        root.addView(signal, LinearLayout.LayoutParams(100, 20))
+        fun pass() {
+            StatusIconSpacing.applyRight(root, -3)
+            root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 300, 20)
+        }
+        try {
+            repeat(3) {
+                wifi.visibility = View.VISIBLE
+                repeat(3) { pass() }
+                assertEquals(21, signal.left)
+                wifi.visibility = View.GONE
+                repeat(3) { pass() }
+                assertEquals(0, signal.left)
+                val writes = signal.writes
+                repeat(30) { pass() }
+                assertEquals(writes, signal.writes)
+            }
+        } finally { StatusIconSpacing.applyRight(root, 0) }
     }
 
     @Test

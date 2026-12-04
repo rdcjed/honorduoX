@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import io.github.odomu.honorduo.hook.core.Refl
 import java.util.WeakHashMap
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Preserves native margins while applying spacing adjustments to status-bar components. */
@@ -45,15 +46,48 @@ internal object StatusIconSpacing {
                 if (id != 0) root.findViewById<ViewGroup>(id)?.let(::add)
             }
         }
-        for (group in groups) {
-            for (index in 0 until group.childCount) {
-                updateMargin(rightMargins, group.getChildAt(index), extra)
+        // A gap belongs between siblings, never before the first icon of a nested
+        // group. Negative leading margins used to move that icon outside its clip.
+        for (group in groups.distinct()) applyChildren(group, extra)
+        if (root !in groups) applyChildren(root, extra)
+    }
+
+    private fun widthOf(view: View): Int = view.measuredWidth.takeIf { it > 0 }
+        ?: (view.layoutParams?.width ?: 0).coerceAtLeast(0)
+
+    private fun applyChildren(parent: ViewGroup, extra: Int) {
+        var previous: View? = null
+        for (index in 0 until parent.childCount) {
+            val view = parent.getChildAt(index)
+            if (view.visibility != View.VISIBLE || widthOf(view) <= 0) {
+                updateMargin(rightMargins, view, 0)
+                continue
             }
+            val before = previous
+            if (before == null || extra == 0) {
+                updateMargin(rightMargins, view, 0)
+            } else {
+                // Reserve the actual scaled footprint. The scale manager already
+                // compensates marginEnd for the unscaled layout width, so subtracting
+                // another arbitrary negative gap would overlap the next icon.
+                val previousWidth = widthOf(before)
+                val previousEnd = (before.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd ?: 0
+                val minimum = ceil((visualEnd(before, previousWidth) - previousWidth - previousEnd -
+                    visualStart(view, widthOf(view)) - 0.001f).toDouble()).toInt()
+                updateMargin(rightMargins, view, extra, minimum)
+            }
+            previous = view
         }
-        for (index in 0 until root.childCount) {
-            val view = root.getChildAt(index)
-            if (view !in groups) updateMargin(rightMargins, view, extra)
-        }
+    }
+
+    private fun visualStart(view: View, width: Int): Float {
+        val left = view.pivotX * (1f - view.scaleX)
+        return if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) width - left - width * view.scaleX else left
+    }
+
+    private fun visualEnd(view: View, width: Int): Float {
+        val left = view.pivotX * (1f - view.scaleX)
+        return if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) width - left else left + width * view.scaleX
     }
 
     fun applyLeft(row: ViewGroup, spacingDp: Int, readouts: View? = null) {
@@ -78,12 +112,12 @@ internal object StatusIconSpacing {
         if (target != current) notifications.translationX = target
     }
 
-    private fun updateMargin(margins: MutableMap<View, Margin>, view: View, extra: Int) {
+    private fun updateMargin(margins: MutableMap<View, Margin>, view: View, extra: Int, minimum: Int = Int.MIN_VALUE) {
         val params = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
         val current = params.marginStart
         val previous = margins[view]
         val original = if (previous?.applied == current) previous.original else current
-        val target = original + extra
+        val target = if (extra == 0) original else (original + extra).coerceAtLeast(minimum)
         if (extra == 0) margins.remove(view)
         else if (previous?.original != original || previous.applied != target) {
             margins[view] = Margin(original, target)
