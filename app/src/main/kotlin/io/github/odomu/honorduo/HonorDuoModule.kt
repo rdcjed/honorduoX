@@ -14,8 +14,10 @@ package io.github.odomu.honorduo
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.odomu.honorduo.hook.core.SystemUiHook
+import io.github.odomu.honorduo.hook.launcher.LauncherGridHook
 import io.github.odomu.honorduo.log.LogManager
 import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.LauncherGridSettings
 
 /**
  * HonorDuo - folds the Wi-Fi signal and the mobile signal into the status bar of
@@ -28,9 +30,11 @@ import io.github.odomu.honorduo.model.Prefs
 class HonorDuoModule : XposedModule() {
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
-        if (param.packageName != Prefs.SYSTEMUI_PACKAGE) return
         try {
-            SystemUiHook.install(this, param.classLoader)
+            when (param.packageName) {
+                Prefs.SYSTEMUI_PACKAGE -> SystemUiHook.install(this, param.classLoader)
+                LauncherGridSettings.PACKAGE -> LauncherGridHook.install(this, param.classLoader)
+            }
         } catch (t: Throwable) {
             log(5, "install failed: $t")
         }

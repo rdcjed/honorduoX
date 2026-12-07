@@ -158,12 +158,17 @@ internal fun LazyListScope.settingsTab(
     query: String,
     onQueryChange: (String) -> Unit,
     onOpenPart: (SettingsPart) -> Unit,
+    onOpenLauncherGrid: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
     val trio = SettingsLink(
         R.string.settings_trio_title, R.string.settings_trio_summary, R.drawable.ic_card_trio,
     ) { onOpenPart(SettingsPart.Trio) }
+    val launcherGrid = SettingsLink(
+        R.string.launcher_grid_title, R.string.launcher_grid_summary, R.drawable.ic_lucide_home,
+        open = onOpenLauncherGrid,
+    )
     val backup = listOf(
         SettingsLink(R.string.backup_export_title, R.string.settings_export_summary,
             R.drawable.ic_lucide_share, open = onExportBackup),
@@ -191,7 +196,7 @@ internal fun LazyListScope.settingsTab(
                     )
                 }
             }
-            val links = (listOf(trio) + backup).filter {
+            val links = (listOf(trio, launcherGrid) + backup).filter {
                 settingSearchMatches(needle, context.getString(it.title), context.getString(it.summary))
             }
             if (results.isEmpty() && links.isEmpty()) {
@@ -246,6 +251,7 @@ internal fun LazyListScope.settingsTab(
     }
     settingsLinkSection(R.string.settings_group_trio, listOf(trio), columns = 1)
     settingsLinkSection(R.string.settings_group_status_bar, statusBar, columns = 2)
+    settingsLinkSection(R.string.launcher_grid_group, listOf(launcherGrid), columns = 1)
     settingsLinkSection(R.string.settings_group_backup, backup, columns = 2)
 }
 

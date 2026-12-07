@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.content.edit
 import io.github.libxposed.service.XposedService
 import io.github.odomu.honorduo.HonorDuoApp
+import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.ReadoutPlacement
@@ -50,6 +51,18 @@ class SettingsStore(val context: Context) {
 
     private fun preferences() =
         appContext.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+
+    internal fun readLauncherGrid() = LauncherGridSettings.read(preferences())
+
+    internal fun saveLauncherGrid(settings: LauncherGridSettings) {
+        val bound = checkNotNull(service)
+        val editor = preferences().edit()
+        settings.writeTo(editor)
+        check(editor.commit())
+        val remote = bound.getRemotePreferences(Prefs.NAME).edit()
+        settings.writeTo(remote)
+        check(remote.commit())
+    }
 
     /** The current values, as the preview should render them. */
     fun read(): ModuleSettings = ModuleSettings.from(preferences(), density)

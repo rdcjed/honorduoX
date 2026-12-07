@@ -152,6 +152,7 @@ fun SettingsScreen(repository: SettingsStore) {
     var resettingColors by remember { mutableStateOf(false) }
     var restarting by remember { mutableStateOf(false) }
     var settingsSearch by rememberSaveable { mutableStateOf("") }
+    var launcherGridOpen by rememberSaveable { mutableStateOf(false) }
     var activeSettingPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
     var showOutside by rememberSaveable { mutableStateOf(false) }
 
@@ -473,6 +474,7 @@ fun SettingsScreen(repository: SettingsStore) {
                                     query = settingsSearch,
                                     onQueryChange = { settingsSearch = it },
                                     onOpenPart = { part -> activeSettingPart = part },
+                                    onOpenLauncherGrid = { launcherGridOpen = true },
                                     onExportBackup = { backupManager.exportBackup() },
                                     onImportBackup = { backupManager.importBackup() },
                                 )
@@ -553,6 +555,10 @@ fun SettingsScreen(repository: SettingsStore) {
                 savedWidth = if (restarting) smallestWidth.savedWidth() else null,
                 onDismiss = { restarting = false },
             )
+
+            if (launcherGridOpen) {
+                LauncherGridSheet(repository, serviceState.value) { launcherGridOpen = false }
+            }
 
             val activePart = activeSettingPart
             if (activePart == SettingsPart.Appearance) {

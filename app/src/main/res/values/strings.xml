@@ -632,4 +632,20 @@
     <string name="drawing_outside_empty">暂无显示中的环外组件，可在「设置」中开启。</string>
     <string name="shade_icon_scale_title">下拉面板整体大小</string>
     <string name="shade_icon_scale_summary" formatted="false">通知栏和控制中心的整页内容统一等比例缩放；100% 为系统默认</string>
+    <string name="launcher_grid_group">桌面</string>
+    <string name="launcher_grid_title">桌面设置</string>
+    <string name="launcher_grid_summary">调整桌面和打开文件夹后的图标排版</string>
+    <string name="launcher_folder_grid_title">自定义文件夹网格</string>
+    <string name="launcher_folder_grid_summary">使用系统图标尺寸，空间不足时跟随系统排版</string>
+    <string name="launcher_grid_columns">每行图标数</string>
+    <string name="launcher_grid_rows">每页行数</string>
+    <string name="launcher_grid_framework_required">请在 LSPosed 中启用 HonorDuoX</string>
+    <string name="launcher_grid_check_scope">启用荣耀桌面作用域</string>
+    <string name="launcher_grid_scope_required">请在 LSPosed 的 HonorDuoX 作用域中勾选荣耀桌面</string>
+    <string name="launcher_grid_apply">应用并重启桌面</string>
+    <string name="launcher_grid_applied">配置已保存，返回桌面查看</string>
+    <string name="launcher_grid_apply_failed">应用失败，请检查 LSPosed 作用域和 Root 授权</string>
+    <string name="launcher_workspace_title">自定义桌面网格</string>
+    <string name="launcher_workspace_summary">设置桌面每页的行列数，沿用荣耀图标大小设置</string>
+
 </resources>

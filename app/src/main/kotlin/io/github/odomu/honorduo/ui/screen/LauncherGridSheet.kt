@@ -1,0 +1,195 @@
+package io.github.odomu.honorduo.ui.screen
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.libxposed.service.XposedService
+import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.model.LauncherGrid
+import io.github.odomu.honorduo.model.LauncherGridSettings
+import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
+import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
+import io.github.odomu.honorduo.ui.manager.SettingsStore
+import io.github.odomu.honorduo.ui.manager.runRootCommand
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Composable
+internal fun LauncherGridSheet(
+    repository: SettingsStore,
+    service: XposedService?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val initial = remember(repository) { repository.readLauncherGrid() }
+    var customWorkspace by remember { mutableStateOf(initial.workspace != null) }
+    var workspaceColumns by remember { mutableStateOf(initial.workspace?.columns ?: 5) }
+    var workspaceRows by remember { mutableStateOf(initial.workspace?.rows ?: 7) }
+    var custom by remember { mutableStateOf(initial.folder != null) }
+    var columns by remember { mutableStateOf(initial.folder?.columns ?: 5) }
+    var rows by remember { mutableStateOf(initial.folder?.rows ?: 7) }
+    var hasScope by remember(service) {
+        mutableStateOf(runCatching { service?.scope?.contains(LauncherGridSettings.PACKAGE) == true }.getOrDefault(false))
+    }
+    var working by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+    val backdrop = rememberLayerBackdrop()
+
+    OverlayBottomSheet(
+        show = true,
+        modifier = Modifier.layerBackdrop(backdrop),
+        title = stringResource(R.string.launcher_grid_title),
+        insideMargin = DpSize(12.dp, 6.dp),
+        onDismissRequest = { if (!working) onDismiss() },
+        onDismissFinished = onDismiss,
+    ) {
+        CompositionLocalProvider(LocalDropdownBackdrop provides backdrop) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Card(Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = stringResource(R.string.launcher_workspace_title),
+                        summary = stringResource(R.string.launcher_workspace_summary),
+                        checked = customWorkspace,
+                        enabled = !working,
+                        onCheckedChange = { customWorkspace = it },
+                    )
+                    if (customWorkspace) {
+                        LauncherGridOptions(
+                            LauncherGridSettings.workspaceColumns, LauncherGridSettings.workspaceRows,
+                            workspaceColumns, workspaceRows, !working,
+                            onColumnsChange = { workspaceColumns = it },
+                            onRowsChange = { workspaceRows = it },
+                        )
+                    }
+                }
+                Card(Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = stringResource(R.string.launcher_folder_grid_title),
+                        summary = stringResource(R.string.launcher_folder_grid_summary),
+                        checked = custom,
+                        enabled = !working,
+                        onCheckedChange = { custom = it },
+                    )
+                    if (custom) {
+                        LauncherGridOptions(
+                            LauncherGridSettings.folderColumns, LauncherGridSettings.folderRows,
+                            columns, rows, !working,
+                            onColumnsChange = { columns = it },
+                            onRowsChange = { rows = it },
+                        )
+                    }
+                }
+
+                message?.let { Text(stringResource(it), style = MiuixTheme.textStyles.footnote1) }
+                if (service == null) {
+                    Text(stringResource(R.string.launcher_grid_framework_required), style = MiuixTheme.textStyles.footnote1)
+                } else if (!hasScope) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !working,
+                        onClick = {
+                            hasScope = runCatching {
+                                LauncherGridSettings.PACKAGE in service.scope
+                            }.getOrDefault(false)
+                            if (!hasScope) {
+                                val request = runCatching {
+                                    service.requestScope(
+                                        listOf(LauncherGridSettings.PACKAGE),
+                                        object : XposedService.OnScopeEventListener {
+                                            override fun onScopeRequestApproved(approved: List<String>) {
+                                                scope.launch {
+                                                    hasScope = LauncherGridSettings.PACKAGE in approved
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                if (request.isFailure) message = R.string.launcher_grid_scope_required
+                            }
+                        },
+                    ) { Text(stringResource(R.string.launcher_grid_check_scope)) }
+                    Text(stringResource(R.string.launcher_grid_scope_required), style = MiuixTheme.textStyles.footnote1)
+                } else {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        enabled = !working,
+                        onClick = {
+                            working = true
+                            message = null
+                            val settings = LauncherGridSettings(
+                                folder = LauncherGrid(columns, rows).takeIf { custom },
+                                workspace = LauncherGrid(workspaceColumns, workspaceRows).takeIf { customWorkspace },
+                            )
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        repository.saveLauncherGrid(settings)
+                                        val launcher = LauncherGridSettings.PACKAGE
+                                        runRootCommand("if pidof $launcher >/dev/null; then killall -TERM $launcher; fi")
+                                    }
+                                }
+                                working = false
+                                message = if (result.isSuccess) R.string.launcher_grid_applied
+                                else R.string.launcher_grid_apply_failed
+                            }
+                        },
+                    ) { Text(stringResource(R.string.launcher_grid_apply)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherGridOptions(
+    supportedColumns: IntRange,
+    supportedRows: IntRange,
+    columns: Int,
+    rows: Int,
+    enabled: Boolean,
+    onColumnsChange: (Int) -> Unit,
+    onRowsChange: (Int) -> Unit,
+) {
+    GlassDropdownPreference(
+        items = supportedColumns.map(Int::toString),
+        selectedIndex = columns - supportedColumns.first,
+        title = stringResource(R.string.launcher_grid_columns),
+        enabled = enabled,
+    ) { onColumnsChange(supportedColumns.first + it) }
+    GlassDropdownPreference(
+        items = supportedRows.map(Int::toString),
+        selectedIndex = rows - supportedRows.first,
+        title = stringResource(R.string.launcher_grid_rows),
+        enabled = enabled,
+    ) { onRowsChange(supportedRows.first + it) }
+}

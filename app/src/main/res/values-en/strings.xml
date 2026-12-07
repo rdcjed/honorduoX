@@ -636,4 +636,20 @@
     <string name="drawing_outside_empty">No outside components are showing. You can enable them in Settings.</string>
     <string name="shade_icon_scale_title">Pull-down panel size</string>
     <string name="shade_icon_scale_summary" formatted="false">Scale the entire notification shade and control center together. 100% uses the system size.</string>
+    <string name="launcher_grid_group">Home screen</string>
+    <string name="launcher_grid_title">Home screen settings</string>
+    <string name="launcher_grid_summary">Set the home screen and open-folder icon grids</string>
+    <string name="launcher_folder_grid_title">Custom folder grid</string>
+    <string name="launcher_folder_grid_summary">Uses the system icon size and falls back to the system grid if space is limited</string>
+    <string name="launcher_grid_columns">Icons per row</string>
+    <string name="launcher_grid_rows">Rows per page</string>
+    <string name="launcher_grid_framework_required">Enable HonorDuoX in LSPosed</string>
+    <string name="launcher_grid_check_scope">Enable HONOR Launcher scope</string>
+    <string name="launcher_grid_scope_required">Select HONOR Launcher in the HonorDuoX scope list in LSPosed</string>
+    <string name="launcher_grid_apply">Apply and restart launcher</string>
+    <string name="launcher_grid_applied">Layout saved. Return to the home screen to see it.</string>
+    <string name="launcher_grid_apply_failed">Check the LSPosed scope and root permission, then try again</string>
+    <string name="launcher_workspace_title">Custom home screen grid</string>
+    <string name="launcher_workspace_summary">Choose rows and columns per page and keep the system icon size control</string>
+
 </resources>
