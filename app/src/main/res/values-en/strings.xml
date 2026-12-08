@@ -37,7 +37,7 @@
     <string name="settings_trio_layout_title">Component placement</string>
     <string name="settings_trio_layout_summary">Preview and arrange ring or capsule components on Home</string>
     <string name="settings_export_summary">Save current configuration</string>
-    <string name="settings_import_summary">Restore configuration from a file</string>
+    <string name="settings_import_summary">Restore parameters from a file or use the author’s preset</string>
     <string name="settings_appearance_size">Size and spacing</string>
     <string name="smallest_width_title">Smallest width (dp)</string>
     <string name="smallest_width_summary">Adjusts the system display density (DPI). A larger width makes the interface smaller. Use Refresh to reapply your saved width.</string>
@@ -400,9 +400,9 @@
     <string name="info_android_version">Android version</string>
     <string name="info_system_fingerprint">System fingerprint</string>
 
-    <string name="backup_export_title">Export Backup</string>
+    <string name="backup_export_title">Export configuration</string>
     <string name="backup_export_summary">Export current module settings as a JSON file</string>
-    <string name="backup_import_title">Import Backup</string>
+    <string name="backup_import_title">Import configuration</string>
     <string name="backup_import_summary">Apply a backup from an external JSON file</string>
     <string name="backup_export_success">Backup exported successfully</string>
     <string name="backup_import_success">Imported %1$d settings successfully</string>
@@ -662,4 +662,6 @@
     <string name="author_config_title">Use author configuration</string>
     <string name="author_config_summary">Apply the author’s status bar, launcher and smallest-width preset.</string>
     <string name="author_config_success">Author configuration applied</string>
+    <string name="import_config_file_title">Restore parameters from a file</string>
+    <string name="import_config_file_summary">Choose an exported configuration file</string>
 </resources>

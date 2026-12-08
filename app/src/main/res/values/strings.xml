@@ -24,7 +24,7 @@
     <string name="settings_trio_layout_title">组件位置</string>
     <string name="settings_trio_layout_summary">在首页预览并调整圆环或胶囊中的组件</string>
     <string name="settings_export_summary">保存当前配置</string>
-    <string name="settings_import_summary">从文件恢复配置</string>
+    <string name="settings_import_summary">从文件恢复参数，含作者参数</string>
     <string name="settings_appearance_size">大小与间距</string>
     <string name="smallest_width_title">最小宽度（dp）</string>
     <string name="smallest_width_summary">调整全系统的显示大小（DPI）。宽度越大，界面越小。点右上角刷新可重新应用保存的宽度。</string>
@@ -440,9 +440,9 @@
     <string name="info_android_version">Android 版本</string>
     <string name="info_system_fingerprint">系统指纹</string>
 
-    <string name="backup_export_title">导出备份</string>
+    <string name="backup_export_title">导出配置参数</string>
     <string name="backup_export_summary">将当前模块完整配置导出为 JSON 文件</string>
-    <string name="backup_import_title">导入备份</string>
+    <string name="backup_import_title">导入配置参数</string>
     <string name="backup_import_summary">从外部 JSON 文件恢复配置并同步生效</string>
     <string name="backup_export_success">备份已成功导出</string>
     <string name="backup_import_success">已成功导入 %1$d 项设置</string>
@@ -658,4 +658,6 @@
     <string name="author_config_title">使用作者配置参数</string>
     <string name="author_config_summary">一键应用作者当前的状态栏、桌面与最小宽度等配置。</string>
     <string name="author_config_success">已应用作者配置参数</string>
+    <string name="import_config_file_title">从文件恢复参数</string>
+    <string name="import_config_file_summary">选择已导出的配置参数文件</string>
 </resources>

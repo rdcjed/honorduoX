@@ -90,6 +90,7 @@ import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.component.SectionList
 import io.github.odomu.honorduo.ui.control.SettingsPart
+import io.github.odomu.honorduo.ui.dialog.ImportConfigDialog
 import io.github.odomu.honorduo.ui.dialog.ColorDialog
 import io.github.odomu.honorduo.ui.dialog.PartSettingsSheet
 import io.github.odomu.honorduo.ui.dialog.ReleaseNotesDialog
@@ -153,6 +154,7 @@ fun SettingsScreen(repository: SettingsStore) {
     var restarting by remember { mutableStateOf(false) }
     var settingsSearch by rememberSaveable { mutableStateOf("") }
     var launcherGridOpen by rememberSaveable { mutableStateOf(false) }
+    var importConfigOpen by rememberSaveable { mutableStateOf(false) }
     var activeSettingPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
     var showOutside by rememberSaveable { mutableStateOf(false) }
 
@@ -482,8 +484,7 @@ fun SettingsScreen(repository: SettingsStore) {
                                     onOpenPart = { part -> activeSettingPart = part },
                                     onOpenLauncherGrid = { launcherGridOpen = true },
                                     onExportBackup = { backupManager.exportBackup() },
-                                    onImportBackup = { backupManager.importBackup() },
-                                    onUseAuthorConfig = { backupManager.useAuthorConfig() },
+                                    onImportBackup = { importConfigOpen = true },
                                 )
 
                                 SettingsTab.About -> aboutTab(
@@ -555,6 +556,19 @@ fun SettingsScreen(repository: SettingsStore) {
                     onDismiss = { editing = null },
                 )
             }
+
+            ImportConfigDialog(
+                show = importConfigOpen,
+                onDismiss = { importConfigOpen = false },
+                onImportFile = {
+                    importConfigOpen = false
+                    backupManager.importBackup()
+                },
+                onUseAuthorConfig = {
+                    importConfigOpen = false
+                    backupManager.useAuthorConfig()
+                },
+            )
 
             RestartDialog(
                 controller = restarter,
