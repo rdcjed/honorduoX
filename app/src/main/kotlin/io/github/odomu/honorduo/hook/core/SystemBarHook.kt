@@ -222,19 +222,22 @@ internal object SystemBarHook {
         val powerSaveField = Refl.field(battery, "mIsPowerSave") ?: return 0
         val installed = SystemUiHook.hook(module, apply, "honorduo-battery-level-color") { chain ->
             val self = chain.thisObject
-            if (self !is View || !ModuleConfig.appearance().batteryGreenAbove20 || chain.getArg(0) != true) {
+            val appearance = ModuleConfig.appearance()
+            val customColor = appearance.batteryIconColor != Prefs.ICON_COLOR_SYSTEM
+            if (self !is View || !appearance.enabled || (!customColor &&
+                    (!appearance.batteryGreenAbove20 || chain.getArg(0) != true))) {
                 return@hook chain.proceed()
             }
-            val green = StatusBarRowManager.rowOfBattery(self)?.nativeBatteryGreen ?: 0
-            if (green == 0) return@hook chain.proceed()
+            val tint = StatusBarRowManager.rowOfBattery(self)?.nativeBatteryTint ?: 0
+            if (tint == 0) return@hook chain.proceed()
             val level = Refl.getInt(levelField, self, -1)
             if (level in (Prefs.BATTERY_GREEN_THRESHOLD + 1)..100 &&
                 level > Refl.getInt(lowField, self, 100) &&
                 !Refl.getBool(powerSaveField, self, true) &&
-                !Refl.getBool(chargingField, self, true) &&
-                !Refl.getBool(pluggedField, self, true)
+                (customColor || (!Refl.getBool(chargingField, self, true) &&
+                    !Refl.getBool(pluggedField, self, true)))
             ) {
-                chain.proceed(arrayOf<Any>(false, green))
+                chain.proceed(arrayOf<Any>(false, tint))
             } else {
                 chain.proceed()
             }
@@ -244,10 +247,10 @@ internal object SystemBarHook {
     }
 
     /** Replays the platform's colour selection when the custom tint is applied or removed. */
-    fun updateNativeBatteryGreen(row: StatusBarRowManager.Row, color: Int) {
+    fun updateNativeBatteryTint(row: StatusBarRowManager.Row, color: Int) {
         val refresh = refreshBatteryLevelColor ?: return
-        if (!refresh.declaringClass.isInstance(row.battery) || row.nativeBatteryGreen == color) return
-        row.nativeBatteryGreen = color
+        if (!refresh.declaringClass.isInstance(row.battery) || row.nativeBatteryTint == color) return
+        row.nativeBatteryTint = color
         Refl.invoke(refresh, row.battery)
     }
 

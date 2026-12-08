@@ -377,6 +377,7 @@ internal object GlyphInk {
     ): Int {
         if (a == null) return fg
         val lowOrPowerSave = powerSave || low || (level >= 0 && level <= a.lowThreshold)
+        StatusIconPalette.batteryColor(a.batteryIconColor, level, lowOrPowerSave, powerSave)?.let { return it }
         if (a.roleColors) {
             if (level >= 0 && level < RectGeometry.CRITICAL_LEVEL) {
                 return if (isDarkBackground(fg)) a.criticalOnDark else a.criticalOnLight

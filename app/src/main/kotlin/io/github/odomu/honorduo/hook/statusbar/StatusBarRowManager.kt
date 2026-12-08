@@ -39,6 +39,7 @@ import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.BatteryPresence
 import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.StatusState
@@ -294,7 +295,7 @@ internal object StatusBarRowManager {
         val a = ModuleConfig.appearance()
         StatusBarIconManager.resolveIds(row.row.resources)
         if (!a.enabled) {
-            SystemBarHook.updateNativeBatteryGreen(row, 0)
+            SystemBarHook.updateNativeBatteryTint(row, 0)
             unmountGlyph(row)
             unmountOutViews(row)
             removeBatteryIcon(row)
@@ -308,7 +309,7 @@ internal object StatusBarRowManager {
         // module drew. Unmounting instead would reflow the row twice per pull-down,
         // which read as the bar blinking.
         if (suppressed) {
-            SystemBarHook.updateNativeBatteryGreen(row, 0)
+            SystemBarHook.updateNativeBatteryTint(row, 0)
             hideAll(row)
             StatusBarIconScale.restore(row.battery)
             row.glyph?.let(StatusBarIconScale::restore)
@@ -880,12 +881,13 @@ internal object StatusBarRowManager {
     private fun syncBatteryIcon(row: Row, a: StatusAppearance) {
         if (a.drawsCustomBattery() && row.state.level < 0) row.state.refresh()
         val customBattery = a.drawsCustomBattery() && row.state.level in 0..100
-        val nativeGreen = if (a.batteryGreenAbove20 && !a.glyph && a.showBatteryIndicator && !customBattery) {
-            Prefs.COLOR_BATTERY_CHARGING
+        val nativeTint = if (a.enabled && !a.glyph && a.showBatteryIndicator && !customBattery) {
+            StatusIconPalette.presetColor(a.batteryIconColor)
+                ?: if (a.batteryGreenAbove20) Prefs.COLOR_BATTERY_CHARGING else 0
         } else {
             0
         }
-        SystemBarHook.updateNativeBatteryGreen(row, nativeGreen)
+        SystemBarHook.updateNativeBatteryTint(row, nativeTint)
         val factor = a.batteryIconScale / 100f * a.statusIconScale
         val density = row.row.resources.displayMetrics.density
         val barHeight = barHeight(row.row)
@@ -907,6 +909,7 @@ internal object StatusBarRowManager {
         }
         view.vertical = a.batteryIconVertical
         view.greenAbove20 = a.batteryGreenAbove20
+        view.iconColor = a.batteryIconColor
         val baseHeight = StandaloneBatteryView.VERTICAL_HEIGHT_DP * 0.8f * 0.9f
         val desiredHeight = baseHeight * density * factor
         val rowHeight = row.container.height.takeIf { it > 0 } ?: barHeight
@@ -1289,7 +1292,7 @@ internal object StatusBarRowManager {
     ) {
         var glyph: GlyphView? = null
         var verticalBattery: StandaloneBatteryView? = null
-        var nativeBatteryGreen = 0
+        var nativeBatteryTint = 0
         var signal: OutSignalView? = null
         var perf: PerfLabel? = null
         var leftReadouts: LinearLayout? = null

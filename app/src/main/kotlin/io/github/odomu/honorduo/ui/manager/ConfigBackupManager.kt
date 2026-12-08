@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class BackupManager(
     private val scope: CoroutineScope,
     private val onExportSuccess: () -> Unit,
     private val onImportSuccess: (count: Int) -> Unit,
+    private val onAuthorSuccess: () -> Unit,
     private val onError: (message: String) -> Unit,
 ) {
     internal lateinit var exportLauncher: ActivityResultLauncher<String>
@@ -57,6 +59,19 @@ class BackupManager(
 
     fun importBackup() {
         importLauncher.launch(arrayOf("application/json"))
+    }
+
+    fun useAuthorConfig() {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    ConfigBackupManager.applyAuthorConfig(context, repository)
+                    SmallestDisplayWidth(repository).reapplySaved()
+                }
+            }
+            result.fold(onSuccess = { onAuthorSuccess() },
+                onFailure = { onError(it.message.orEmpty()) })
+        }
     }
 
     internal fun handleExport(uri: Uri?) {
@@ -102,11 +117,12 @@ fun rememberBackupManager(
     repository: SettingsStore,
     onExportSuccess: () -> Unit,
     onImportSuccess: (count: Int) -> Unit,
+    onAuthorSuccess: () -> Unit,
     onError: (message: String) -> Unit,
 ): BackupManager {
     val scope = rememberCoroutineScope()
-    val manager = remember(context, repository, onExportSuccess, onImportSuccess, onError) {
-        BackupManager(context, repository, scope, onExportSuccess, onImportSuccess, onError)
+    val manager = remember(context, repository, onExportSuccess, onImportSuccess, onAuthorSuccess, onError) {
+        BackupManager(context, repository, scope, onExportSuccess, onImportSuccess, onAuthorSuccess, onError)
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -181,7 +197,25 @@ internal object ConfigBackupManager {
             BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
         } ?: throw IllegalArgumentException("Cannot open backup file")
 
-        val root = JSONObject(jsonString)
+        return restore(context, JSONObject(jsonString), repository)
+    }
+
+    /** Applies the bundled appearance snapshot while preserving this installation's app state. */
+    fun applyAuthorConfig(context: Context, repository: SettingsStore): Int {
+        val json = context.resources.openRawResource(R.raw.author_config).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val root = JSONObject(json)
+        val data = root.getJSONObject("preferences")
+        val local = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        if (local.contains(Prefs.KEY_IGNORE_UPDATE_VERSION)) {
+            data.put(Prefs.KEY_IGNORE_UPDATE_VERSION, local.getString(Prefs.KEY_IGNORE_UPDATE_VERSION, ""))
+        }
+        if (local.contains("app_first_launch")) {
+            data.put("app_first_launch", local.getBoolean("app_first_launch", false))
+        }
+        return restore(context, root, repository)
+    }
+
+    private fun restore(context: Context, root: JSONObject, repository: SettingsStore): Int {
         require(root.optInt("version", 1) in 1..BACKUP_VERSION) { "Unsupported backup version" }
         val data = root.optJSONObject("preferences")
             ?: throw IllegalArgumentException("Invalid backup format: missing preferences object")

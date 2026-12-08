@@ -12,6 +12,7 @@ import android.view.View
 import androidx.core.graphics.withSave
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.ui.render.GlyphInk
+import io.github.odomu.honorduo.ui.render.StatusIconPalette
 
 /** An upright level display drawn from the existing battery reading. */
 internal class StandaloneBatteryView(context: Context) : View(context) {
@@ -21,6 +22,7 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
     var powerSave = false
     var low = false
     var greenAbove20 = false
+    var iconColor = Prefs.ICON_COLOR_SYSTEM
     var showNumber = true
     var foreground = Color.BLACK
 
@@ -39,7 +41,7 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
         val designH = if (vertical) VERTICAL_HEIGHT_DP.toFloat() else 17f
         val scaleX = width / designW
         val scaleY = height / designH
-        val fill = when {
+        val fill = StatusIconPalette.batteryColor(iconColor, level, low, powerSave) ?: when {
             charging -> Prefs.COLOR_BATTERY_CHARGING
             powerSave -> 0xFFD59A28.toInt()
             low -> Prefs.DEF_COLOR_LOW_ON_LIGHT

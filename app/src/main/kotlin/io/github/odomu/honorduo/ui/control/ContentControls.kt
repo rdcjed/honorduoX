@@ -78,6 +78,7 @@ internal enum class ContentControl(val owner: SettingsPart) {
     AntiBurnIn(SettingsPart.Appearance),
     ShowBatteryIndicator(SettingsPart.Battery),
     BatteryGreenAbove20(SettingsPart.Battery),
+    BatteryIconColor(SettingsPart.Battery),
     BatteryIconVertical(SettingsPart.Battery),
     ShowWifiIndicator(SettingsPart.Wifi),
     ShowMobileIndicator(SettingsPart.Mobile),
@@ -357,6 +358,9 @@ private fun ContentControlBody(
             summaryRes = R.string.battery_green_above_20_summary,
             dependencies = listOf(settings.showBatteryIndicator to R.string.show_battery_indicator_title),
         ) { value -> update { it.setBatteryGreenAbove20(value) } }
+        ContentControl.BatteryIconColor -> IconColorChoice(
+            settings.batteryIconColor, R.string.battery_icon_color_title, R.string.battery_icon_color_summary,
+        ) { value -> update { it.setBatteryIconColor(value) } }
         ContentControl.BatteryIconVertical -> ContentToggle(
             checked = settings.batteryIconVertical,
             title = R.string.battery_icon_vertical_title,
@@ -1202,20 +1206,7 @@ private fun IconColorChoice(
     summary: Int? = null,
     onChange: (Int) -> Unit,
 ) {
-    val options = listOf(
-        Prefs.ICON_COLOR_SYSTEM to R.string.wifi_color_auto,
-        Prefs.ICON_COLOR_DEEP_BLUE to R.string.wifi_color_blue,
-        Prefs.ICON_COLOR_SKY_BLUE to R.string.wifi_color_sky_blue,
-        Prefs.ICON_COLOR_GREEN to R.string.wifi_color_green,
-        Prefs.ICON_COLOR_PINK to R.string.wifi_color_pink,
-    )
-    ContentChoice(
-        selected = options.indexOfFirst { it.first == color }.coerceAtLeast(0),
-        title = title,
-        summaryRes = summary,
-        options = options.map { it.second },
-        dependencies = emptyList(),
-    ) { index -> onChange(options[index].first) }
+    io.github.odomu.honorduo.ui.component.IconColorPreference(color, title, summary, onChange)
 }
 
 @Composable

@@ -652,4 +652,14 @@
     <string name="launcher_workspace_title">Custom home screen grid</string>
     <string name="launcher_workspace_summary">Choose rows and columns per page and keep the system icon size control</string>
 
+    <string name="icon_color_yellow">Yellow</string>
+    <string name="icon_color_orange">Orange</string>
+    <string name="icon_color_red">Red</string>
+    <string name="battery_icon_color_title">Battery icon color</string>
+    <string name="battery_icon_color_summary">Use the selected color above 20%. Low battery and power saving take priority.</string>
+    <string name="icon_colors_expanded">Color options expanded</string>
+    <string name="icon_colors_collapsed">Expand color options</string>
+    <string name="author_config_title">Use author configuration</string>
+    <string name="author_config_summary">Apply the author’s status bar, launcher and smallest-width preset.</string>
+    <string name="author_config_success">Author configuration applied</string>
 </resources>

@@ -68,6 +68,7 @@ class ModuleSettings {
     var batteryIconScale = Prefs.DEF_BATTERY_ICON_SCALE
     var batteryIconVertical = false
     var batteryGreenAbove20 = false
+    var batteryIconColor = Prefs.ICON_COLOR_SYSTEM
     var showWifiIndicator = true
     var showMobileIndicator = true
     var wifiStyleSwitch = Prefs.DEF_WIFI_STYLE_SWITCH
@@ -496,6 +497,7 @@ class ModuleSettings {
             batteryIconScale = Prefs.DEF_BATTERY_ICON_SCALE
             batteryIconVertical = false
             batteryGreenAbove20 = false
+            batteryIconColor = Prefs.ICON_COLOR_SYSTEM
             showWifiIndicator = true
             showMobileIndicator = true
             wifiStyleSwitch = Prefs.DEF_WIFI_STYLE_SWITCH
@@ -751,6 +753,7 @@ class ModuleSettings {
                 .coerceIn(Prefs.MIN_BATTERY_ICON_SCALE, Prefs.MAX_BATTERY_ICON_SCALE)
             s.batteryIconVertical = p.getBoolean(Prefs.KEY_BATTERY_ICON_VERTICAL, false)
             s.batteryGreenAbove20 = p.getBoolean(Prefs.KEY_BATTERY_GREEN_ABOVE_20, false)
+            s.batteryIconColor = Prefs.normalizeIconColor(p.getInt(Prefs.KEY_BATTERY_ICON_COLOR, Prefs.ICON_COLOR_SYSTEM))
             s.showWifiIndicator = p.getBoolean(Prefs.KEY_SHOW_WIFI_INDICATOR, true)
             s.showMobileIndicator = p.getBoolean(Prefs.KEY_SHOW_MOBILE_INDICATOR, true)
             s.wifiStyleSwitch = p.getBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, Prefs.DEF_WIFI_STYLE_SWITCH)
@@ -1132,6 +1135,7 @@ class ModuleSettings {
                 .coerceIn(Prefs.MIN_BATTERY_ICON_SCALE, Prefs.MAX_BATTERY_ICON_SCALE)
             s.batteryIconVertical = bundle.getBoolean(Prefs.KEY_BATTERY_ICON_VERTICAL, false)
             s.batteryGreenAbove20 = bundle.getBoolean(Prefs.KEY_BATTERY_GREEN_ABOVE_20, false)
+            s.batteryIconColor = Prefs.normalizeIconColor(bundle.getInt(Prefs.KEY_BATTERY_ICON_COLOR, Prefs.ICON_COLOR_SYSTEM))
             s.showWifiIndicator = bundle.getBoolean(Prefs.KEY_SHOW_WIFI_INDICATOR, true)
             s.showMobileIndicator = bundle.getBoolean(Prefs.KEY_SHOW_MOBILE_INDICATOR, true)
             s.wifiStyleSwitch = bundle.getBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, Prefs.DEF_WIFI_STYLE_SWITCH)
@@ -1642,6 +1646,7 @@ class ModuleSettings {
         s.batteryIconScale = batteryIconScale
         s.batteryIconVertical = batteryIconVertical
         s.batteryGreenAbove20 = batteryGreenAbove20
+        s.batteryIconColor = batteryIconColor
         s.showWifiIndicator = showWifiIndicator
         s.showMobileIndicator = showMobileIndicator
         s.wifiStyleSwitch = wifiStyleSwitch
@@ -1852,6 +1857,7 @@ class ModuleSettings {
             Prefs.KEY_BATTERY_ICON_SCALE -> batteryIconScale = src.batteryIconScale
             Prefs.KEY_BATTERY_ICON_VERTICAL -> batteryIconVertical = src.batteryIconVertical
             Prefs.KEY_BATTERY_GREEN_ABOVE_20 -> batteryGreenAbove20 = src.batteryGreenAbove20
+            Prefs.KEY_BATTERY_ICON_COLOR -> batteryIconColor = src.batteryIconColor
             Prefs.KEY_SHOW_WIFI_INDICATOR -> showWifiIndicator = src.showWifiIndicator
             Prefs.KEY_SHOW_MOBILE_INDICATOR -> showMobileIndicator = src.showMobileIndicator
             Prefs.KEY_WIFI_STYLE_SWITCH -> wifiStyleSwitch = src.wifiStyleSwitch
@@ -2031,6 +2037,7 @@ class ModuleSettings {
         putInt(Prefs.KEY_BATTERY_ICON_SCALE, batteryIconScale)
         putBoolean(Prefs.KEY_BATTERY_ICON_VERTICAL, batteryIconVertical)
         putBoolean(Prefs.KEY_BATTERY_GREEN_ABOVE_20, batteryGreenAbove20)
+        putInt(Prefs.KEY_BATTERY_ICON_COLOR, batteryIconColor)
         putBoolean(Prefs.KEY_SHOW_WIFI_INDICATOR, showWifiIndicator)
         putBoolean(Prefs.KEY_SHOW_MOBILE_INDICATOR, showMobileIndicator)
         putBoolean(Prefs.KEY_WIFI_STYLE_SWITCH, wifiStyleSwitch)
@@ -2213,7 +2220,7 @@ class ModuleSettings {
             bluetoothIconColor == other.bluetoothIconColor && bluetoothDeviceIconColor == other.bluetoothDeviceIconColor &&
             showBatteryIndicator == other.showBatteryIndicator &&
             batteryIconScale == other.batteryIconScale && batteryIconVertical == other.batteryIconVertical &&
-            batteryGreenAbove20 == other.batteryGreenAbove20 &&
+            batteryGreenAbove20 == other.batteryGreenAbove20 && batteryIconColor == other.batteryIconColor &&
             showWifiIndicator == other.showWifiIndicator &&
             showMobileIndicator == other.showMobileIndicator &&
             networkSpeedScale == other.networkSpeedScale && networkSpeedPosition == other.networkSpeedPosition &&

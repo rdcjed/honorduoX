@@ -648,4 +648,14 @@
     <string name="launcher_workspace_title">自定义桌面网格</string>
     <string name="launcher_workspace_summary">设置桌面每页的行列数，沿用荣耀图标大小设置</string>
 
+    <string name="icon_color_yellow">黄色</string>
+    <string name="icon_color_orange">橙色</string>
+    <string name="icon_color_red">红色</string>
+    <string name="battery_icon_color_title">电池图标颜色</string>
+    <string name="battery_icon_color_summary">电量大于 20% 时使用所选颜色，低电量和省电提示优先。</string>
+    <string name="icon_colors_expanded">已展开颜色选项</string>
+    <string name="icon_colors_collapsed">点击展开颜色选项</string>
+    <string name="author_config_title">使用作者配置参数</string>
+    <string name="author_config_summary">一键应用作者当前的状态栏、桌面与最小宽度等配置。</string>
+    <string name="author_config_success">已应用作者配置参数</string>
 </resources>

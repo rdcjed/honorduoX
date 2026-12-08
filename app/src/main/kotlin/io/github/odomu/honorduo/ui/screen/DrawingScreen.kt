@@ -713,6 +713,7 @@ internal fun DrawingSettingsPreview(
                     view.powerSave = scene.powerSave
                     view.low = scene.low
                     view.greenAbove20 = a.batteryGreenAbove20
+                    view.iconColor = a.batteryIconColor
                     view.foreground = if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
                     view.invalidate()
                 },

@@ -59,6 +59,7 @@ class StatusAppearance(c: ModuleSettings) {
     @JvmField val batteryIconScale: Int = c.batteryIconScale
     @JvmField val batteryIconVertical: Boolean = c.batteryIconVertical
     @JvmField val batteryGreenAbove20: Boolean = enabled && c.batteryGreenAbove20
+    @JvmField val batteryIconColor: Int = if (enabled) c.batteryIconColor else Prefs.ICON_COLOR_SYSTEM
 
     fun drawsVerticalBattery(): Boolean = enabled && !glyph && showBatteryIndicator && batteryIconVertical
     fun drawsCustomBattery(): Boolean = drawsVerticalBattery()

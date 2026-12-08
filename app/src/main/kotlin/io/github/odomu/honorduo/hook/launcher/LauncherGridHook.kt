@@ -2,11 +2,14 @@ package io.github.odomu.honorduo.hook.launcher
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.RectF
 import android.util.Log
 import android.view.View
+import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.LauncherGrid
+import io.github.odomu.honorduo.model.FolderGridSizing
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.Prefs
 import java.lang.reflect.Field
@@ -66,6 +69,7 @@ internal object LauncherGridHook {
             }
             chain.proceed()
         }
+        installFolderIcons(module, loader, preferences, folder, calculator = checkNotNull(Refl.cls("$pkg.dynamiccells.CellNumCalculator", loader)))
         Log.i(TAG, "Folder grid available")
     }
 
@@ -78,7 +82,6 @@ internal object LauncherGridHook {
         val calculator = checkNotNull(Refl.cls("$pkg.dynamiccells.CellNumCalculator", loader))
         val application = checkNotNull(Refl.cls("$pkg.LauncherApplication", loader))
         val active = checkNotNull(Refl.method(application, "getActiveInstance"))
-        val iconSize = checkNotNull(Refl.method(calculator, "getIconSize", Boolean::class.javaPrimitiveType!!))
         val names = listOf("getFolderCellWidth", "getFolderCellHeight", "getNewCellLayoutHeight")
         for (name in names) {
             val method = checkNotNull(Refl.method(calculator, name))
@@ -89,15 +92,120 @@ internal object LauncherGridHook {
                 val target = chain.thisObject
                 val size = if (grid != null && context != null && target != null) {
                     val metrics = context.resources.displayMetrics
-                    val icon = (iconSize.invoke(target, true) as Number).toFloat()
                     val horizontal = name == "getFolderCellWidth"
                     val available = if (horizontal) metrics.widthPixels * 0.88f / grid.columns
                         else metrics.heightPixels * 0.70f / grid.rows
-                    val minimum = icon + metrics.density * if (horizontal) 12f else 48f
-                    if (available >= minimum) original.toFloat().coerceAtMost(available) else original.toFloat()
+                    FolderGridSizing.cellSize(original.toFloat(), available)
                 } else original.toFloat()
                 if (method.returnType == Int::class.javaPrimitiveType) size.toInt() else size
             }
+        }
+    }
+
+
+    private fun installFolderIcons(
+        module: XposedModule,
+        loader: ClassLoader,
+        preferences: SharedPreferences,
+        folder: Class<*>,
+        calculator: Class<*>,
+    ) {
+        val pkg = LauncherGridSettings.PACKAGE
+        val bubble = checkNotNull(Refl.cls("$pkg.BubbleTextView", loader))
+        val apply = checkNotNull(Refl.method(calculator, "setFolderAppIconSize", View::class.java, bubble))
+        val requestedSize = checkNotNull(Refl.method(calculator, "getIconSize", Boolean::class.javaPrimitiveType!!))
+        val cellWidth = checkNotNull(Refl.method(calculator, "getFolderCellWidth"))
+        val cellHeight = checkNotNull(Refl.method(calculator, "getFolderCellHeight"))
+        val expandedHeight = checkNotNull(Refl.method(calculator, "getNewCellLayoutHeight"))
+        val resize = checkNotNull(Refl.method(bubble, "requestIconSizeChange", Int::class.javaPrimitiveType!!))
+
+        module.hook(apply).setId("honorduox-folder-icon-fit").intercept { chain ->
+            val result = chain.proceed()
+            val owner = chain.getArg(0) as? View
+            val icon = chain.getArg(1) as? TextView
+            val metrics = chain.thisObject
+            if (owner?.javaClass == folder && icon != null && metrics != null &&
+                LauncherGridSettings.read(preferences).folder != null
+            ) {
+                runCatching {
+                    val width = (cellWidth.invoke(metrics) as Number).toInt()
+                    val regularHeight = (cellHeight.invoke(metrics) as Number).toInt()
+                    val expanded = (expandedHeight.invoke(metrics) as Number).toInt()
+                    val height = if (expanded > 0) minOf(regularHeight, expanded) else regularHeight
+                    val titleLines = if (icon.visibility == View.GONE || icon.textSize <= 0f) 0
+                        else icon.maxLines.coerceIn(1, 2)
+                    val titleHeight = kotlin.math.ceil(icon.paint.fontSpacing * titleLines).toInt()
+                    val requested = (requestedSize.invoke(metrics, true) as Number).toInt()
+                    val horizontal = FolderGridSizing.spacing(
+                        requested, width, icon.paddingLeft + icon.paddingRight,
+                    )
+                    val gap = FolderGridSizing.spacing(
+                        requested, height - titleHeight, icon.compoundDrawablePadding,
+                    )
+                    val vertical = FolderGridSizing.spacing(
+                        requested, height - titleHeight - gap, icon.paddingTop + icon.paddingBottom,
+                    )
+                    val left = minOf(icon.paddingLeft.coerceAtLeast(0), horizontal / 2)
+                    val bottom = minOf(icon.paddingBottom.coerceAtLeast(0), vertical)
+                    icon.setPadding(left, vertical - bottom, horizontal - left, bottom)
+                    icon.compoundDrawablePadding = gap
+                    val size = FolderGridSizing.iconSize(
+                        requested = requested,
+                        cellWidth = width,
+                        cellHeight = height,
+                        horizontalPadding = icon.paddingLeft + icon.paddingRight,
+                        verticalPadding = icon.paddingTop + icon.paddingBottom,
+                        titleHeight = titleHeight,
+                        titleGap = icon.compoundDrawablePadding,
+                    )
+                    resize.invoke(icon, size)
+                }.onFailure { Log.w(TAG, "Folder icon sizing failed", it) }
+            }
+            result
+        }
+        installFolderAnimation(module, loader, preferences, folder, calculator, bubble)
+    }
+
+
+    private fun installFolderAnimation(
+        module: XposedModule,
+        loader: ClassLoader,
+        preferences: SharedPreferences,
+        folder: Class<*>,
+        calculator: Class<*>,
+        bubble: Class<*>,
+    ) {
+        val pkg = LauncherGridSettings.PACKAGE
+        val animation = checkNotNull(Refl.cls("$pkg.cardstyle.cardfolder.anim.CellAnimItem", loader))
+        val parameter = checkNotNull(Refl.field(animation, "mItemAnimParam"))
+        val target = checkNotNull(Refl.method(parameter.type, "getTargetView"))
+        val folderIcon = checkNotNull(Refl.method(parameter.type, "getFolderIcon"))
+        val expandedFolder = checkNotNull(Refl.method(folderIcon.returnType, "getFolder"))
+        val rectangle = checkNotNull(Refl.method(animation, "calculatorIconRectInOpenFolder", Boolean::class.javaPrimitiveType!!))
+        val getCalculator = checkNotNull(Refl.method(calculator, "getInstance", Context::class.java))
+        val nativeTop = checkNotNull(Refl.method(calculator, "getFolderAppIconPaddingTop", View::class.java))
+        val actualSize = checkNotNull(Refl.method(bubble, "getIconSize"))
+
+        module.hook(rectangle).setId("honorduox-folder-animation-fit").intercept { chain ->
+            val result = chain.proceed() as? RectF
+            if (result != null && LauncherGridSettings.read(preferences).folder != null) {
+                runCatching {
+                    val params = parameter.get(chain.thisObject) ?: return@runCatching
+                    val icon = target.invoke(params) as? View ?: return@runCatching
+                    if (!bubble.isInstance(icon)) return@runCatching
+                    val iconOwner = folderIcon.invoke(params) ?: return@runCatching
+                    val owner = expandedFolder.invoke(iconOwner) as? View ?: return@runCatching
+                    if (owner.javaClass != folder) return@runCatching
+                    val metrics = getCalculator.invoke(null, owner.context) ?: return@runCatching
+                    val scale = if (chain.getArg(0) == true) 1f else owner.scaleX
+                    val size = (actualSize.invoke(icon) as Number).toFloat() * scale
+                    if (size <= 0f || result.isEmpty) return@runCatching
+                    val center = result.centerX()
+                    val top = result.top + (icon.paddingTop - (nativeTop.invoke(metrics, owner) as Int)) * scale
+                    result.set(center - size / 2f, top, center + size / 2f, top + size)
+                }.onFailure { Log.w(TAG, "Folder animation alignment failed", it) }
+            }
+            result
         }
     }
 

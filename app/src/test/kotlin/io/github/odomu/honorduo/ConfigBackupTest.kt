@@ -128,6 +128,59 @@ class ConfigBackupTest {
     }
 
     @Test
+    fun restoresNewPaletteForAllStatusIconsAndIncludesBatteryInConfigDelivery() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        store.setBatteryIconColor(Prefs.ICON_COLOR_YELLOW)
+        store.setWifiIconColor(Prefs.ICON_COLOR_ORANGE)
+        store.setBluetoothIconColor(Prefs.ICON_COLOR_RED)
+        store.setBluetoothDeviceIconColor(Prefs.ICON_COLOR_YELLOW)
+        val backup = ConfigBackupManager.exportToJson(context)
+        store.setBatteryIconColor(Prefs.ICON_COLOR_SYSTEM)
+        store.setWifiIconColor(Prefs.ICON_COLOR_SYSTEM)
+        store.setBluetoothIconColor(Prefs.ICON_COLOR_SYSTEM)
+        store.setBluetoothDeviceIconColor(Prefs.ICON_COLOR_SYSTEM)
+        restore(context, backup)
+        val restored = ModuleSettings.fromBundle(store.read().copy().toBundle())
+        val applied = ModuleSettings.defaults()
+        assertTrue(applied.applyKeyFrom(restored, Prefs.KEY_BATTERY_ICON_COLOR))
+        assertEquals(Prefs.ICON_COLOR_YELLOW, applied.batteryIconColor)
+        assertEquals(0xfffff2ab.toInt(), StatusIconPalette.presetColor(restored.batteryIconColor))
+        assertEquals(0xffee7800.toInt(), StatusIconPalette.presetColor(restored.wifiIconColor))
+        assertEquals(0xfff44336.toInt(), StatusIconPalette.presetColor(restored.bluetoothIconColor))
+        assertEquals(0xfffff2ab.toInt(), StatusIconPalette.presetColor(restored.bluetoothDeviceIconColor))
+        assertEquals(Prefs.ICON_COLOR_SYSTEM, Prefs.normalizeIconColor(1))
+        assertEquals(Prefs.ICON_COLOR_SYSTEM, Prefs.normalizeIconColor(99))
+    }
+
+    @Test
+    fun authorPresetRestoresEveryBundledParameterAndPreservesInstallationState() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        val store = SettingsStore(context)
+        prefs.edit().clear().putString(Prefs.KEY_IGNORE_UPDATE_VERSION, "9.9.9")
+            .putBoolean("app_first_launch", false).putInt("obsolete_parameter", 1).commit()
+        store.setWifiIconColor(Prefs.ICON_COLOR_RED)
+        store.setBatteryIconColor(Prefs.ICON_COLOR_ORANGE)
+        setLauncherIconHidden(context, true)
+        val bundled = context.resources.openRawResource(R.raw.author_config).bufferedReader().use { it.readText() }
+        val expected = org.json.JSONObject(bundled).getJSONObject("preferences")
+
+        ConfigBackupManager.applyAuthorConfig(context, store)
+
+        expected.keys().forEach { key -> assertEquals(key, expected.get(key), prefs.all[key]) }
+        assertFalse(prefs.contains("obsolete_parameter"))
+        assertEquals("9.9.9", prefs.getString(Prefs.KEY_IGNORE_UPDATE_VERSION, ""))
+        assertFalse(prefs.getBoolean("app_first_launch", true))
+        assertTrue(isLauncherIconHidden(context))
+        assertEquals(460, store.getSmallestDisplayWidth())
+        assertEquals("5x8", prefs.getString("launcher_workspace_grid", ""))
+        assertEquals("5x7", prefs.getString("launcher_folder_grid", ""))
+        assertEquals(Prefs.ICON_COLOR_SKY_BLUE, store.read().wifiIconColor)
+        assertEquals(Prefs.ICON_COLOR_SYSTEM, store.read().batteryIconColor)
+    }
+
+    @Test
     fun restoresAndResetsSeparateTimeColors() {
         val context = RuntimeEnvironment.getApplication()
         val store = SettingsStore(context)

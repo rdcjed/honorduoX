@@ -211,6 +211,7 @@ fun SettingsScreen(repository: SettingsStore) {
     val msgBackupExportSuccess = stringResource(R.string.backup_export_success)
     val msgBackupFailed = stringResource(R.string.backup_failed)
     val msgBackupImportSuccess = stringResource(R.string.backup_import_success)
+    val msgAuthorConfigSuccess = stringResource(R.string.author_config_success)
     val msgUpdateDownloadCompleted = stringResource(R.string.update_download_completed)
     val msgUpdatePermissionNeeded = stringResource(R.string.update_permission_needed)
     val msgUpdateInstallFailed = stringResource(R.string.update_install_failed)
@@ -229,6 +230,11 @@ fun SettingsScreen(repository: SettingsStore) {
         onImportSuccess = { count ->
             settings = repository.read()
             showMessage(String.format(msgBackupImportSuccess, count))
+            if (repository.getAppLanguage() != displayedLanguage) activity?.recreate()
+        },
+        onAuthorSuccess = {
+            settings = repository.read()
+            showMessage(msgAuthorConfigSuccess)
             if (repository.getAppLanguage() != displayedLanguage) activity?.recreate()
         },
         onError = { message -> showMessage(String.format(msgBackupFailed, message)) },
@@ -477,6 +483,7 @@ fun SettingsScreen(repository: SettingsStore) {
                                     onOpenLauncherGrid = { launcherGridOpen = true },
                                     onExportBackup = { backupManager.exportBackup() },
                                     onImportBackup = { backupManager.importBackup() },
+                                    onUseAuthorConfig = { backupManager.useAuthorConfig() },
                                 )
 
                                 SettingsTab.About -> aboutTab(

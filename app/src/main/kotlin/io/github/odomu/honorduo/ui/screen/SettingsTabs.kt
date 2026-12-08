@@ -161,6 +161,7 @@ internal fun LazyListScope.settingsTab(
     onOpenLauncherGrid: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onUseAuthorConfig: () -> Unit,
 ) {
     val trio = SettingsLink(
         R.string.settings_trio_title, R.string.settings_trio_summary, R.drawable.ic_card_trio,
@@ -174,6 +175,8 @@ internal fun LazyListScope.settingsTab(
             R.drawable.ic_lucide_share, open = onExportBackup),
         SettingsLink(R.string.backup_import_title, R.string.settings_import_summary,
             R.drawable.ic_lucide_rotate_ccw, color = Color(0xFF21A28E), open = onImportBackup),
+        SettingsLink(R.string.author_config_title, R.string.author_config_summary,
+            R.drawable.ic_lucide_sliders_horizontal, color = Color(0xFF9953C7), open = onUseAuthorConfig),
     )
 
     item(key = "settings-search") {
@@ -252,13 +255,14 @@ internal fun LazyListScope.settingsTab(
     settingsLinkSection(R.string.settings_group_trio, listOf(trio), columns = 1)
     settingsLinkSection(R.string.settings_group_status_bar, statusBar, columns = 2)
     settingsLinkSection(R.string.launcher_grid_group, listOf(launcherGrid), columns = 1)
-    settingsLinkSection(R.string.settings_group_backup, backup, columns = 2)
+    settingsLinkSection(R.string.settings_group_backup, backup, columns = 2, fullWidthLast = true)
 }
 
 private fun LazyListScope.settingsLinkSection(
     @StringRes title: Int,
     links: List<SettingsLink>,
     columns: Int,
+    fullWidthLast: Boolean = false,
 ) {
     settingsGroupTitle(title)
     links.chunked(columns).forEach { pair ->
@@ -277,12 +281,12 @@ private fun LazyListScope.settingsLinkSection(
                         iconColor = entry.color,
                         onClick = entry.open,
                         modifier = Modifier.weight(1f),
-                        showChevron = columns == 1,
+                        showChevron = columns == 1 || (fullWidthLast && pair.size == 1),
                     )
                 }
                 // An odd count would leave the last tile stretched across the row; a spacer
                 // keeps it half-width and in its column.
-                if (pair.size < columns) Spacer(Modifier.weight(1f))
+                if (pair.size < columns && !fullWidthLast) Spacer(Modifier.weight(1f))
             }
         }
     }

@@ -20,6 +20,22 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 class BatteryGreenTest {
     @Test
+    fun selectedBatteryColorAppliesOnBothBackgroundsAndWhileCharging() {
+        val appearance = StatusAppearance.of(ModuleSettings.defaults().apply {
+            enabled = true
+            batteryIconColor = Prefs.ICON_COLOR_ORANGE
+            roleColors = true
+        })
+        for (background in listOf(Color.BLACK, Color.WHITE)) {
+            for (charging in listOf(false, true)) {
+                assertEquals(0xffee7800.toInt(), GlyphInk.roleColor(appearance, 75, charging, false, false, background))
+            }
+        }
+        assertEquals(appearance.lowOnLight, GlyphInk.roleColor(appearance, 20, false, false, true, Color.BLACK))
+        assertEquals(appearance.lowOnLight, GlyphInk.roleColor(appearance, 75, false, true, false, Color.BLACK))
+    }
+
+    @Test
     fun greenSettingDefaultsOffAndSurvivesConfigDelivery() {
         val defaults = ModuleSettings.defaults()
         assertFalse(defaults.batteryGreenAbove20)
