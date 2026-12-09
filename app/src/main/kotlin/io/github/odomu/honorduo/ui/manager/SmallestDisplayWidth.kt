@@ -3,8 +3,9 @@ package io.github.odomu.honorduo.ui.manager
 import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
 import android.view.Display
+import io.github.odomu.honorduo.model.DisplayWidthSettings
 
-internal val smallestWidthRange = 320..720
+internal val smallestWidthRange = DisplayWidthSettings.range
 
 /** Controls the system display size from the app's UI. Call writes on an IO thread. */
 internal class SmallestDisplayWidth(private val repository: SettingsStore) {
@@ -12,7 +13,7 @@ internal class SmallestDisplayWidth(private val repository: SettingsStore) {
         val widthDp: Int get() = shortEdgePx * DisplayMetrics.DENSITY_DEFAULT / densityDpi
 
         fun densityFor(widthDp: Int): Int =
-            shortEdgePx * DisplayMetrics.DENSITY_DEFAULT / widthDp
+            checkNotNull(DisplayWidthSettings.densityFor(shortEdgePx, widthDp))
     }
 
     fun savedWidth(): Int? = repository.getSmallestDisplayWidth()
@@ -34,15 +35,28 @@ internal class SmallestDisplayWidth(private val repository: SettingsStore) {
 
     fun apply(widthDp: Int) = synchronized(operationLock) {
         require(widthDp in smallestWidthRange)
-        applyIfDifferent(widthDp)
+        val previous = savedWidth()
         repository.saveSmallestDisplayWidth(widthDp)
+        try {
+            applyIfDifferent(widthDp)
+        } catch (failure: Throwable) {
+            repository.saveSmallestDisplayWidth(previous)
+            throw failure
+        }
     }
 
     fun restoreDefault() = synchronized(operationLock) {
-        val output = runRootCommand("wm density reset && wm density")
-        val densities = readDensities(output)
-        check(densities.first() == densities.last()) { output }
+        val previous = savedWidth()
+        // Remove the automatic target before the platform reset to prevent a boot-time retry racing it.
         repository.saveSmallestDisplayWidth(null)
+        try {
+            val output = runRootCommand("wm density reset && wm density")
+            val densities = readDensities(output)
+            check(densities.first() == densities.last()) { output }
+        } catch (failure: Throwable) {
+            repository.saveSmallestDisplayWidth(previous)
+            throw failure
+        }
     }
 
     fun reapplySaved() = synchronized(operationLock) {

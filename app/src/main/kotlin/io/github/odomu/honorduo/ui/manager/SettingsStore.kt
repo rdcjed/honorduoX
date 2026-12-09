@@ -809,6 +809,10 @@ class SettingsStore(val context: Context) {
         if (width == null) editor.remove(Prefs.KEY_SMALLEST_DISPLAY_WIDTH)
         else editor.putInt(Prefs.KEY_SMALLEST_DISPLAY_WIDTH, width)
         check(editor.commit()) { "Could not save the smallest width" }
+        push { remote ->
+            if (width == null) remote.remove(Prefs.KEY_SMALLEST_DISPLAY_WIDTH)
+            else remote.putInt(Prefs.KEY_SMALLEST_DISPLAY_WIDTH, width)
+        }
     }
 
     internal fun observeSmallestDisplayWidth(onChanged: (Int?) -> Unit): () -> Unit {

@@ -20,7 +20,7 @@
 # 想保留历史 Release 就加 -KeepOldReleases。
 #
 # 主仓发布成功后还会接着调 release-module.ps1，把同一 APK、同一份说明发到 LSPosed 模块仓
-# （Xposed-Modules-Repo/io.github.odomu.honorduo）——两个仓库必须同版本，模块页的下载链接走模块仓的
+# （Xposed-Modules-Repo/io.github.rdcjed.honorduox）——两个仓库必须同版本，模块页的下载链接走模块仓的
 # Release。只发主仓加 -SkipModuleRepo；模块仓那步失败不会撤回主仓，直接重跑
 # scripts\release-module.ps1 补齐即可（用法见该文件头注释）。
 #
@@ -36,7 +36,7 @@ param(
     # 与 -Notes 二选一：从文件读取说明，便于写多行中文。
     [string]$NotesFile,
 
-    # 跳过上传与打 tag，只产出 dist\HonorDuo-<version>.apk。
+    # 跳过上传与打 tag，只产出 dist\HonorDuoX-<version>.apk。
     [switch]$DryRun,
 
     # 已存在同名 Release 时覆盖它（默认会报错停下）。
@@ -52,7 +52,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $Root    = Split-Path $PSScriptRoot -Parent
-$Package = 'io.github.odomu.honorduo'
+$Package = 'io.github.rdcjed.honorduox'
 # The GitHub slug comes from the checkout itself, so the release can never be
 # published to a repository other than the one this tree was cloned from.
 $Repo = (& git -C $Root remote get-url origin 2>$null)
@@ -89,11 +89,11 @@ while ($parts.Count -lt 3) { $parts += 0 }
 $code = $parts[0] * 10000 + $parts[1] * 100 + $parts[2]
 # The tag carries the versionCode as well: that is the form LSPosed's module repo
 # and this repo's CI both read, so one tag names the exact build.
-$tag   = "$code-$Version"
-$asset = "HonorDuo-$Version.apk"
+$tag   = "v$Version"
+$asset = "HonorDuoX-$Version.apk"
 $dist  = Join-Path $Root 'dist'
 
-Write-Host "==> HonorDuo $Version (versionCode $code), tag $tag" -ForegroundColor Cyan
+Write-Host "==> HonorDuoX $Version (versionCode $code), tag $tag" -ForegroundColor Cyan
 
 # ---- 构建 -------------------------------------------------------------------
 
@@ -114,7 +114,8 @@ $gradleArgs = @(
     '--project-dir', $Root, ':app:assembleRelease',
     '--no-daemon', '--console=plain',
     "-PversionName=$Version",
-    "-PversionCode=$code"
+    "-PversionCode=$code",
+    "-Prepo=$Repo"
 )
 
 $build = Invoke-Native $gradle $gradleArgs
@@ -193,7 +194,7 @@ function Remove-StaleReleases {
 $token = Get-GitHubToken
 $headers = @{
     Authorization = "token $token"
-    'User-Agent'  = 'HonorDuo-Release'
+    'User-Agent'  = 'HonorDuoX-Release'
     Accept        = 'application/vnd.github+json'
 }
 
@@ -205,7 +206,7 @@ try {
     if ($existing) {
         Write-Host "==> tag $tag 已存在，跳过创建" -ForegroundColor Yellow
     } else {
-        $created = Invoke-Native 'git' @('tag', '-a', $tag, '-m', "HonorDuo $Version")
+        $created = Invoke-Native 'git' @('tag', '-a', $tag, '-m', "HonorDuoX $Version")
         if ($created.ExitCode -ne 0) { throw "创建 tag $tag 失败：$($created.Output)" }
     }
     $pushed = Invoke-Native 'git' @('push', 'origin', $tag)
@@ -237,7 +238,7 @@ try {
 
 $payload = @{
     tag_name   = $tag
-    name       = "HonorDuo $Version"
+    name       = "HonorDuoX $Version"
     body       = [string]$Notes
     draft      = $false
     prerelease = $false
@@ -300,7 +301,8 @@ if ($SkipModuleRepo) {
         Version     = $Version
         VersionCode = $code
         Apk         = $target
-        TagName     = $tag
+        TagName     = "$code-$Version"
+        Title       = $Version
     }
     if ($Notes)           { $moduleArgs.Notes = $Notes }
     if ($Force)           { $moduleArgs.Force = $true }

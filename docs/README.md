@@ -14,7 +14,7 @@
 `docs/release-notes/release-notes-<version>.md` 是本分支每次发版的 changelog 源文件，由
 `release.ps1 -NotesFile` 读取，内容即 GitHub Release 正文。当前版本线从 **1.0.0** 开始：
 
-当前正式版为 [1.2.15（2026-12-08）](release-notes/release-notes-1.2.15.md)，包含图标色卡、作者配置和文件夹自适应修复。
+当前正式版为 [1.2.16（2026-12-09）](release-notes/release-notes-1.2.16.md)，包含最小宽度自动恢复、配置入口整理和最新作者参数。
 
 ## 素材
 

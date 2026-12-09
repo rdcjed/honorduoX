@@ -59,6 +59,7 @@ internal object SystemUiHook {
     fun install(module: XposedModule, cl: ClassLoader) {
         sModule = module
         ModuleConfig.install(module)
+        DisplayWidthHook.install(module)
         ModuleConfig.addListener { applyConfigChange() }
 
         StatusBarRowManager.initFields(Refl.cls("com.android.systemui.statusbar.HwSystemIcons", cl) ?: Any::class.java)
@@ -115,6 +116,7 @@ internal object SystemUiHook {
     fun ensureScreenStateTracker(context: Context) {
         if (sScreenTrackerStarted) return
         sScreenTrackerStarted = true
+        DisplayWidthHook.start(context)
         ScreenStateTracker.start(context)
         ScreenStateTracker.addListener { screenOn ->
             val handler = Handler(Looper.getMainLooper())

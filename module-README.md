@@ -1,49 +1,39 @@
-# HonorDuo
+# HonorDuoX
 
-[![Version](https://img.shields.io/github/v/release/odomu/HonorDuo?label=version&color=blue)](https://github.com/odomu/HonorDuo/releases/latest)
-[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](https://github.com/odomu/HonorDuo/blob/main/LICENSE)
-[![Android](https://img.shields.io/badge/Android-10%2B-green)](https://developer.android.com)
-[![LSPosed](https://img.shields.io/badge/LSPosed-API%20102-orange)](https://github.com/LSPosed/LSPosed)
+[![版本](https://img.shields.io/github/v/release/Xposed-Modules-Repo/io.github.rdcjed.honorduox?label=version&color=blue)](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox/releases/latest)
+[![源码](https://img.shields.io/badge/source-GitHub-blue)](https://github.com/rdcjed/honorduoX)
 
-将荣耀 MagicOS 状态栏右侧的 **Wi-Fi、移动信号、电池** 合并为一个仿 iPhone「Duo」风格的三合一字形。以 LSPosed 模块形式运行在系统界面（`com.android.systemui`）中，全层采用 Kotlin 实现。
+荣耀 MagicOS 状态栏与桌面自定义模块。应用包名为 `io.github.rdcjed.honorduox`，应用名称为 **HonorDuoX**。
 
-<img src="https://cdn.jsdelivr.net/gh/odomu/HonorDuo@main/docs/images/statusbar.png" width="900" alt="状态栏实拍">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/statusbar-dark.png" width="900" alt="HonorDuoX 深色状态栏效果">
 
-## 特性速览
+## 主要功能
 
-- **三合一字形**：圆环与胶囊双形态，动态申报宽度并平滑让位。
-- **智能防烧屏**：OLED 屏幕 30s 离散微移机制，结合边界钳制安全保护。
-- **胶囊物理避让**：单组件物理坐标避让，智能恢复可用空间内被误杀的状态图标。
-- **信号堆叠（原信号样式）**：双卡上下显示各自的网络类型和圆头信号柱，首格为圆点；支持 4 格或 5 格，以及大小、粗细和间距调节。信号与 Wi-Fi、电池垂直对齐，关闭三合一图标时也可独立使用。
-- **4柱 / 5柱信号**：支持 4 信号柱与 5 信号柱切换，具备等比自适应外形。
-- **双卡独立网络类型**：高度严丝合缝撑满双卡跨度，中心对称对齐。
-- **多元时钟与硬件读数**：4 种日期格式支持，电池高温告警阈值与专属颜色配置。
-- **运行日志查看**：独立日志页支持级别与关键字筛选、日志文件分享，级别文字随系统语言显示。
-- **配置备份与恢复**：整份配置导出为 JSON，或从备份恢复并即时生效。
-- **三大分类 Tab**：「组件排布」、「功能设置」、「关于模块」，预览卡片唤起抽屉。
+- **三合一图标**，支持圆环与胶囊，WiFi、移动信号、电量数字可自由排布，也可独立显示。
+- **双卡信号堆叠**，支持双排柱和副卡圆点、4 格或 5 格信号，以及大小、粗细、间距和网络类型调整。
+- **图标配色**，电池、WiFi、蓝牙和蓝牙设备可分别选色，使用可展开的无边框色卡。
+- **时钟与硬件读数**，支持时间、日期、农历和天气，以及网速、温度、电流、电压、功率等组件。
+- **最小宽度自动恢复**，在基础外观保存 320～720 dp 后，系统界面启动及重启时自动恢复；已生效时跳过修改，启动检查次数有限。
+- **桌面与文件夹布局**，桌面支持 4～6 列、6～8 行，文件夹支持 3～5 列、5～7 行；沿用系统图标大小调节，文件夹图标自适应间距。
+- **配置导入导出**，支持完整参数备份，并可在「导入配置参数」中使用内置作者参数。
 
-## 安装指南
+## 安装与使用
 
-1. 安装 `HonorDuo-*.apk`。
-2. 打开 LSPosed 管理器，启用 **HonorDuo** 模块，作用域勾选**系统界面**（`com.android.systemui`）。
-3. 重启系统界面。
+1. 下载并覆盖安装最新的 **HonorDuoX-*.apk**。
+2. 在支持 libxposed API 102 的 LSPosed 中启用 HonorDuoX，勾选 **系统界面（com.android.systemui）**。
+3. 使用桌面功能时，另勾选 **荣耀桌面（com.hihonor.android.launcher）**。
+4. 更新后重启系统界面。首次加载桌面功能或更新桌面修复时，重启荣耀桌面。
 
-## 要求
+支持 Android 10 及以上，面向荣耀 MagicOS。最小宽度手动设置及重启按钮需要 Root 授权。
 
-| 项目 | 要求 |
-| :--- | :--- |
-| **系统** | 荣耀 MagicOS |
-| **Android** | 10 及以上（API 29+） |
-| **框架** | 支持 libxposed **API 102** 的 LSPosed |
-| **作用域** | 系统界面（`com.android.systemui`） |
+## 项目与反馈
 
-## 致谢
+- [源码与完整功能说明](https://github.com/rdcjed/honorduoX)
+- [反馈问题](https://github.com/rdcjed/honorduoX/issues)
+- [更新记录](https://github.com/rdcjed/honorduoX/tree/main/docs/release-notes)
 
-- 感谢 [Xposed-Modules-Repo](https://github.com/Xposed-Modules-Repo) 提供源码项目；
-- 感谢 [HyperDuo](https://github.com/yixing233/HyperDuo) 项目及其开源贡献者；
-- 感谢 [Miuix](https://github.com/Design-Compute/Miuix) 提供的现代化界面组件支持；
-- 感谢 [LSPosed](https://github.com/LSPosed/LSPosed) 与 [libxposed](https://github.com/libxposed) 框架生态。
+## 致谢与许可
 
-## 许可
+感谢 Xposed-Modules-Repo、HonorDuo、HyperDuo、Miuix、LSPosed 与 libxposed 及其贡献者。
 
-基于 **GPL-3.0** 协议开源，全文见 [LICENSE](https://github.com/odomu/HonorDuo/blob/main/LICENSE)。
+本项目基于 [GPL-3.0](https://github.com/rdcjed/honorduoX/blob/main/LICENSE) 开源。

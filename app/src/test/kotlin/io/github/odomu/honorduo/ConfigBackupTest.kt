@@ -56,6 +56,21 @@ class ConfigBackupTest {
     }
 
     @Test
+    fun invalidOrRemovedSavedWidthDisablesAutomaticRestore() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        val key = Prefs.KEY_SMALLEST_DISPLAY_WIDTH
+        prefs.edit().putString(key, "460").commit()
+        assertEquals(null, io.github.odomu.honorduo.model.DisplayWidthSettings.read(prefs))
+        prefs.edit().putInt(key, 319).commit()
+        assertEquals(null, io.github.odomu.honorduo.model.DisplayWidthSettings.read(prefs))
+        prefs.edit().putInt(key, 460).commit()
+        assertEquals(460, io.github.odomu.honorduo.model.DisplayWidthSettings.read(prefs))
+        prefs.edit().remove(key).commit()
+        assertEquals(null, io.github.odomu.honorduo.model.DisplayWidthSettings.read(prefs))
+    }
+
+    @Test
     fun acceptsVersionOneBackupsWithoutChangingTheLauncherState() {
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)

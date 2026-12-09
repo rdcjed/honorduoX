@@ -27,7 +27,7 @@
     <string name="settings_import_summary">从文件恢复参数，含作者参数</string>
     <string name="settings_appearance_size">大小与间距</string>
     <string name="smallest_width_title">最小宽度（dp）</string>
-    <string name="smallest_width_summary">调整全系统的显示大小（DPI）。宽度越大，界面越小。点右上角刷新可重新应用保存的宽度。</string>
+    <string name="smallest_width_summary">调整全系统的显示大小（DPI）。保存后，在系统界面启动和重启后自动恢复；也可点右上角刷新重新应用。</string>
     <string name="smallest_width_current">当前 %1$d dp（%2$d DPI）</string>
     <string name="smallest_width_saved">已保存 %1$d dp</string>
     <string name="smallest_width_unavailable">无法读取当前显示大小</string>

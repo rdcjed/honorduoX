@@ -40,7 +40,7 @@
     <string name="settings_import_summary">Restore parameters from a file or use the author’s preset</string>
     <string name="settings_appearance_size">Size and spacing</string>
     <string name="smallest_width_title">Smallest width (dp)</string>
-    <string name="smallest_width_summary">Adjusts the system display density (DPI). A larger width makes the interface smaller. Use Refresh to reapply your saved width.</string>
+    <string name="smallest_width_summary">Change the system display size (DPI). The saved width is restored when System UI starts or restarts. Refresh also reapplies it.</string>
     <string name="smallest_width_current">Current %1$d dp (%2$d DPI)</string>
     <string name="smallest_width_saved">Saved %1$d dp</string>
     <string name="smallest_width_unavailable">Current display size unavailable</string>

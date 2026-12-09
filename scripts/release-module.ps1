@@ -7,7 +7,7 @@
 # this puts the same APK where the LSPosed app looks for it. It is a separate
 # script because the module repo is a different repository with its own spec.
 #
-# The module repo (Xposed-Modules-Repo/io.github.yixing233.hyperduo) is NOT cloned
+# The module repo (Xposed-Modules-Repo/io.github.rdcjed.honorduox) is NOT cloned
 # locally; `maintain` role cannot change repo settings but CAN create releases
 # (verified: POST /releases -> 201). So this script drives the Releases API only.
 #
@@ -19,7 +19,7 @@
 #
 # Usage (from the repository root; this script lives in scripts\):
 #   .\scripts\release-module.ps1 -Version 1.4 -VersionCode 10400 `
-#       -Apk .\dist\HonorDuo-1.4.apk -NotesFile .\docs\release-notes\release-notes-1.4.md
+#       -Apk .\dist\HonorDuoX-1.4.apk -NotesFile .\docs\release-notes\release-notes-1.4.md
 #   .\scripts\release-module.ps1 ... -DryRun     # validate badging only, create nothing
 #   .\scripts\release-module.ps1 ... -SkipReadme # do not touch the module repo README
 #
@@ -53,12 +53,12 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $Root    = Split-Path $PSScriptRoot -Parent
-$Module  = 'Xposed-Modules-Repo/io.github.odomu.honorduo'
-$Package = 'io.github.odomu.honorduo'
+$Module  = 'Xposed-Modules-Repo/io.github.rdcjed.honorduox'
+$Package = 'io.github.rdcjed.honorduox'
 if (-not $TagName) { $TagName = "$VersionCode-$Version" }
 $Tag     = $TagName
-if (-not $Title) { $Title = "HonorDuo $Version" }
-$Asset   = "HonorDuo-$Version.apk"
+if (-not $Title) { $Title = $Version }
+$Asset   = "HonorDuoX-$Version.apk"
 $Readme  = Join-Path $Root 'module-README.md'
 
 # Auto-detect Android SDK if not set
@@ -205,7 +205,7 @@ if (-not $Notes) { throw 'a changelog is required: pass -Notes or -NotesFile (th
 $token = Get-GitHubToken
 $headers = @{
     Authorization = "token $token"
-    'User-Agent'  = 'HonorDuo-Release'
+    'User-Agent'  = 'HonorDuoX-Release'
     Accept        = 'application/vnd.github+json'
 }
 $api = "https://api.github.com/repos/$Module"
@@ -225,7 +225,7 @@ $payload = @{
     tag_name   = $Tag
     name       = $Title
     body       = [string]$Notes
-    draft      = $false
+    draft      = $true
     prerelease = $false
 } | ConvertTo-Json -Depth 4
 
@@ -240,14 +240,6 @@ if ($existing) {
         -Headers $headers -ContentType 'application/json; charset=utf-8' `
         -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
 }
-if ($release.draft) {
-    Write-Host "==> publishing draft release..." -ForegroundColor Yellow
-    $pubPayload = '{"draft":false}'
-    $release = Invoke-RestMethodWithRetry -Method Patch -Uri "$api/releases/$($release.id)" `
-        -Headers $headers -ContentType 'application/json; charset=utf-8' `
-        -Body ([System.Text.Encoding]::UTF8.GetBytes($pubPayload))
-}
-
 # ---- asset -------------------------------------------------------------------
 
 foreach ($a in $release.assets) {
@@ -260,6 +252,15 @@ foreach ($a in $release.assets) {
 $uploaded = Invoke-RestMethodWithRetry -Method Post `
     -Uri "https://uploads.github.com/repos/$Module/releases/$($release.id)/assets?name=$Asset" `
     -Headers $headers -ContentType 'application/vnd.android.package-archive' -InFile $Apk
+
+$localHash = (Get-FileHash -LiteralPath $Apk -Algorithm SHA256).Hash.ToLowerInvariant()
+$localSize = (Get-Item -LiteralPath $Apk).Length
+if ($uploaded.size -ne $localSize) { throw 'Uploaded APK size does not match the local file.' }
+if ($uploaded.digest -and $uploaded.digest -ne ("sha256:" + $localHash)) { throw 'Uploaded APK digest does not match the local file.' }
+$publishPayload = @{ draft=$false; prerelease=$false; make_latest='true'; name=$Title } | ConvertTo-Json
+$release = Invoke-RestMethodWithRetry -Method Patch -Uri "$api/releases/$($release.id)" `
+    -Headers $headers -ContentType 'application/json; charset=utf-8' `
+    -Body ([System.Text.Encoding]::UTF8.GetBytes($publishPayload))
 
 Write-Host "==> uploaded $($uploaded.name)  $($uploaded.size) B" -ForegroundColor Green
 Write-Host "==> $($uploaded.browser_download_url)" -ForegroundColor Green
