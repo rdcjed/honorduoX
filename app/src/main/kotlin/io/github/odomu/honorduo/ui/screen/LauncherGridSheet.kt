@@ -25,6 +25,7 @@ import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.LauncherGrid
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
+import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.manager.SettingsStore
 import io.github.odomu.honorduo.ui.manager.runRootCommand
@@ -83,12 +84,14 @@ internal fun LauncherGridSheet(
                         onCheckedChange = { customWorkspace = it },
                     )
                     if (customWorkspace) {
-                        LauncherGridOptions(
-                            LauncherGridSettings.workspaceColumns, LauncherGridSettings.workspaceRows,
-                            workspaceColumns, workspaceRows, !working,
-                            onColumnsChange = { workspaceColumns = it },
-                            onRowsChange = { workspaceRows = it },
-                        )
+                        DependentSettings {
+                            LauncherGridOptions(
+                                LauncherGridSettings.workspaceColumns, LauncherGridSettings.workspaceRows,
+                                workspaceColumns, workspaceRows, !working,
+                                onColumnsChange = { workspaceColumns = it },
+                                onRowsChange = { workspaceRows = it },
+                            )
+                        }
                     }
                 }
                 Card(Modifier.fillMaxWidth()) {
@@ -100,15 +103,18 @@ internal fun LauncherGridSheet(
                         onCheckedChange = { custom = it },
                     )
                     if (custom) {
-                        LauncherGridOptions(
-                            LauncherGridSettings.folderColumns, LauncherGridSettings.folderRows,
-                            columns, rows, !working,
-                            onColumnsChange = { columns = it },
-                            onRowsChange = { rows = it },
-                        )
+                        DependentSettings {
+                            LauncherGridOptions(
+                                LauncherGridSettings.folderColumns, LauncherGridSettings.folderRows,
+                                columns, rows, !working,
+                                onColumnsChange = { columns = it },
+                                onRowsChange = { rows = it },
+                            )
+                        }
                     }
                 }
 
+                DesktopLayoutControls(working) { working = it }
                 message?.let { Text(stringResource(it), style = MiuixTheme.textStyles.footnote1) }
                 if (service == null) {
                     Text(stringResource(R.string.launcher_grid_framework_required), style = MiuixTheme.textStyles.footnote1)

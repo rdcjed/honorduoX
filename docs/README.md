@@ -14,7 +14,7 @@
 `docs/release-notes/release-notes-<version>.md` 是本分支每次发版的 changelog 源文件，由
 `release.ps1 -NotesFile` 读取，内容即 GitHub Release 正文。当前版本线从 **1.0.0** 开始：
 
-当前正式版为 [1.2.16（2026-12-09）](release-notes/release-notes-1.2.16.md)，包含最小宽度自动恢复、配置入口整理和最新作者参数。
+当前正式版为 [1.2.17（2026-12-11）](release-notes/release-notes-1.2.17.md)，包含桌面布局备份恢复、操作进度与桌面设置分组整理。
 
 ## 素材
 
@@ -25,18 +25,27 @@
 
 ## scripts/
 
-| 脚本 | 用途 |
+这些工具属于源码项目，不会打进 APK，也不会在手机上运行。
+
+| 文件 | 用途 |
 | --- | --- |
-| `install.ps1` | 装 debug APK 到设备、打开设置页、跟进日志。`-InstallOnly` / `-LogOnly` 可拆开用。 |
-| `release.ps1` | 发版主入口：构建 release APK、校验包内版本、推 tag、建 GitHub Release，末尾自动调 `release-module.ps1`。 |
-| `release-module.ps1` | 把同一 APK 发到 LSPosed 模块仓。一般由 `release.ps1` 调用，主仓已发布时可单独补跑。 |
+| `install.ps1` | 安装 debug APK、打开设置页并跟进日志。支持 `-InstallOnly` / `-LogOnly`。 |
+| `release.ps1` | 通用发版入口：推送源码、发布主仓和官方模块仓，核对两边使用同一 APK。 |
+| `Release.Common.ps1` | 共用的版本、签名、上传校验和断线重试逻辑。 |
+| `release.config.json` | 固定的仓库、包名和签名指纹。正常发版不用修改。 |
+| `release-module.ps1` | 兼容旧调用方式的官方模块仓补发入口，内部复用通用工具。 |
+| `tests/Release.Tests.ps1` | 发布流程的离线测试，不访问网络。 |
 
 ### 发版
 
+先在 main 分支提交代码、版本号和更新说明，再运行同一个入口。例如本版本：
+
 ```powershell
-git push origin main
-.\scripts\release.ps1 -Version 1.0.0 -NotesFile .\docs\release-notes\release-notes-1.0.0.md
+.\scripts\release.ps1 -Version 1.2.17
 ```
 
-`JAVA_HOME` 与 `ANDROID_HOME` 必须已设置，脚本不代设，缺了会直接报错。脚本只推 tag，**不推分支**，
-所以 `git push` 要单独先做。
+默认读取 `docs/release-notes/release-notes-1.2.17.md`，自动推送 main 和版本 tag，同步官方模块仓说明，并将同一安装包发布到两个仓库。换版本只需要改版本和说明，不再另写发布脚本。
+
+工具优先使用已配置的 JDK 21、Android SDK，也能识别工作区现有的 `.tools/honor-android`。换电脑时需安装相应构建环境并登录 GitHub。
+
+详细前置条件、本地检查、只读核验和断线重试方式见 [开发说明的发版章节](DEVELOPMENT.md#发版)。

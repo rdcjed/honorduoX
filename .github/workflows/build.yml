@@ -8,7 +8,8 @@
 # in place over an existing HonorDuoX.
 name: build
 
-# A version tag builds the APK and publishes it to GitHub Releases.
+# Tags and manual runs build downloadable artifacts only.
+# scripts/release.ps1 publishes the same verified APK to both release repositories.
 on:
   push:
     tags: ['v*']
@@ -17,18 +18,16 @@ on:
       versionName:
         description: versionName to stamp
         required: false
-        default: 1.2.16
+        default: 1.2.17
       versionCode:
         description: versionCode to stamp (must be higher than the installed one)
         required: false
-        default: '10216'
+        default: '10217'
 
 permissions:
-  contents: write
+  contents: read
 
-# Keyed by commit, not by ref: pushing the same commit to main and to a v* tag used
-# to start two identical builds. The tag run supersedes the branch one, which is the
-# one that matters (it is the only one that publishes a release).
+# Keyed by commit so repeated builds of the same source share a concurrency group.
 concurrency:
   group: build-${{ github.sha }}
   cancel-in-progress: true
@@ -134,7 +133,7 @@ jobs:
             IFS=. read -r major minor patch <<< "$name"
             code=$(( 10#${major:-0} * 10000 + 10#${minor:-0} * 100 + 10#${patch:-0} ))
           else
-            name="${INPUT_NAME:-1.2.16}"
+            name="${INPUT_NAME:-1.2.17}"
             IFS=. read -r major minor patch <<< "$name"
             code=$(( 10#${major:-0} * 10000 + 10#${minor:-0} * 100 + 10#${patch:-0} ))
           fi
@@ -160,29 +159,3 @@ jobs:
           name: HonorDuoX-${{ steps.stamp.outputs.name }}
           path: dist/*.apk
           if-no-files-found: error
-
-      # A release is published for exactly one thing: a pushed tag. A manual run and an
-      # ordinary branch push only produce the artifact. The tag is the repository's own
-      # `[versionCode]-[versionName]`, never a build-unique `ci-...` name: those piled up
-      # as releases nobody asked for, and the committed apk snapshot that used to go with
-      # them is gone as well - it rewrote the branch on every manual run.
-      - name: Read release notes
-        if: startsWith(github.ref, 'refs/tags/')
-        id: notes
-        run: |
-          file="docs/release-notes/release-notes-${{ steps.stamp.outputs.name }}.md"
-          if [[ -f "$file" ]]; then
-            { echo 'body<<__NOTES__'; cat "$file"; echo '__NOTES__'; } >> "$GITHUB_OUTPUT"
-          else
-            echo "no $file; the release will have an empty body"
-          fi
-
-      - name: Publish a release for the APK
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: HonorDuoX ${{ steps.stamp.outputs.name }}
-          body: ${{ steps.notes.outputs.body }}
-          files: dist/*.apk
-          prerelease: false

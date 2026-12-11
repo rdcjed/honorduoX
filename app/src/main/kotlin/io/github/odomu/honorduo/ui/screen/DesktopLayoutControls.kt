@@ -1,0 +1,204 @@
+package io.github.odomu.honorduo.ui.screen
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.model.DesktopLayoutProgress
+import io.github.odomu.honorduo.model.DesktopLayoutStage
+import io.github.odomu.honorduo.model.LauncherGridSettings
+import io.github.odomu.honorduo.ui.component.SettingsItemMargin
+import io.github.odomu.honorduo.ui.component.DependentSettings
+import io.github.odomu.honorduo.ui.manager.DesktopLayoutManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+internal fun DesktopLayoutControls(busy: Boolean, onBusy: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val manager = remember(context) { DesktopLayoutManager(context) }
+    val launcherVersion = remember(context) {
+        runCatching {
+            val info = context.packageManager.getPackageInfo(LauncherGridSettings.PACKAGE, 0)
+            "${info.versionName.orEmpty().ifBlank { context.getString(R.string.desktop_layout_version_unknown) }} (${info.longVersionCode})"
+        }.getOrElse { context.getString(R.string.desktop_layout_version_unknown) }
+    }
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<JSONObject?>(null) }
+    var chooseRestore by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf(false) }
+    val progressEvents = remember { MutableStateFlow<DesktopLayoutProgress?>(null) }
+    val progress by progressEvents.collectAsState()
+    var progressTitle by remember { mutableStateOf<Int?>(null) }
+
+    fun runOperation(success: Int, title: Int? = null, block: () -> Unit) {
+        onBusy(true)
+        message = context.getString(R.string.desktop_layout_working)
+        progressTitle = title
+        progressEvents.value = title?.let { DesktopLayoutProgress(DesktopLayoutStage.CHECKING, 0) }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching(block) }
+            onBusy(false)
+            restoring = false
+            message = result.fold({ context.getString(success) }, {
+                val detail = it.message.orEmpty()
+                context.getString(R.string.desktop_layout_failed, detail)
+            })
+            if (result.isFailure && title != null) {
+                progressEvents.value = DesktopLayoutProgress(DesktopLayoutStage.FAILED, progressEvents.value?.percent?.coerceAtMost(99) ?: 0)
+            }
+        }
+    }
+    fun select(uri: android.net.Uri?) {
+        runOperation(R.string.desktop_layout_ready) { pending = manager.select(uri) }
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runOperation(R.string.desktop_layout_backup_done, R.string.desktop_layout_backup) {
+            manager.export(uri) { progressEvents.value = it }
+        }
+    }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) select(uri) }
+
+    Card(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.desktop_layout_group),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        DependentSettings {
+            ArrowPreference(
+                title = stringResource(R.string.desktop_layout_backup),
+                summary = stringResource(R.string.desktop_layout_backup_summary),
+                insideMargin = SettingsItemMargin,
+                enabled = !busy,
+                onClick = { export.launch(manager.fileName()) },
+            )
+            ArrowPreference(
+                title = stringResource(R.string.desktop_layout_restore),
+                summary = stringResource(R.string.desktop_layout_restore_summary),
+                insideMargin = SettingsItemMargin,
+                enabled = !busy,
+                onClick = { chooseRestore = true },
+            )
+        }
+        Text(
+            stringResource(R.string.desktop_layout_compatibility, launcherVersion),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
+    message?.let {
+        Text(it, modifier = Modifier.padding(horizontal = 8.dp), style = MiuixTheme.textStyles.footnote1)
+    }
+    OverlayDialog(show = chooseRestore, title = stringResource(R.string.desktop_layout_restore), onDismissRequest = { chooseRestore = false }) {
+        Column {
+            ArrowPreference(title = stringResource(R.string.desktop_layout_from_file), insideMargin = SettingsItemMargin,
+                onClick = { chooseRestore = false; importPicker.launch(arrayOf("application/json", "application/octet-stream")) })
+            ArrowPreference(title = stringResource(R.string.desktop_layout_rescue), insideMargin = SettingsItemMargin,
+                summary = stringResource(R.string.desktop_layout_rescue_summary), enabled = manager.rescue.isFile,
+                onClick = { chooseRestore = false; select(null) })
+            TextButton(text = stringResource(R.string.cancel), onClick = { chooseRestore = false }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    OverlayDialog(show = pending != null, title = stringResource(R.string.desktop_layout_restore),
+        onDismissRequest = { if (!restoring) { pending = null; manager.discardSelection() } }) {
+        pending?.let { info ->
+            Column {
+                Text(stringResource(R.string.desktop_layout_confirmation,
+                    DateFormat.getDateTimeInstance().format(Date(info.getLong("createdAt"))),
+                    info.getString("grid"), info.getInt("items"), info.getLong("launcherVersion"), launcherVersion), Modifier.padding(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.cancel), enabled = !busy,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        onClick = { pending = null; manager.discardSelection() },
+                    )
+                    Button(
+                        enabled = !busy,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        onClick = {
+                            restoring = true
+                            pending = null
+                            runOperation(R.string.desktop_layout_restore_done, R.string.desktop_layout_restore) {
+                                manager.restore() { progressEvents.value = it }
+                            }
+                        },
+                    ) { Text(stringResource(R.string.desktop_layout_restore)) }
+                }
+            }
+        }
+    }
+    progress?.let { state ->
+        val terminal = state.stage == DesktopLayoutStage.COMPLETE || state.stage == DesktopLayoutStage.FAILED
+        val stageText = when (state.stage) {
+            DesktopLayoutStage.CHECKING -> R.string.desktop_layout_stage_checking
+            DesktopLayoutStage.READING -> R.string.desktop_layout_stage_reading
+            DesktopLayoutStage.ROLLBACK -> R.string.desktop_layout_stage_rollback
+            DesktopLayoutStage.SAVING -> R.string.desktop_layout_stage_saving
+            DesktopLayoutStage.RESTORING -> R.string.desktop_layout_stage_restoring
+            DesktopLayoutStage.FINALIZING -> R.string.desktop_layout_stage_finalizing
+            DesktopLayoutStage.COMPLETE -> if (progressTitle == R.string.desktop_layout_backup) R.string.desktop_layout_backup_complete else R.string.desktop_layout_restore_complete
+            DesktopLayoutStage.FAILED -> R.string.desktop_layout_incomplete
+        }
+        OverlayDialog(
+            show = progressTitle != null,
+            title = stringResource(if (terminal) stageText else progressTitle ?: R.string.desktop_layout_working),
+            onDismissRequest = { if (!busy) { progressTitle = null; progressEvents.value = null } },
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(stageText), style = MiuixTheme.textStyles.footnote1)
+                    Text("${state.percent}%", style = MiuixTheme.textStyles.footnote1)
+                }
+                LinearProgressIndicator(progress = state.percent / 100f, modifier = Modifier.fillMaxWidth())
+                if (terminal && !busy) {
+                    Text(message.orEmpty(), style = MiuixTheme.textStyles.footnote1)
+                    Button(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        onClick = { progressTitle = null; progressEvents.value = null },
+                    ) { Text(stringResource(R.string.desktop_layout_finish)) }
+                }
+            }
+        }
+    }
+}

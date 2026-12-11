@@ -1,0 +1,8 @@
+{
+  "appName": "HonorDuoX",
+  "packageName": "io.github.rdcjed.honorduox",
+  "sourceRepository": "rdcjed/honorduoX",
+  "moduleRepository": "Xposed-Modules-Repo/io.github.rdcjed.honorduox",
+  "branch": "main",
+  "certificateSha256": "969577a5a8f8dc92aad64fa665d83593555084af79e4bc49b0e77a2113ead995"
+}

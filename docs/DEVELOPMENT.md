@@ -234,30 +234,74 @@ adb shell "su -c 'killall com.android.systemui'"
 
 ## 发版
 
-版本号规则是 `major*10000 + minor*100 + patch`，由 `scripts/release.ps1` 计算并注入
-`versionName` / `versionCode`：
+统一使用 `scripts/release.ps1`。它负责推送源码、发布主仓及官方模块仓，不需要每个版本重写脚本。发布工具保存在源码的 scripts 目录，不会打进 APK。
+
+### 准备
+
+- 使用 PowerShell 7、JDK 21 和 Android SDK build-tools，并通过 Git Credential Manager 登录有两个仓库发布权限的 GitHub 账号。
+- 在 main 分支完成提交，工作区保持干净。
+- `app/build.gradle.kts` 中的默认 versionName / versionCode 必须与本次版本一致。版本编码规则为 `major*10000 + minor*100 + patch`，minor 和 patch 均为 0～99。
+- 将正式说明保存为 `docs/release-notes/release-notes-<版本>.md` 并提交。也可用 `-NotesFile` 指定说明文件。
+- 固定仓库、包名和签名指纹保存在 `scripts/release.config.json`，正常迭代不用修改。
+
+构建环境优先使用 JAVA_HOME 和 ANDROID_HOME（也支持 ANDROID_SDK_ROOT 或 local.properties 的 sdk.dir）。没有设置时，会尝试使用源码目录上一级的 `.tools/honor-android`。只调整当前脚本进程的环境，结束后恢复。工具和缓存不随 Git 下载，换电脑需要先准备环境。
+
+### 一次发布两个仓库
+
+例如下一补丁版本：
 
 ```powershell
-.\scripts\release.ps1 -Version 1.0.0 -NotesFile .\docs\release-notes\release-notes-1.0.0.md
+.\scripts\release.ps1 -Version 1.2.17
 ```
 
-脚本会：
+脚本依次执行：
 
-1. 构建 `:app:assembleRelease`，把产物复制到 `dist/HonorDuo-<version>.apk`；
-2. 用 `aapt2 dump badging` 核对 APK 内的版本号与传入值一致；
-3. 推 tag 并创建 / 覆盖 GitHub Release；
-4. 默认清理主仓的旧 Release（tag 保留），可用 `-KeepOldReleases` 关闭；
-5. 调用 `scripts/release-module.ps1`，把同一 APK 与同一份说明发到 LSPosed 模块仓，并把
-   `module-README.md` 同步为模块仓首页。
+1. 检查分支、提交状态、源码版本及 tag，构建 release APK 并运行单元测试。
+2. 核对 APK 包名、版本号、签名证书，保存为 `dist/HonorDuoX-<版本>.apk`。
+3. 将 main 与 `v<版本>` tag 一起推送到主仓，创建主仓 Release。
+4. 将该源码 tag 中的 module-README.md、docs/module-SUMMARY.txt 同步到官方模块仓。
+5. 以 `<versionCode>-<versionName>` 为官方模块仓 tag、版本号为标题，发布同一 APK 和说明。
+6. 核对两边上传状态、文件大小及 SHA-256；全部成功后输出两个发布链接。
 
-`JAVA_HOME` 与 `ANDROID_HOME` 必须已设置，缺了脚本会直接报错。脚本**只推 tag，不推分支**：
+APK 先上传到草稿，校验通过才公开。已完成版本的安装包和说明会被核对，不会静默替换。历史版本始终保留，也不会移动已有 tag。
+
+GitHub Actions 只构建并保留可下载产物，不再另行创建 Release，以免两条发布流程上传不同的 APK。正式双仓发布由这个入口完成。
+
+### 检查与重试
+
+本地检查现有 APK，不读取账号、不推送、不发布：
 
 ```powershell
-git push origin main
-.\scripts\release.ps1 -Version 1.0.0 -NotesFile .\docs\release-notes\release-notes-1.0.0.md
+.\scripts\release.ps1 -Version 1.2.16 -Apk .\dist\HonorDuoX-1.2.16.apk -DryRun
 ```
 
-只想验证构建与版本注入、不创建 Release 时加 `-DryRun`；只发主仓时加 `-SkipModuleRepo`。
+去掉 -Apk 时，-DryRun 会先本地构建和运行测试。
+
+只读核验已有版本是否在两个仓库发布了相同 APK（会访问 GitHub，但不修改线上内容）：
+
+```powershell
+.\scripts\release.ps1 -Version 1.2.16 -Apk .\dist\HonorDuoX-1.2.16.apk -VerifyOnly
+```
+
+网络中断后，在同一源码提交上重复运行原命令即可。工具会复用 dist 中记录过的原始 APK，检查已完成的发布步骤后继续。也可显式指定原包，避免重新构建导致文件内容不同：
+
+```powershell
+.\scripts\release.ps1 -Version 1.2.17 -Apk .\dist\HonorDuoX-1.2.17.apk
+```
+
+主仓已完成、只需补发官方模块仓时，使用相同版本、原包和原说明，加 `-OnlyModule`。该模式先核验主仓，不再推送主仓源码。原 `release-module.ps1` 保留作为此模式的兼容入口。
+
+```powershell
+.\scripts\release.ps1 -Version 1.2.17 -Apk .\dist\HonorDuoX-1.2.17.apk -OnlyModule
+```
+
+可选 `-SkipModuleDocs` 只跳过官方模块仓首页同步。没有跳过官方模块发布的常规选项，避免漏掉第二个仓库。官方模块仓工作副本位于被忽略的 `.local/release-module-repo`；如果它存在未提交修改，工具会停下，不覆盖这些修改。
+
+离线测试：
+
+```powershell
+.\scripts\tests\Release.Tests.ps1
+```
 
 ## 几个容易踩的点
 
@@ -271,3 +315,15 @@ git push origin main
   自动迁移。
 - **不要手改设备上的 prefs 文件**：缺键或编码错误会让模块读到半套状态。改设置只走应用界面或
   重载广播。
+## 桌面布局备份恢复（1.2.17）
+
+入口为「桌面设置 → 备份桌面布局 / 恢复桌面布局」，与模块配置参数备份分开。桌面网格、文件夹网格的行列选项，以及备份恢复组内的两个入口，统一复用 `DependentSettings` 的缩进与左侧竖线样式。备份恢复保留原有背景色，说明位于同组底部，不带竖线。
+
+- 通过短时 Root app_process 工具调用荣耀桌面的原生 Provider 协议，不增加常驻服务或轮询。
+- 备份按当前桌面原样读取，不以 5×8、5×7 等网格为由拒绝。使用系统文件选择器保存 JSON；文件包含版本、网格、原生表数据及 SHA-256 校验。
+- 恢复先校验文件与实际表结构，显示时间、原网格、记录数和版本信息，确认后自动保存恢复前快照。通过原生临时表插入和恢复完成接口提交，不直接覆盖运行中的数据库文件。
+- 仅支持主用户；不按桌面版本号或原生协议版本白名单拦截，仍检查文件完整性、实际数据结构和原生接口响应。两个入口及说明收在同一张「桌面布局备份恢复」分组卡片中，显示当前桌面版本，建议先用荣耀云备份后再尝试。其他版本存在备份失败、恢复不完整或排版异常风险。不要求修改当前网格或关闭自定义布局。仅恢复荣耀桌面原生数据，不修改 HonorDuoX 自定义参数；桌面重新加载后继续按当前模块设置排版。
+- 恢复前快照保存在应用私有目录；「恢复桌面布局」内可选择恢复上次操作前的布局。卸载应用会删除这份私有快照，需长期保存的备份请导出文件。
+- 备份与恢复均显示实际阶段和百分比。原生工具按读取表/写入记录报告进度，文件保存按已写入字节推进；最后校验、保存或原生提交成功后才显示 100% 和完成结果。失败保留未完成进度并显示原因，无定时器或后台轮询。
+- 当前在荣耀桌面 18.0.0.363 实测完成 5×8 / 212 条布局记录的备份、读回校验，以及应用内文件保存和恢复确认页。按用户要求未在真机提交实际恢复；原生恢复调用顺序、拒绝与写入失败不提交由自动测试验证。
+- 真机已完成约 6.68 MB 文件导出，显示「备份完成 / 100%」，导出文件 SHA-256 校验通过，仍为 5×8 / 212 条记录。1.2.17 正式包构建与全量单元测试 105 项通过，覆盖进度单调、跨版本实际结构检查、原生提交失败不报完成等情况；真机未执行恢复。

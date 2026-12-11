@@ -25,6 +25,11 @@
          apply. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:ignore="RequestInstallPackagesPolicy" />
 
+    <queries>
+        <!-- Display the installed launcher version next to desktop layout backup/restore. -->
+        <package android:name="com.hihonor.android.launcher" />
+    </queries>
+
     <!-- miuix-blur declares android:minSdkVersion="33" because its effects need
          RuntimeShader. We keep 29: every effect in the library is gated on
          isRuntimeShaderSupported() at runtime and silently falls back to plain

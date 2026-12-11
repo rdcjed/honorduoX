@@ -12,7 +12,7 @@
 
 ## 最新版本
 
-**1.2.16 · 2026-12-09**，修复最小宽度在系统界面重启后的自动恢复，整理配置导入导出入口并更新作者参数。[查看更新说明](docs/release-notes/release-notes-1.2.16.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.16) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
+**1.2.17 · 2026-12-11**，新增桌面布局备份恢复、实际操作进度与恢复前自动备份，统一桌面设置的缩进分组。[查看更新说明](docs/release-notes/release-notes-1.2.17.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.17) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
 
 ## 效果展示
 
@@ -69,6 +69,8 @@
 - **独立开关**，分别控制桌面和文件夹，点击「应用并重启桌面」生效，设置支持备份恢复。
 - **兼容系统设置**，沿用系统图标大小调节，并适配最小宽度 **427、460、480 dp，理论常用最小宽度都适配**。
 - **文件夹图标自适应**，图标增大时优先缩小留白与间距，空间不足时限制文件夹内图标尺寸；打开动画与最终位置保持一致。
+- **备份与恢复桌面布局**，在「设置 → 桌面设置」保存图标、文件夹和排列位置，支持当前自定义网格。恢复前自动保存当前布局，恢复后按当前 HonorDuoX 设置排版，保留自定义参数。备份、恢复均显示进度和完成结果，需要 Root，当前支持主用户。
+- **备份恢复提示**，显示当前荣耀桌面版本，不按版本号拦截，操作前检查文件完整性、实际接口与数据结构。备份恢复功能，建议先用荣耀云备份后再尝试，防止桌面排版异常，可进行恢复。
 
 使用时在 LSPosed 的 HonorDuoX 作用域中勾选 **荣耀桌面（com.hihonor.android.launcher）**。「应用并重启桌面」需要 Root 授权。
 

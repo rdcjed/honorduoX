@@ -1,0 +1,205 @@
+package io.github.odomu.honorduo
+
+import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Bundle
+import io.github.odomu.honorduo.model.DesktopLayoutArchive
+import io.github.odomu.honorduo.model.DesktopLayoutProgressReporter
+import io.github.odomu.honorduo.tools.DesktopLayoutTool
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowContentResolver
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35], manifest = Config.NONE)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+class DesktopLayoutBackupTest {
+    private val base = "content://${DesktopLayoutArchive.AUTHORITY}/"
+    private fun payload(): JSONObject {
+        val settings = JSONObject().put("uri", base + "settings?CELLS_RESTORE=true")
+            .put("columns", JSONArray(listOf("filename", "name", "type", "value")))
+            .put("rows", JSONArray().put(JSONArray().put(JSONObject().put("s", "launcher_preferences"))
+                .put(JSONObject().put("s", "desktopLayout")).put(JSONObject().put("s", "int")).put(JSONObject().put("s", "0"))))
+        val favorites = JSONObject().put("uri", base + "favorites4x6?CELLS_RESTORE=true&INIT_WORKSCREEN=true")
+            .put("columns", JSONArray(listOf("_id", "title", "container", "cellX", "cellY")))
+            .put("rows", JSONArray().put(JSONArray().put(JSONObject().put("i", "19")).put(JSONObject().put("s", "Example"))
+                .put(JSONObject().put("i", "-100")).put(JSONObject().put("i", "0")).put(JSONObject().put("i", "0"))))
+        return JSONObject().put("package", "com.hihonor.android.launcher").put("grid", "4x6")
+            .put("protocol", 36).put("launcherVersion", 18000363).put("createdAt", 1796960000000L)
+            .put("tables", JSONArray().put(settings).put(favorites))
+    }
+    private fun rejects(action: () -> Unit) {
+        try { action(); fail("Unsafe backup must be rejected") } catch (_: IllegalArgumentException) { }
+        catch (_: org.json.JSONException) { }
+    }
+
+    @Test fun archivePreservesSqlValueTypes() {
+        val cursor = MatrixCursor(arrayOf("id", "weight", "title", "icon", "empty"))
+        cursor.addRow(arrayOf(Long.MAX_VALUE, 1.25, "测试", byteArrayOf(0, -1, 37), null))
+        cursor.moveToFirst()
+        val row = JSONArray()
+        repeat(cursor.columnCount) { row.put(DesktopLayoutArchive.encodeCell(cursor, it)) }
+        val decoded = DesktopLayoutArchive.decodeRow(cursor.columnNames.toList(), row)
+        assertEquals(Long.MAX_VALUE, decoded.getAsLong("id").toLong())
+        assertEquals(1.25, decoded.getAsDouble("weight"), 0.0)
+        assertEquals("测试", decoded.getAsString("title"))
+        assertArrayEquals(byteArrayOf(0, -1, 37), decoded.getAsByteArray("icon"))
+        assertNull(decoded.get("empty"))
+    }
+
+    @Test fun integrityAndStandardLayoutAreCheckedBeforeRestore() {
+        val backup = DesktopLayoutArchive.wrap(payload())
+        assertEquals("4x6", DesktopLayoutArchive.unwrap(backup).getString("grid"))
+        rejects { DesktopLayoutArchive.unwrap(backup.replace("Example", "Changed")) }
+        rejects { DesktopLayoutArchive.unwrap("{\"version\":2,\"data\":{}}") }
+        rejects { DesktopLayoutArchive.unwrap(DesktopLayoutArchive.wrap(payload().put("grid", "../5x8"))) }
+    }
+
+    @Test fun rejectsUnexpectedProvidersTablesAndSettingsPaths() {
+        for (uri in listOf("content://other/settings?CELLS_RESTORE=true", base + "temp_settings?CELLS_RESTORE=true",
+            base + "settings?CELLS_RESTORE=true&RECOVER=true", base + "arbitrary?CELLS_RESTORE=true")) {
+            rejects { DesktopLayoutArchive.checkedUri(uri) }
+        }
+        val data = payload()
+        data.getJSONArray("tables").getJSONObject(0).getJSONArray("rows").getJSONArray(0)
+            .put(0, JSONObject().put("s", "../../other/shared_prefs"))
+        rejects { DesktopLayoutArchive.validate(data) }
+    }
+
+    @Test fun duplicateTablesAndTruncatedRowsAreRejected() {
+        val data = payload()
+        val tables = data.getJSONArray("tables")
+        tables.put(tables.getJSONObject(0))
+        rejects { DesktopLayoutArchive.validate(data) }
+        val truncated = payload()
+        truncated.getJSONArray("tables").getJSONObject(1).getJSONArray("rows").put(0, JSONArray().put(JSONObject().put("i", "19")))
+        rejects { DesktopLayoutArchive.validate(truncated) }
+    }
+
+    @Test fun backsUpExtendedGridsWithoutChangingTheirRecords() {
+        val data = payload().put("grid", "5x8")
+        data.getJSONArray("tables").getJSONObject(1)
+            .put("uri", base + "favorites5x8?CELLS_RESTORE=true&INIT_WORKSCREEN=true")
+        val restored = DesktopLayoutArchive.unwrap(DesktopLayoutArchive.wrap(data))
+        assertEquals("5x8", restored.getString("grid"))
+        assertEquals("Example", restored.getJSONArray("tables").getJSONObject(1).getJSONArray("rows").getJSONArray(0).getJSONObject(1).getString("s"))
+    }
+
+    @Test fun launcherAndNativeProtocolVersionsAreMetadataWithoutAnAllowlist() {
+        val data = payload().put("launcherVersion", 99000123).put("protocol", 99)
+        val restored = DesktopLayoutArchive.unwrap(DesktopLayoutArchive.wrap(data))
+        assertEquals(99000123L, restored.getLong("launcherVersion"))
+        assertEquals(99, restored.getInt("protocol"))
+        rejects { DesktopLayoutArchive.validate(payload().put("protocol", 0)) }
+    }
+
+    private class NativeProvider : ContentProvider() {
+        val events = mutableListOf<String>()
+        var refuse = false
+        var failInsert = false
+        var failCommit = false
+        var missingColumn = false
+        override fun onCreate() = true
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            events += method
+            return when (method) {
+                "backup_recover_start" -> Bundle().apply {
+                    putBoolean("permit", !refuse)
+                    putStringArrayList("uri_list", extras!!.getStringArrayList("uri_list"))
+                    assertEquals(listOf(1, 1), extras.getIntegerArrayList("count_list"))
+                }
+                "backup_recover_complete" -> { check(!failCommit) { "Native commit failed" }; null }
+                else -> error("Unexpected call $method")
+            }
+        }
+        override fun insert(uri: Uri, values: ContentValues?): Uri? {
+            assertEquals("true", uri.getQueryParameter("CELLS_RESTORE"))
+            events += "insert:${uri.pathSegments.single()}"
+            return if (failInsert) null else uri.buildUpon().appendPath("19").build()
+        }
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+            assertEquals("true", uri.getQueryParameter("SettingsExist"))
+            val columns = if (uri.path == "/settings") arrayOf("filename", "name", "type", "value")
+                else arrayOf("_id", "title", "container", "cellX", "cellY")
+            return MatrixCursor(if (missingColumn) columns.dropLast(1).toTypedArray() else columns)
+        }
+        override fun getType(uri: Uri): String? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = error("Must not delete live tables")
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = error("Must not update live tables")
+    }
+    private fun nativeRestore(provider: NativeProvider) {
+        ShadowContentResolver.registerProviderInternal(DesktopLayoutArchive.AUTHORITY, provider)
+        val method = DesktopLayoutTool::class.java.getDeclaredMethod("restore", ContentResolver::class.java, JSONObject::class.java)
+        method.isAccessible = true
+        method.invoke(DesktopLayoutTool, RuntimeEnvironment.getApplication().contentResolver, payload())
+    }
+    @Test fun compatibilityChecksActualSchemaWithoutMatchingLauncherVersion() {
+        val provider = NativeProvider()
+        ShadowContentResolver.registerProviderInternal(DesktopLayoutArchive.AUTHORITY, provider)
+        val method = DesktopLayoutTool::class.java.getDeclaredMethod("checkCompatibility", ContentResolver::class.java, JSONObject::class.java)
+            .apply { isAccessible = true }
+        method.invoke(DesktopLayoutTool, RuntimeEnvironment.getApplication().contentResolver,
+            payload().put("launcherVersion", 99000123).put("protocol", 99))
+        assertTrue(provider.events.isEmpty()) // Schema check must not start backup/restore or write data.
+        provider.missingColumn = true
+        assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
+            method.invoke(DesktopLayoutTool, RuntimeEnvironment.getApplication().contentResolver, payload())
+        }
+        assertTrue(provider.events.isEmpty())
+    }
+    @Test fun restoresThroughNativeStagingBeforeCommit() {
+        val provider = NativeProvider()
+        nativeRestore(provider)
+        assertEquals(listOf("backup_recover_start", "insert:settings", "insert:favorites4x6", "backup_recover_complete"), provider.events)
+    }
+    @Test fun refusedOrFailedImportsNeverCommitPartialLayout() {
+        val refused = NativeProvider().apply { refuse = true }
+        assertThrows(java.lang.reflect.InvocationTargetException::class.java) { nativeRestore(refused) }
+        assertEquals(listOf("backup_recover_start"), refused.events)
+        val failed = NativeProvider().apply { failInsert = true }
+        assertThrows(java.lang.reflect.InvocationTargetException::class.java) { nativeRestore(failed) }
+        assertFalse(failed.events.contains("backup_recover_complete"))
+    }
+
+    @Test fun restoreReportsCompletionOnlyAfterNativeCommitReturns() {
+        val output = java.io.ByteArrayOutputStream()
+        val original = System.out
+        try {
+            System.setOut(java.io.PrintStream(output))
+            nativeRestore(NativeProvider())
+        } finally { System.setOut(original) }
+        val percentages = output.toString().lineSequence().mapNotNull(DesktopLayoutProgressReporter::parse).toList()
+        assertEquals(0, percentages.first())
+        assertEquals(100, percentages.last())
+        assertEquals(percentages.sorted().distinct(), percentages)
+
+        output.reset()
+        try {
+            System.setOut(java.io.PrintStream(output))
+            assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
+                nativeRestore(NativeProvider().apply { failInsert = true })
+            }
+        } finally { System.setOut(original) }
+        assertFalse(output.toString().lineSequence().mapNotNull(DesktopLayoutProgressReporter::parse).contains(100))
+        output.reset()
+        try {
+            System.setOut(java.io.PrintStream(output))
+            assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
+                nativeRestore(NativeProvider().apply { failCommit = true })
+            }
+        } finally { System.setOut(original) }
+        assertFalse(output.toString().lineSequence().mapNotNull(DesktopLayoutProgressReporter::parse).contains(100))
+    }
+}
