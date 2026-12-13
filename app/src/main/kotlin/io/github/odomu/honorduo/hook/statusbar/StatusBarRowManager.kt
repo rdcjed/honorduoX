@@ -39,6 +39,7 @@ import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.BatteryPresence
 import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
@@ -131,6 +132,7 @@ internal object StatusBarRowManager {
                         r.row.viewTreeObserver.removeOnWindowVisibilityChangeListener(it)
                     }
                     resetBurnIn(r)
+                    r.bar?.remove()
                     removeBatteryIcon(r)
                     StatusBarIconScale.applyGroups(r.row, r.container, 1f)
                     StatusIconSpacing.applyLeft(r.row, 0)
@@ -196,6 +198,7 @@ internal object StatusBarRowManager {
         }
         if (suppressed == on) return
         suppressed = on
+        NotificationDecor.configure(on)
         // One synchronous pass in one order, so no frame shows both sets of icons.
         for (row in snapshot()) {
             syncRow(row)
@@ -238,6 +241,7 @@ internal object StatusBarRowManager {
     }
 
     fun syncAll(a: StatusAppearance = ModuleConfig.appearance()) {
+        NotificationDecor.configure(suppressed)
         for (row in snapshot()) {
             row.row.post {
                 syncRow(row)
@@ -294,6 +298,15 @@ internal object StatusBarRowManager {
     fun syncRow(row: Row) {
         val a = ModuleConfig.appearance()
         StatusBarIconManager.resolveIds(row.row.resources)
+        if (a.enabled && !suppressed && (a.decor.on(Decor.Bar) || a.decor.on(Decor.ChargeColors))) {
+            row.state.refreshBattery()
+        }
+        if (a.decor.on(Decor.Bar) && !suppressed) {
+            if (row.bar == null) row.bar = BatteryBar.from(row.row)
+        } else {
+            row.bar?.remove()
+            row.bar = null
+        }
         if (!a.enabled) {
             SystemBarHook.updateNativeBatteryTint(row, 0)
             unmountGlyph(row)
@@ -882,7 +895,8 @@ internal object StatusBarRowManager {
         if (a.drawsCustomBattery() && row.state.level < 0) row.state.refresh()
         val customBattery = a.drawsCustomBattery() && row.state.level in 0..100
         val nativeTint = if (a.enabled && !a.glyph && a.showBatteryIndicator && !customBattery) {
-            StatusIconPalette.presetColor(a.batteryIconColor)
+            StatusIconPalette.chargeColor(a, row.state.chargeMode, row.state.level, row.state.low, row.state.powerSave)
+                ?: StatusIconPalette.presetColor(a.batteryIconColor)
                 ?: if (a.batteryGreenAbove20) Prefs.COLOR_BATTERY_CHARGING else 0
         } else {
             0
@@ -1247,8 +1261,13 @@ internal object StatusBarRowManager {
     private fun refreshTint(row: Row) {
         val glyphHost = row.glyph ?: row.row
         row.state.ink = StatusBarIconManager.foreground(glyphHost, row.state.foreground())
+        val appearance = ModuleConfig.appearance()
+        row.bar?.update(appearance, row.state)
         row.glyph?.invalidate()
         row.verticalBattery?.let {
+            it.chargeTint = StatusIconPalette.chargeColor(
+                appearance, row.state.chargeMode, row.state.level, row.state.low, row.state.powerSave,
+            )
             it.level = row.state.level
             it.charging = row.state.charging
             it.powerSave = row.state.powerSave
@@ -1293,6 +1312,7 @@ internal object StatusBarRowManager {
         var glyph: GlyphView? = null
         var verticalBattery: StandaloneBatteryView? = null
         var nativeBatteryTint = 0
+        var bar: BatteryBar? = null
         var signal: OutSignalView? = null
         var perf: PerfLabel? = null
         var leftReadouts: LinearLayout? = null

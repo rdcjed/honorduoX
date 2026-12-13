@@ -28,8 +28,8 @@ android {
         minSdk = 29
         //noinspection TargetSdkVersionUpdate
         targetSdk = 37
-        versionCode = tagVersionCode ?: 10217
-        versionName = tagVersionName ?: "1.2.17"
+        versionCode = tagVersionCode ?: 10218
+        versionName = tagVersionName ?: "1.2.18"
 
         buildConfigField("String", "REPO_SLUG", "\"$repoSlug\"")
     }
@@ -90,6 +90,20 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
+}
+
+// Package only this build's changelog. Preview builds share the base release's notes.
+abstract class BundleReleaseNotes : Sync() {
+    @get:OutputDirectory abstract val assetsDir: DirectoryProperty
+    init { into(assetsDir) }
+}
+
+val notesVersion = requireNotNull(android.defaultConfig.versionName).substringBefore('-')
+androidComponents.onVariants { variant ->
+    val bundleNotes = tasks.register<BundleReleaseNotes>("bundle${variant.name.replaceFirstChar { it.uppercase() }}ReleaseNotes") {
+        from(rootProject.file("docs/release-notes/release-notes-$notesVersion.md"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(bundleNotes, BundleReleaseNotes::assetsDir)
 }
 
 // The render bench draws PNGs only when asked for: `-PrenderDump=true`. A normal test run

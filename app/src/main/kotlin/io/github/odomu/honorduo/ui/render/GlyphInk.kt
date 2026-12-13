@@ -246,7 +246,8 @@ internal object GlyphInk {
      * attached; a frame asks for the next one only while [StatusAppearance.animatesOutline]
      * says so, which is also the flag [boltMoving] carries.
      */
-    internal fun drawBoltShape(c: Canvas, color: Int, a: StatusAppearance) {
+    internal fun drawBoltShape(c: Canvas, baseColor: Int, a: StatusAppearance) {
+        val color = IconRenderer.chargeTint ?: baseColor
         FILL.style = Paint.Style.FILL
         val style = a.boltAnim
         if (style == Prefs.BOLT_ANIM_OFF || !boltMoving) {

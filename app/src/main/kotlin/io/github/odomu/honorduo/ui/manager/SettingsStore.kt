@@ -20,6 +20,8 @@ import io.github.libxposed.service.XposedService
 import io.github.odomu.honorduo.HonorDuoApp
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.ModuleSettings
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.ReadoutPlacement
 import io.github.odomu.honorduo.ui.render.IconZones
@@ -779,6 +781,11 @@ class SettingsStore(val context: Context) {
     /** Overall size of the trio glyph, in percent - see [Prefs.KEY_GLYPH_SCALE]. */
     fun setGlyphScale(value: Int) = writeInt(Prefs.KEY_GLYPH_SCALE, value)
     fun setFontPath(value: String) = writeString(Prefs.KEY_FONT_PATH, value)
+
+    internal fun setDecor(key: Decor, value: Int) {
+        val current = DecorSettings.read(preferences().getString(DecorSettings.KEY, null))
+        writeString(DecorSettings.KEY, current.change(key, value).encode())
+    }
     fun setDebugLog(value: Boolean) = writeBoolean(Prefs.KEY_DEBUG_LOG, value)
     fun getDebugLog(): Boolean =
         preferences().getBoolean(Prefs.KEY_DEBUG_LOG, Prefs.DEF_DEBUG_LOG)
@@ -1003,6 +1010,7 @@ class SettingsStore(val context: Context) {
             prefs.putInt(Prefs.KEY_TYPE_WEIGHT, snapshot.typeWeight)
             prefs.putInt(Prefs.KEY_TRACK_ALPHA, snapshot.trackAlpha)
             prefs.putString(Prefs.KEY_FONT_PATH, snapshot.fontPath)
+            prefs.putString(DecorSettings.KEY, snapshot.decor.encode())
 
             // Sent on connect as well as on write, because both are drawing sizes the
             // hooked process cannot re-derive: a value changed while the framework was

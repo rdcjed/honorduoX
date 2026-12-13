@@ -1,9 +1,26 @@
 package io.github.odomu.honorduo.ui.render
 
 import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.ChargeMode
 import io.github.odomu.honorduo.model.StatusAppearance
 
 internal object StatusIconPalette {
+    fun barColor(a: StatusAppearance, mode: ChargeMode, level: Int, low: Boolean, saving: Boolean, fg: Int): Int =
+        when {
+            low -> if (a.roleColors) {
+                if (GlyphInk.isDarkBackground(fg)) a.lowOnDark else a.lowOnLight
+            } else 0xfff44336.toInt()
+            saving -> 0xffd59a28.toInt()
+            else -> chargeColor(a, mode, level, low, saving) ?: presetColor(a.decor[Decor.BarColor]) ?: fg
+        }
+
+    fun chargeColor(a: StatusAppearance, mode: ChargeMode, level: Int, low: Boolean, saving: Boolean): Int? {
+        val key = mode.color ?: return null
+        if (!a.decor.on(Decor.ChargeColors) || saving || low || level <= a.lowThreshold) return null
+        return presetColor(a.decor[key])
+    }
+
     fun presetColor(preset: Int): Int? = when (preset) {
         Prefs.ICON_COLOR_DEEP_BLUE -> 0xff005fb5.toInt()
         Prefs.ICON_COLOR_SKY_BLUE -> 0xff0c80f6.toInt()

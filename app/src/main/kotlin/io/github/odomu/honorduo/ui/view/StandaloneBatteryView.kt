@@ -23,6 +23,7 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
     var low = false
     var greenAbove20 = false
     var iconColor = Prefs.ICON_COLOR_SYSTEM
+    var chargeTint: Int? = null
     var showNumber = true
     var foreground = Color.BLACK
 
@@ -41,7 +42,7 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
         val designH = if (vertical) VERTICAL_HEIGHT_DP.toFloat() else 17f
         val scaleX = width / designW
         val scaleY = height / designH
-        val fill = StatusIconPalette.batteryColor(iconColor, level, low, powerSave) ?: when {
+        val fill = chargeTint ?: StatusIconPalette.batteryColor(iconColor, level, low, powerSave) ?: when {
             charging -> Prefs.COLOR_BATTERY_CHARGING
             powerSave -> 0xFFD59A28.toInt()
             low -> Prefs.DEF_COLOR_LOW_ON_LIGHT

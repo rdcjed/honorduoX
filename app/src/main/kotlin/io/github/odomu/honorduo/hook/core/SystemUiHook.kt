@@ -66,6 +66,7 @@ internal object SystemUiHook {
 
         var hooked = 0
         hooked += SystemBarHook.install(module, cl)
+        hooked += io.github.odomu.honorduo.hook.statusbar.NotificationDecor.install(module, cl)
         hooked += StatusBarHeightHook.install(module, cl)
         StatusBarHeightHook.onConfigChanged(ModuleConfig.appearance())
         hooked += SignalIconHook.install(module, cl)

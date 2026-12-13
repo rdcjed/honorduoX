@@ -22,6 +22,8 @@ internal object LauncherGridHook {
     fun install(module: XposedModule, loader: ClassLoader) {
         Log.i(TAG, "Installing launcher grid hooks")
         val preferences = module.getRemotePreferences(Prefs.NAME)
+        runCatching { DockHook.install(module, loader, preferences) }
+            .onFailure { Log.w(TAG, "Dock styling unavailable", it) }
         runCatching { WorkspaceGridHook.install(module, loader, preferences) }
             .onFailure { Log.w(TAG, "Workspace grid unavailable", it) }
         installFolderCellSize(module, loader, preferences)

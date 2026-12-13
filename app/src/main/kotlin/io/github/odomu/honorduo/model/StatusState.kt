@@ -71,6 +71,8 @@ internal class StatusState(val host: View) {
 
     @JvmField
     var quickCharging = false
+    internal var chargeMode = ChargeMode.Off
+        private set
 
     @JvmField
     var low = false
@@ -110,10 +112,8 @@ internal class StatusState(val host: View) {
     @JvmField
     var bluetoothBattery = -1
 
-    /**
-     * Re-reads every status value from the host. Cheap enough to call in onDraw.
-     */
-    fun refresh() {
+    /** Read only the battery flags, without triggering SIM or hardware sampling. */
+    internal fun refreshBattery() {
         ensureHostFields(host.javaClass)
         ensureManager(host.javaClass.classLoader)
 
@@ -122,16 +122,23 @@ internal class StatusState(val host: View) {
             level = Refl.getInt(mgrLevel, manager, level)
             charging = Refl.getBool(mgrCharging, manager, charging)
             powerSave = Refl.getBool(mgrPowerSave, manager, powerSave)
-            quickCharging = Refl.getBool(mgrQuick, manager, false) ||
-                    Refl.getBool(mgrSuperQuick, manager, false) ||
-                    Refl.getBool(mgrTurbo, manager, false)
+            chargeMode = ChargeMode.of(charging,
+                Refl.getBool(mgrQuick, manager, false) || Refl.getBool(mgrWireless, manager, false),
+                Refl.getBool(mgrSuperQuick, manager, false) || Refl.getBool(mgrTurbo, manager, false) ||
+                    Refl.getBool(mgrSuperWireless, manager, false),
+            )
         } else {
             level = Refl.getInt(hostLevel, host, level)
             charging = Refl.getBool(hostCharging, host, charging)
             powerSave = Refl.getBool(hostPowerSave, host, powerSave)
+            chargeMode = ChargeMode.of(charging, false, false)
         }
+        quickCharging = chargeMode == ChargeMode.Fast || chargeMode == ChargeMode.Super
         low = level >= 0 && level <= ModuleConfig.appearance().lowThreshold
+    }
 
+    fun refresh() {
+        refreshBattery()
         resolvePending(resourcesOf(host))
 
         // One telephony poll is enough for every host, so it is rate-limited here rather than expressed as a background subscription no host owns.
@@ -552,6 +559,8 @@ internal class StatusState(val host: View) {
         private var mgrPowerSave: Field? = null
         private var mgrQuick: Field? = null
         private var mgrSuperQuick: Field? = null
+        private var mgrWireless: Field? = null
+        private var mgrSuperWireless: Field? = null
         private var mgrTurbo: Field? = null
         private var mgrTried = false
 
@@ -737,6 +746,8 @@ internal class StatusState(val host: View) {
             mgrPowerSave = Refl.field(c, "mIsPowerSave")
             mgrQuick = Refl.field(c, "mIsQuickStatus")
             mgrSuperQuick = Refl.field(c, "mIsSuperQuickStatus")
+            mgrWireless = Refl.field(c, "mIsQuickWirelessStatus")
+            mgrSuperWireless = Refl.field(c, "mIsSuperWirelessStatus")
             mgrTurbo = Refl.field(c, "mIsTurboCharging")
         }
 

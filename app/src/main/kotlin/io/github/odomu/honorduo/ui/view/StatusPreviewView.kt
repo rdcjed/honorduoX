@@ -63,6 +63,7 @@ class StatusPreviewView @JvmOverloads constructor(
     private var level = 72
     private var charging = false
     private var quickCharging = false
+    private var superCharging = false
     private var powerSave = false
     private var low = false
     private var wifiLevel = PREVIEW_WIFI_LEVEL
@@ -144,10 +145,12 @@ class StatusPreviewView @JvmOverloads constructor(
         mobileLevel: Int,
         slotLevels: IntArray?,
         mobileType: String?,
+        superCharging: Boolean = false,
     ) {
         this.level = level
         this.charging = charging
         this.quickCharging = quickCharging
+        this.superCharging = superCharging
         this.powerSave = powerSave
         this.low = low
         this.wifiLevel = wifiLevel
@@ -257,6 +260,7 @@ class StatusPreviewView @JvmOverloads constructor(
                         IconRenderer.drawInto(
                             canvas, innerW, innerH, level, charging, quickCharging, powerSave, low,
                             wifiLevel, mobileLevel, slotLevels, mobileType, foreground, settings, false,
+                            superCharging = superCharging,
                         )
                     }
                 }

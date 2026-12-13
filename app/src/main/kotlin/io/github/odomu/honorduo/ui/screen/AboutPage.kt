@@ -184,13 +184,16 @@ internal fun AboutPage(
             }
             ReleaseNotesDialog(
                 show = showReleaseNotes,
-                info = (updater.state as? UpdateState.Available)?.info,
+                info = when (state) {
+                    is UpdateState.Available -> state.info
+                    is UpdateState.Downloading -> state.info
+                    is UpdateState.Ready -> state.info
+                    else -> null
+                },
                 currentVersion = BuildConfig.VERSION_NAME,
-                downloadProgress = null,
-                dontRemind = false,
-                onDontRemindChange = {},
+                downloadProgress = (state as? UpdateState.Downloading)?.progress,
                 onDismiss = { showReleaseNotes = false },
-                onDownload = { info -> updater.download(info) },
+                onDownload = if (state is UpdateState.Available) updater::download else null,
             )
         }
     }

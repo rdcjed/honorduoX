@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -220,6 +221,9 @@ internal object ConfigBackupManager {
         val data = root.optJSONObject("preferences")
             ?: throw IllegalArgumentException("Invalid backup format: missing preferences object")
         val types = root.optJSONObject("types")
+        require(!data.has(DecorSettings.KEY) || data.get(DecorSettings.KEY) is String) {
+            "Invalid appearance settings"
+        }
 
         val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
         val editor = prefs.edit()

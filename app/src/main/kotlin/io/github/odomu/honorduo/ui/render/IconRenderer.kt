@@ -20,6 +20,7 @@ import android.view.View
 import androidx.core.graphics.withTranslation
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.ModuleSettings
+import io.github.odomu.honorduo.model.ChargeMode
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.StatusState
@@ -89,6 +90,8 @@ internal object IconRenderer {
      * at the top of [drawInto], before anything animates.
      */
     private var quickCharge = false
+    internal var chargeTint: Int? = null
+        private set
 
 
     /**
@@ -127,7 +130,7 @@ internal object IconRenderer {
         drawInto(
             canvas, w, h, s.level, s.charging, s.quickCharging, s.powerSave, s.low,
             if (s.wifiPresent) s.wifiLevel else -1, s.mobileLevel, s.slotLevels, s.mobileType,
-            s.foreground(), cfg, true,
+            s.foreground(), cfg, true, superCharging = s.chargeMode == ChargeMode.Super,
         )
     }
 
@@ -164,6 +167,7 @@ internal object IconRenderer {
         wifiLevel: Int, mobileLevel: Int, slotLevels: IntArray?, mobileType: String?,
         fg: Int, cfg: ModuleSettings?, clearWhenDone: Boolean,
         fitOverride: Float = -1f,
+        superCharging: Boolean = false,
     ) {
         if (w <= 0 || h <= 0 || cfg == null) {
             return
@@ -225,7 +229,10 @@ internal object IconRenderer {
             canvas.drawColor(0, PorterDuff.Mode.CLEAR)
         }
 
-        val role = roleColor(appearance, level, charging, powerSave, low, fg)
+        chargeTint = StatusIconPalette.chargeColor(
+            appearance, ChargeMode.of(charging, quickCharging, superCharging), level, low, powerSave,
+        )
+        val role = chargeTint ?: roleColor(appearance, level, charging, powerSave, low, fg)
 
         canvas.withTranslation(DRAW_TRANSFORM[1], DRAW_TRANSFORM[2]) {
             canvas.scale(scale, scale)
@@ -381,6 +388,7 @@ internal object IconRenderer {
         // A single part is previewed without a charger state, so it must not inherit the
         // speed of whatever frame was drawn last.
         quickCharge = false
+        chargeTint = null
         // A single piece is a still sample: it must not inherit the last frame's motion
         // or its speed either, or a cell could be caught mid-loop.
         boltMoving = false

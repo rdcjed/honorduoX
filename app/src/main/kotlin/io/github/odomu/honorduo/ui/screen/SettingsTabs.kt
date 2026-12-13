@@ -57,6 +57,7 @@ import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.component.ActivatedContainerDark
 import io.github.odomu.honorduo.ui.component.ActivatedContent
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
+import io.github.odomu.honorduo.ui.control.DecorControls
 import io.github.odomu.honorduo.ui.component.SettingTile
 import io.github.odomu.honorduo.ui.component.isDarkTheme
 import io.github.odomu.honorduo.ui.control.ContentControl
@@ -383,6 +384,14 @@ internal fun LazyListScope.appearanceSettingsTab(
             displayControls.filter { it in controls }.forEach { ContentControlRow(it, settings, update) }
         }
     }
+    settingsGroupTitle(R.string.decor_notifications)
+    item(key = "appearance-notifications") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { DecorControls(settings, update).Notifications() }
+    }
+    settingsGroupTitle(R.string.decor_desktop)
+    item(key = "appearance-dock") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { DecorControls(settings, update).Dock() }
+    }
 }
 
 internal data class SearchSetting(
@@ -440,7 +449,14 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
             part = slider.editorOwner,
         )
     }
-    return controls + sliders + SearchSetting(
+    val decor = listOf(
+        SearchSetting("dock", R.string.decor_dock, R.string.decor_dock_detail, SettingsPart.Appearance),
+        SearchSetting("twoRows", R.string.decor_two_rows, R.string.decor_two_rows_detail, SettingsPart.Appearance),
+        SearchSetting("colored", R.string.decor_colored, R.string.decor_colored_detail, SettingsPart.Appearance),
+        SearchSetting("bar", R.string.decor_bar, R.string.decor_bar_detail, SettingsPart.Battery),
+        SearchSetting("charge", R.string.decor_charge, R.string.decor_charge_detail, SettingsPart.Battery),
+    )
+    return controls + sliders + decor + SearchSetting(
         key = "smallest-width",
         titleRes = R.string.smallest_width_title,
         summaryRes = R.string.smallest_width_summary,

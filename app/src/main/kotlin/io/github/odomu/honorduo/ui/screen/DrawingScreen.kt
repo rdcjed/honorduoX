@@ -44,6 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import io.github.odomu.honorduo.model.ChargeMode
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -153,6 +158,7 @@ internal enum class PreviewScene(
     Normal(R.string.drawing_scene_normal, 64),
     Charging(R.string.drawing_scene_charging, 88, charging = true),
     QuickCharging(R.string.drawing_scene_quick, 88, charging = true, quickCharging = true),
+    SuperCharging(R.string.drawing_scene_super, 88, charging = true, quickCharging = true),
     Low(R.string.drawing_scene_low, 24, powerSave = true, low = true),
     Critical(R.string.drawing_scene_critical, 12, low = true),
     NoWifi(R.string.drawing_scene_no_wifi, 79, wifiLevel = NO_WIFI_LEVEL),
@@ -675,7 +681,7 @@ private fun DrawingSmallPreview(
         view.setPreviewBackground(if (dark) 0xFF1C1B1F.toInt() else 0xFFF2F2F7.toInt())
         view.setForeground(if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt())
         view.setState(scene.level, scene.charging, scene.quickCharging, scene.powerSave,
-            scene.low, scene.wifiLevel, MOBILE_LEVEL, scene.previewSlots, PREVIEW_TYPE)
+            scene.low, scene.wifiLevel, MOBILE_LEVEL, scene.previewSlots, PREVIEW_TYPE, scene == PreviewScene.SuperCharging)
     })
 }
 
@@ -693,13 +699,32 @@ internal fun DrawingSettingsPreview(
 ) {
     val a = StatusAppearance.of(settings)
     val shape = RoundedCornerShape(12.dp)
+    val mode = ChargeMode.of(scene.charging, scene.quickCharging, scene == PreviewScene.SuperCharging)
+    val low = scene.low || scene.level <= a.lowThreshold
+    val d = a.decor
+    val sampleModifier = Modifier.fillMaxWidth().height(64.dp).clip(shape).drawWithContent {
+        drawContent()
+        if (part == SettingsPart.Battery && d.on(Decor.Bar) && (!d.on(Decor.ChargingOnly) || scene.charging)) {
+            val fg = if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+            val color = StatusIconPalette.barColor(a, mode, scene.level, low, scene.powerSave, fg)
+            val length = size.width * scene.level / 100f
+            val height = d[Decor.Thickness].toFloat()
+            val x = when (d[Decor.Direction]) {
+                1 -> size.width - length
+                2 -> (size.width - length) / 2
+                else -> 0f
+            }
+            val y = if (d.on(Decor.Bottom)) size.height - height else 0f
+            drawRect(Color(color), Offset(x, y), Size(length, height), alpha = d[Decor.Opacity] / 100f)
+        }
+    }
     if (part == SettingsPart.Battery && !a.glyph) {
         val vertical = a.batteryIconVertical
         val scale = a.batteryIconScale / 100f * 2f * if (vertical) 0.8f else 1f
         val width = if (vertical) StandaloneBatteryView.VERTICAL_WIDTH_DP else 30
         val height = if (vertical) StandaloneBatteryView.VERTICAL_HEIGHT_DP * 0.9f else 17f
         Box(
-            modifier = Modifier.fillMaxWidth().height(64.dp).clip(shape)
+            modifier = sampleModifier
                 .background(MiuixTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
@@ -714,6 +739,7 @@ internal fun DrawingSettingsPreview(
                     view.low = scene.low
                     view.greenAbove20 = a.batteryGreenAbove20
                     view.iconColor = a.batteryIconColor
+                    view.chargeTint = StatusIconPalette.chargeColor(a, mode, scene.level, low, scene.powerSave)
                     view.foreground = if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
                     view.invalidate()
                 },
@@ -743,7 +769,7 @@ internal fun DrawingSettingsPreview(
             (part == SettingsPart.Mobile || (part == SettingsPart.Type && a.labelInReading()))
         DrawingSmallPreview(
             settings, sample, dark,
-            Modifier.fillMaxWidth().height(64.dp).clip(shape),
+            sampleModifier,
             outType = part == SettingsPart.Type && a.typeOutsideGlyph() && !previewStack,
             outSignal = previewStack,
         )
@@ -1076,6 +1102,7 @@ private fun DrawingGlyph(
                     scene.level, scene.charging, scene.quickCharging, scene.powerSave,
                     scene.low, scene.wifiLevel, MOBILE_LEVEL,
                     scene.previewSlots, PREVIEW_TYPE,
+                    superCharging = scene == PreviewScene.SuperCharging,
                 )
             },
         )

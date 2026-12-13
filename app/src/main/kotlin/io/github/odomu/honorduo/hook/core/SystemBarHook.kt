@@ -10,6 +10,7 @@ import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
 import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusState
 import java.lang.reflect.Method
@@ -223,7 +224,9 @@ internal object SystemBarHook {
         val installed = SystemUiHook.hook(module, apply, "honorduo-battery-level-color") { chain ->
             val self = chain.thisObject
             val appearance = ModuleConfig.appearance()
-            val customColor = appearance.batteryIconColor != Prefs.ICON_COLOR_SYSTEM
+            val customColor = appearance.batteryIconColor != Prefs.ICON_COLOR_SYSTEM ||
+                (appearance.decor.on(Decor.ChargeColors) &&
+                    self is View && Refl.getBool(chargingField, self, false))
             if (self !is View || !appearance.enabled || (!customColor &&
                     (!appearance.batteryGreenAbove20 || chain.getArg(0) != true))) {
                 return@hook chain.proceed()

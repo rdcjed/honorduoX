@@ -1,5 +1,6 @@
 package io.github.odomu.honorduo.ui.dialog
 
+import android.content.res.AssetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
@@ -40,8 +42,6 @@ import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.ui.manager.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -75,137 +76,45 @@ internal data class ReleaseNoteDoc(
     val nodes: List<MdNode>,
 )
 
-/**
- * Dynamically fetches changelog Markdown documents from remote GitHub repository endpoints.
- */
-internal object ReleaseNotesLoader {
-    private var cachedDoc: ReleaseNoteDoc? = null
+// The updater already checks the configured HonorDuoX repo at startup. Never mix
+// another repository's latest release (or a previous dialog's result) into this one.
+internal fun loadReleaseNotes(
+    assets: AssetManager,
+    version: String,
+    notes: String?,
+    repo: String = BuildConfig.REPO_SLUG,
+): ReleaseNoteDoc? {
+    val target = version.substringBefore('-')
+    fun parseMatching(text: String): ReleaseNoteDoc? {
+        val doc = parseMarkdownDoc(text)
+        if (doc.nodes.isEmpty() || (doc.version.isNotBlank() && doc.version != target)) return null
+        return doc.copy(version = target)
+    }
 
-    /**
-     * Fetches the latest or target version changelog from GitHub API or raw repository files.
-     *
-     * @param fallbackNotes In-flight release notes string provided by [UpdateInfo].
-     * @param targetVersion Optional target version string to resolve specific release notes.
-     * @param forceRefresh True to bypass in-memory caching and re-query network endpoints.
-     */
-    suspend fun fetch(
-        fallbackNotes: String? = null,
-        targetVersion: String? = null,
-        forceRefresh: Boolean = false,
-    ): ReleaseNoteDoc? {
-        if (!forceRefresh && !fallbackNotes.isNullOrBlank()) {
-            val parsed = parseMarkdownDoc(fallbackNotes)
-            if (parsed.nodes.isNotEmpty()) {
-                cachedDoc = parsed
-                return parsed
-            }
+    if (!notes.isNullOrBlank()) parseMatching(notes)?.let { return it }
+    val file = "release-notes-$target.md"
+    try {
+        assets.open(file).bufferedReader().use { parseMatching(it.readText()) }?.let { return it }
+    } catch (_: IOException) {
+        // A newer release may have an empty body and no bundled asset yet.
+    }
+    if (repo.isBlank() || !Regex("""\d+\.\d+\.\d+""").matches(target)) return null
+    val url = URL("https://raw.githubusercontent.com/$repo/v$target/docs/release-notes/$file")
+    return try {
+        val connection = url.openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 5000
+            connection.readTimeout = 8000
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            connection.inputStream.bufferedReader().use { parseMatching(it.readText()) }
+        } finally {
+            connection.disconnect()
         }
-        if (!forceRefresh) {
-            cachedDoc?.let { return it }
-        }
-
-        val lspRepo = "Xposed-Modules-Repo/io.github.odomu.honorduo"
-        val repo = BuildConfig.REPO_SLUG
-        val repos = listOfNotNull(lspRepo, repo.takeIf { it.isNotBlank() && it != lspRepo })
-        return withContext(Dispatchers.IO) {
-            val endpoints = buildList {
-                for (r in repos) {
-                    if (!targetVersion.isNullOrBlank()) {
-                        add("https://gh-proxy.com/https://api.github.com/repos/$r/releases/tags/$targetVersion")
-                        add("https://api.github.com/repos/$r/releases/tags/$targetVersion")
-                        add("https://gh-proxy.com/https://api.github.com/repos/$r/releases/tags/v$targetVersion")
-                        add("https://api.github.com/repos/$r/releases/tags/v$targetVersion")
-                        val codePrefix = releaseCodeOf(targetVersion)
-                        if (codePrefix > 0) {
-                            add("https://gh-proxy.com/https://api.github.com/repos/$r/releases/tags/$codePrefix-$targetVersion")
-                            add("https://api.github.com/repos/$r/releases/tags/$codePrefix-$targetVersion")
-                        }
-                        add("https://gh-proxy.com/https://raw.githubusercontent.com/$r/fork/docs/release-notes/release-notes-$targetVersion.md")
-                        add("https://raw.githubusercontent.com/$r/fork/docs/release-notes/release-notes-$targetVersion.md")
-                        add("https://gh-proxy.com/https://raw.githubusercontent.com/$r/main/docs/release-notes/release-notes-$targetVersion.md")
-                        add("https://raw.githubusercontent.com/$r/main/docs/release-notes/release-notes-$targetVersion.md")
-                    }
-                    add("https://gh-proxy.com/https://api.github.com/repos/$r/releases/latest")
-                    add("https://api.github.com/repos/$r/releases/latest")
-                    add("https://gh-proxy.com/https://api.github.com/repos/$r/releases")
-                    add("https://api.github.com/repos/$r/releases")
-                }
-            }
-            for (urlStr in endpoints) {
-                val fetched = runCatching {
-                    val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 5000
-                        readTimeout = 8000
-                        setRequestProperty("User-Agent", "HonorDuo-Changelog")
-                        setRequestProperty("Accept", "application/vnd.github+json")
-                    }
-                    try {
-                        if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                            conn.inputStream.bufferedReader().use { it.readText() }
-                        } else null
-                    } finally {
-                        conn.disconnect()
-                    }
-                }.getOrNull()
-
-                if (!fetched.isNullOrBlank()) {
-                    // Try parsing as JSON object (release details).
-                    val json = runCatching { JSONObject(fetched) }.getOrNull()
-                    if (json != null) {
-                        val tag = json.optString("tag_name").removePrefix("v").removePrefix("V")
-                        val body = json.optString("body").trim()
-                        if (body.isNotBlank()) {
-                            val parsed = parseMarkdownDoc(body).let {
-                                if (it.version.isBlank() && tag.isNotBlank()) it.copy(version = tag) else it
-                            }
-                            if (parsed.nodes.isNotEmpty()) {
-                                cachedDoc = parsed
-                                return@withContext parsed
-                            }
-                        }
-                    }
-
-                    // Try parsing as JSON array (releases list).
-                    val jsonArray = runCatching { JSONArray(fetched) }.getOrNull()
-                    if (jsonArray != null && jsonArray.length() > 0) {
-                        for (i in 0 until jsonArray.length()) {
-                            val releaseObj = jsonArray.optJSONObject(i) ?: continue
-                            val tag = releaseObj.optString("tag_name").removePrefix("v").removePrefix("V")
-                            val body = releaseObj.optString("body").trim()
-                            if (body.isNotBlank()) {
-                                val parsed = parseMarkdownDoc(body).let {
-                                    if (it.version.isBlank() && tag.isNotBlank()) it.copy(version = tag) else it
-                                }
-                                if (parsed.nodes.isNotEmpty()) {
-                                    cachedDoc = parsed
-                                    return@withContext parsed
-                                }
-                            }
-                        }
-                    }
-
-                    // Try parsing directly as raw Markdown text.
-                    if (fetched.startsWith("#") || fetched.contains("##")) {
-                        val parsed = parseMarkdownDoc(fetched)
-                        if (parsed.nodes.isNotEmpty()) {
-                            cachedDoc = parsed
-                            return@withContext parsed
-                        }
-                    }
-                }
-            }
-            null
-        }
+    } catch (_: IOException) {
+        null
     }
 }
 
-/**
- * The build number a release tag stamps for [version]: `1.0.2` -> `10002`.
- *
- * Same rule the release script and CI use (`major*10000 + minor*100 + patch`), so the
- * tag this dialog looks up is the one that was actually published. Zero when the
- * version does not parse, which simply skips that lookup.
- */
 private fun releaseCodeOf(version: String): Int {
     val parts = version.trim().removePrefix("v").removePrefix("V")
         .split('.').mapNotNull { it.toIntOrNull() }
@@ -234,7 +143,7 @@ internal fun parseMarkdownDoc(markdown: String): ReleaseNoteDoc {
         if (line.startsWith("#")) {
             val level = line.takeWhile { it == '#' }.length
             val headingText = line.drop(level).trim()
-            val verMatch = Regex("""(?i)(?:HonorDuo\s*)?(?:v)?(\d+\.\d+(?:\.\d+)?)""").find(headingText)
+            val verMatch = Regex("""(?i)^(?:HonorDuoX?\s*)?v?(\d+\.\d+(?:\.\d+)?)\b""").find(headingText)
             if (verMatch != null && detectedVersion.isEmpty()) {
                 detectedVersion = verMatch.groupValues[1]
             }
@@ -281,8 +190,8 @@ internal fun parseMarkdownDoc(markdown: String): ReleaseNoteDoc {
 
 private fun isRedundantVersionHeading(text: String): Boolean {
     val clean = text.trim()
-    if (Regex("""^(?i)(?:HonorDuo\s*)?(?:v)?\d+\.\d+(?:\.\d+)?$""").matches(clean)) return true
-    if (Regex("""^(?i)(?:HonorDuo\s+)?(?:v)?(?:\d+\.\d+(?:\.\d+)?\s+)?(?:更新日志|版本说明|Changelog|Release Notes)$""").matches(clean)) return true
+    if (Regex("""^(?i)(?:HonorDuoX?\s*)?(?:v)?\d+\.\d+(?:\.\d+)?$""").matches(clean)) return true
+    if (Regex("""^(?i)(?:HonorDuoX?\s+)?(?:v)?(?:\d+\.\d+(?:\.\d+)?\s+)?(?:更新日志|版本说明|Changelog|Release Notes)$""").matches(clean)) return true
     return false
 }
 
@@ -307,25 +216,21 @@ internal fun ReleaseNotesDialog(
     onDownload: ((UpdateInfo) -> Unit)? = null,
 ) {
     if (!show) return
-    var doc by remember(info) {
-        mutableStateOf(info?.notes?.takeIf { it.isNotBlank() }?.let { parseMarkdownDoc(it) })
-    }
-    var isRefreshing by remember { mutableStateOf(false) }
+    val assets = LocalContext.current.assets
+    val targetVersionName = info?.version ?: currentVersion ?: BuildConfig.VERSION_NAME
+    val targetVersionCode = info?.versionCode?.takeIf { it > 0 }
+        ?: releaseCodeOf(targetVersionName.substringBefore('-'))
+    var doc by remember(targetVersionName, info?.notes) { mutableStateOf<ReleaseNoteDoc?>(null) }
+    var isRefreshing by remember(targetVersionName, info?.notes) { mutableStateOf(true) }
 
-    LaunchedEffect(info) {
-        if (doc == null || doc?.nodes.isNullOrEmpty()) {
-            isRefreshing = true
-            val remoteDoc = ReleaseNotesLoader.fetch(info?.notes, currentVersion)
-            if (remoteDoc != null) {
-                doc = remoteDoc
-            }
-            isRefreshing = false
+    LaunchedEffect(targetVersionName, info?.notes) {
+        doc = withContext(Dispatchers.IO) {
+            loadReleaseNotes(assets, targetVersionName, info?.notes)
         }
+        isRefreshing = false
     }
 
     val currentDoc = doc
-    val targetVersionName = info?.version ?: currentDoc?.version?.takeIf { it.isNotBlank() } ?: currentVersion ?: "1.0.4"
-    val targetVersionCode = info?.versionCode ?: releaseCodeOf(targetVersionName)
     val versionBadgeText = if (targetVersionCode > 0) "v$targetVersionName ($targetVersionCode)" else "v$targetVersionName"
     val dialogTitle = "${stringResource(R.string.release_notes_title)} $versionBadgeText"
 
@@ -373,6 +278,12 @@ internal fun ReleaseNotesDialog(
                         RenderMarkdownNode(node = node)
                     }
                 }
+            } else {
+                Text(
+                    text = stringResource(R.string.release_notes_unavailable),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
 
             if (downloadProgress != null) {

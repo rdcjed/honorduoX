@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
  * changed key copies the snapshot and republishes ([copy], [applyKeyFrom]).
  */
 class ModuleSettings {
+    internal var decor = DecorSettings.Default
 
     @JvmField
     var enabled = Prefs.DEF_ENABLED
@@ -976,6 +977,7 @@ class ModuleSettings {
                 Prefs.MIN_SIGNAL_COLUMNS, Prefs.MAX_SIGNAL_COLUMNS,
             )
             s.fontPath = p.getString(Prefs.KEY_FONT_PATH, Prefs.DEF_FONT_PATH) ?: Prefs.DEF_FONT_PATH
+            s.decor = DecorSettings.read(p.getString(DecorSettings.KEY, null))
             s.outSignalSize = Prefs.clamp(
                 p.getInt(Prefs.KEY_OUT_SIGNAL_SIZE, Prefs.DEF_OUT_SIGNAL_SIZE),
                 Prefs.MIN_OUT_SIGNAL_SIZE,
@@ -1356,6 +1358,7 @@ class ModuleSettings {
                 Prefs.MIN_SIGNAL_COLUMNS, Prefs.MAX_SIGNAL_COLUMNS,
             )
             s.fontPath = bundle.getString(Prefs.KEY_FONT_PATH, Prefs.DEF_FONT_PATH) ?: Prefs.DEF_FONT_PATH
+            s.decor = DecorSettings.read(bundle.getString(DecorSettings.KEY))
             s.outSignalSize = Prefs.clamp(
                 bundle.getInt(Prefs.KEY_OUT_SIGNAL_SIZE, Prefs.DEF_OUT_SIGNAL_SIZE),
                 Prefs.MIN_OUT_SIGNAL_SIZE,
@@ -1769,6 +1772,7 @@ class ModuleSettings {
         s.antiBurnIn = antiBurnIn
         s.signalColumns = signalColumns
         s.fontPath = fontPath
+        s.decor = decor
         s.outTypeMarginLeft = outTypeMarginLeft
         s.outTypeMarginRight = outTypeMarginRight
         s.outSignalMargin = outSignalMargin
@@ -1981,6 +1985,7 @@ class ModuleSettings {
             Prefs.KEY_SIGNAL_COLUMNS -> signalColumns = src.signalColumns
             Prefs.KEY_ANTI_BURN_IN -> antiBurnIn = src.antiBurnIn
             Prefs.KEY_FONT_PATH -> fontPath = src.fontPath
+            DecorSettings.KEY -> decor = src.decor
             Prefs.KEY_OUT_TYPE_MARGIN_LEFT -> outTypeMarginLeft = src.outTypeMarginLeft
             Prefs.KEY_OUT_TYPE_MARGIN_RIGHT -> outTypeMarginRight = src.outTypeMarginRight
             Prefs.KEY_OUT_SIGNAL_MARGIN -> outSignalMargin = src.outSignalMargin
@@ -2161,6 +2166,7 @@ class ModuleSettings {
         putBoolean(Prefs.KEY_ANTI_BURN_IN, antiBurnIn)
         putInt(Prefs.KEY_SIGNAL_COLUMNS, signalColumns)
         putString(Prefs.KEY_FONT_PATH, fontPath)
+        putString(DecorSettings.KEY, decor.encode())
         putInt(Prefs.KEY_OUT_TYPE_MARGIN_LEFT, outTypeMarginLeft)
         putInt(Prefs.KEY_OUT_TYPE_MARGIN_RIGHT, outTypeMarginRight)
         putInt(Prefs.KEY_OUT_SIGNAL_MARGIN, outSignalMargin)
@@ -2201,7 +2207,7 @@ class ModuleSettings {
         if (!clockDigitColorsOnLight.contentEquals(other.clockDigitColorsOnLight)) return false
 
         // Scalar fields grouped by domain
-        return enabled == other.enabled && mergeIcons == other.mergeIcons && fontPath == other.fontPath &&
+        return decor == other.decor && enabled == other.enabled && mergeIcons == other.mergeIcons && fontPath == other.fontPath &&
             autoEnabledParts == other.autoEnabledParts &&
             debugLog == other.debugLog && antiBurnIn == other.antiBurnIn &&
             // Styles & layout dimensions

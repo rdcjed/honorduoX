@@ -12,7 +12,7 @@
 
 ## 最新版本
 
-**1.2.17 · 2026-12-11**，新增桌面布局备份恢复、实际操作进度与恢复前自动备份，统一桌面设置的缩进分组。[查看更新说明](docs/release-notes/release-notes-1.2.17.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.17) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
+**1.2.18 · 2026-12-13** 新增自定义 Dock、双排和彩色通知图标、顶部线性电量条及充电状态配色。灵动胶囊出现时保留双排，通知过多时可显示省略号。[查看更新说明](docs/release-notes/release-notes-1.2.18.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.18) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
 
 ## 效果展示
 

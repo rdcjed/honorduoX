@@ -49,6 +49,7 @@ import io.github.odomu.honorduo.ui.component.SettingsItemMargin
 import io.github.odomu.honorduo.ui.component.LocalCompactSettings
 import io.github.odomu.honorduo.ui.component.Swatch
 import io.github.odomu.honorduo.ui.control.ContentControlRow
+import io.github.odomu.honorduo.ui.control.DecorControls
 import io.github.odomu.honorduo.ui.control.SettingsPart
 import io.github.odomu.honorduo.ui.control.SliderRow
 import io.github.odomu.honorduo.ui.control.ContentControl
@@ -166,6 +167,7 @@ internal fun PartSettingsSheet(
                         )
                     }
 
+                    if (part == SettingsPart.Battery) DecorControls(settings, update).Battery()
                     if (colors.isNotEmpty() && part == SettingsPart.Battery) {
                         SwitchPreference(
                             checked = a.roleColors,

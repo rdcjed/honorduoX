@@ -49,6 +49,7 @@ class StatusAppearance(c: ModuleSettings) {
 
     /** The master switch. Controls all component displays. False hands everything back to system. */
     @JvmField val enabled: Boolean = c.enabled
+    internal val decor = if (enabled) c.decor else DecorSettings.Default
 
     /** The merge-icons switch (original trio 3-in-1 switch). */
     @JvmField val mergeIcons: Boolean = c.mergeIcons

@@ -3,6 +3,8 @@ package io.github.odomu.honorduo
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
@@ -24,6 +26,53 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class ConfigBackupTest {
+    @Test
+    fun appearanceSurvivesExportAndRestoreAtSliderLimits() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        var expected = DecorSettings.Default
+        for (key in Decor.entries) {
+            val value = if (key.default == key.range.last) key.range.first else key.range.last
+            store.setDecor(key, value)
+            expected = expected.change(key, value)
+        }
+        store.setDecor(Decor.Size, 30)
+        val backup = ConfigBackupManager.exportToJson(context)
+        store.setDecor(Decor.Size, 100)
+        store.setDecor(Decor.Dock, 0)
+        restore(context, backup)
+        assertEquals(expected.change(Decor.Size, 30), ModuleSettings.fromBundle(store.read().toBundle()).decor)
+    }
+
+    @Test
+    fun olderBackupsClearNewAppearanceOptions() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        for (version in 1..2) {
+            store.setDecor(Decor.Bar, 1)
+            store.setDecor(Decor.Colored, 1)
+            restore(context, """{"version":$version,"preferences":{"status_icon_scale":92}}""")
+            assertEquals(DecorSettings.Default, store.read().decor)
+            assertEquals(92, context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+                .getInt(Prefs.KEY_STATUS_ICON_SCALE, 100))
+        }
+    }
+
+    @Test
+    fun invalidAppearanceTypeDoesNotReplaceExistingPreferences() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        store.setDecor(Decor.Size, 65)
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        val before = prefs.all
+        val failure = runCatching {
+            restore(context, """{"version":2,"preferences":{"appearance_decor":1}}""")
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(before, prefs.all)
+        assertEquals(65, store.read().decor[Decor.Size])
+    }
+
     @Test
     fun restoresBothStylesAndAllPreferenceTypes() {
         val context = RuntimeEnvironment.getApplication()
