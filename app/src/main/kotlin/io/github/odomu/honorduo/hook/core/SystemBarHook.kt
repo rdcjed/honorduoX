@@ -68,12 +68,12 @@ internal object SystemBarHook {
         val rowClass = Refl.cls("com.android.systemui.statusbar.HwSystemIcons", cl) ?: return 0
         var n = 0
 
-        // Intercept container inflation to register the row with StatusBarRowManager.
+        // Some inflated layouts are discarded without ever reaching a window.
         n += SystemUiHook.hook(module, Refl.method(rowClass, "onFinishInflate"), "honorduo-row-inflate") { chain ->
             val result = chain.proceed()
             val self = chain.thisObject
             if (self is ViewGroup) {
-                StatusBarRowManager.register(self)
+                StatusBarRowManager.onInflated(self)
             }
             result
         }

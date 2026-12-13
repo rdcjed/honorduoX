@@ -27,6 +27,23 @@ import java.io.File
 @Config(application = Application::class, sdk = [35])
 class ConfigBackupTest {
     @Test
+    fun newNamesUseHonorDuoXAndOldBackupFilesStillRestore() {
+        assertTrue(ConfigBackupManager.createBackupFileName().startsWith("HonorDuoX_Backup_"))
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        store.setDecor(Decor.Size, 80)
+        val oldFile = File(context.cacheDir, "HonorDuo_Backup_20261213_155040.json")
+        try {
+            oldFile.writeText(ConfigBackupManager.exportToJson(context))
+            store.setDecor(Decor.Size, 100)
+            ConfigBackupManager.importFromJson(context, Uri.fromFile(oldFile), store)
+            assertEquals(80, store.read().decor[Decor.Size])
+        } finally {
+            oldFile.delete()
+        }
+    }
+
+    @Test
     fun appearanceSurvivesExportAndRestoreAtSliderLimits() {
         val context = RuntimeEnvironment.getApplication()
         val store = SettingsStore(context)

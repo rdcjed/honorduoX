@@ -67,12 +67,10 @@ import io.github.odomu.honorduo.ui.control.SliderRow
 import io.github.odomu.honorduo.ui.control.contentControlsFor
 import io.github.odomu.honorduo.ui.control.geometrySliders
 import io.github.odomu.honorduo.ui.control.slidersForEditor
-import io.github.odomu.honorduo.ui.dialog.SmallestWidthPreference
 import io.github.odomu.honorduo.ui.manager.isLauncherIconHidden
 import io.github.odomu.honorduo.ui.manager.setLauncherIconHidden
 import io.github.odomu.honorduo.ui.manager.AppUpdater
 import io.github.odomu.honorduo.ui.manager.SettingsStore
-import io.github.odomu.honorduo.ui.manager.SmallestDisplayWidth
 import io.github.odomu.honorduo.ui.manager.UpdateState
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -197,7 +195,12 @@ internal fun LazyListScope.settingsTab(
                     )
                 }
             }
-            val links = (listOf(trio, launcherGrid) + backup).filter {
+            val desktopLinks = listOf(
+                launcherGrid,
+                launcherGrid.copy(title = R.string.smallest_width_title, summary = R.string.smallest_width_summary),
+                launcherGrid.copy(title = R.string.decor_dock, summary = R.string.decor_dock_detail),
+            )
+            val links = (listOf(trio) + desktopLinks + backup).filter {
                 settingSearchMatches(needle, context.getString(it.title), context.getString(it.summary))
             }
             if (results.isEmpty() && links.isEmpty()) {
@@ -301,7 +304,6 @@ private fun LazyListScope.settingsGroupTitle(@StringRes title: Int) {
 @Composable
 internal fun AppearanceSettingsSheet(
     settings: ModuleSettings,
-    smallestWidth: SmallestDisplayWidth,
     onDismiss: () -> Unit,
     update: ((SettingsStore) -> Unit) -> Unit,
 ) {
@@ -328,7 +330,7 @@ internal fun AppearanceSettingsSheet(
                     .padding(bottom = bottomInset),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                appearanceSettingsTab(settings, smallestWidth, update)
+                appearanceSettingsTab(settings, update)
             }
         }
     }
@@ -336,7 +338,6 @@ internal fun AppearanceSettingsSheet(
 
 internal fun LazyListScope.appearanceSettingsTab(
     settings: ModuleSettings,
-    smallestWidth: SmallestDisplayWidth,
     update: ((SettingsStore) -> Unit) -> Unit,
 ) {
     val appearance = StatusAppearance.of(settings)
@@ -346,11 +347,6 @@ internal fun LazyListScope.appearanceSettingsTab(
         ContentControl.CapsuleNoScale, ContentControl.Enabled,
     )
     settingsGroupTitle(R.string.settings_appearance_size)
-    item(key = "appearance-smallest-width") {
-        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            SmallestWidthPreference(smallestWidth)
-        }
-    }
     item(key = "appearance-size") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Column {
@@ -387,10 +383,6 @@ internal fun LazyListScope.appearanceSettingsTab(
     settingsGroupTitle(R.string.decor_notifications)
     item(key = "appearance-notifications") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { DecorControls(settings, update).Notifications() }
-    }
-    settingsGroupTitle(R.string.decor_desktop)
-    item(key = "appearance-dock") {
-        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { DecorControls(settings, update).Dock() }
     }
 }
 
@@ -450,18 +442,12 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         )
     }
     val decor = listOf(
-        SearchSetting("dock", R.string.decor_dock, R.string.decor_dock_detail, SettingsPart.Appearance),
         SearchSetting("twoRows", R.string.decor_two_rows, R.string.decor_two_rows_detail, SettingsPart.Appearance),
         SearchSetting("colored", R.string.decor_colored, R.string.decor_colored_detail, SettingsPart.Appearance),
         SearchSetting("bar", R.string.decor_bar, R.string.decor_bar_detail, SettingsPart.Battery),
         SearchSetting("charge", R.string.decor_charge, R.string.decor_charge_detail, SettingsPart.Battery),
     )
-    return controls + sliders + decor + SearchSetting(
-        key = "smallest-width",
-        titleRes = R.string.smallest_width_title,
-        summaryRes = R.string.smallest_width_summary,
-        part = SettingsPart.Appearance,
-    )
+    return controls + sliders + decor
 }
 
 internal fun settingSearchMatches(query: String, vararg values: String): Boolean =

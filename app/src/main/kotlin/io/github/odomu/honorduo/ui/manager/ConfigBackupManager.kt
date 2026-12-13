@@ -145,7 +145,7 @@ fun rememberBackupManager(
  */
 internal object ConfigBackupManager {
 
-    private const val FILE_PREFIX = "HonorDuo_Backup_"
+    private const val FILE_PREFIX = "${Prefs.TAG}_Backup_"
     private const val BACKUP_VERSION = 2
 
     fun createBackupFileName(): String {

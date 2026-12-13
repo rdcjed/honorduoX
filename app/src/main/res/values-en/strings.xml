@@ -421,6 +421,7 @@
     <string name="log_export_copied">Share log file</string>
     <string name="log_no_search_results">No matching logs found</string>
     <string name="log_record_on">Record all logs</string>
+    <string name="log_record_started">Recording enabled in the app. Waiting for SystemUI logs.</string>
     <string name="log_record_off">Stop recording all logs</string>
     <string name="hide_icon_confirm_title">Hide Launcher Icon</string>
     <string name="hide_icon_confirm_summary">The launcher icon will be hidden and settings can only be opened from the LSPosed manager. Continue?</string>
@@ -457,7 +458,7 @@
     <string name="update_downloading">Downloading %1$d%%</string>
     <string name="update_download_completed">Download completed, opening installer…</string>
     <string name="update_no_release">No release has been published yet</string>
-    <string name="update_permission_needed">HonorDuo needs permission to install apps; the settings page has been opened for you.</string>
+    <string name="update_permission_needed">HonorDuoX needs permission to install apps. The settings page has been opened for you.</string>
     <string name="update_install_failed">No app on this device can handle the install.</string>
 
     <string name="restart_title">Restart System UI</string>
@@ -639,7 +640,7 @@
     <string name="shade_icon_scale_summary" formatted="false">Scale the entire notification shade and control center together. 100% uses the system size.</string>
     <string name="launcher_grid_group">Home screen</string>
     <string name="launcher_grid_title">Home screen settings</string>
-    <string name="launcher_grid_summary">Set the home screen and open-folder icon grids</string>
+    <string name="launcher_grid_summary">Home screen and folder grids, smallest width, Dock and layout backups</string>
     <string name="launcher_folder_grid_title">Custom folder grid</string>
     <string name="launcher_folder_grid_summary">Uses the system icon size and falls back to the system grid if space is limited</string>
     <string name="launcher_grid_columns">Icons per row</string>

@@ -33,6 +33,7 @@ import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
 import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.BatteryPresence
 import io.github.odomu.honorduo.hook.tracker.FpsTicker
+import io.github.odomu.honorduo.log.LogManager
 import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.hook.tracker.WeatherManager
 import io.github.odomu.honorduo.hook.tracker.WifiPresence
@@ -583,6 +584,7 @@ internal class StatusState(val host: View) {
             try {
                 val app = context.applicationContext ?: context
                 sContextRef = WeakReference(app)
+                LogManager.onSystemUiReady()
                 WifiPresence.start(app)
                 // The battery broadcast is not routed through the hooked views, so
                 // it needs a receiver of its own.
@@ -782,7 +784,7 @@ internal class StatusState(val host: View) {
          * per-frame call from becoming a per-frame IPC.
          */
         private fun sampleSimsIfDue() {
-            if (!ScreenStateTracker.isScreenOn || !BarVisibility.shown) return
+            if (!canSampleTelephony()) return
             val now = SystemClock.elapsedRealtime()
             if (now < sSimsDueAt) return
             sSimsDueAt = now + SIMS_INTERVAL_MS
@@ -824,6 +826,8 @@ internal class StatusState(val host: View) {
                 return
             }
             val levels = intArrayOf(-1, -1)
+            var dataDbm = SIGNAL_DBM_UNKNOWN
+            var fallbackDbm = SIGNAL_DBM_UNKNOWN
             var dataSlot = -1
             var mobileDataEnabled = sMobileDataEnabled
             var enabled = sSlotEnabled
@@ -879,9 +883,8 @@ internal class StatusState(val host: View) {
                             ss?.cellSignalStrengths?.firstOrNull()?.dbm
                         }.getOrNull()
                         if (dbm != null && dbm in -140..-40) {
-                            if (subId == dataSubId || sSignalDbm == SIGNAL_DBM_UNKNOWN) {
-                                sSignalDbm = dbm
-                            }
+                            if (subId == dataSubId) dataDbm = dbm
+                            if (fallbackDbm == SIGNAL_DBM_UNKNOWN) fallbackDbm = dbm
                         }
                     }
                 }
@@ -895,11 +898,15 @@ internal class StatusState(val host: View) {
                 // Retain previous sampled values on transient telephony exceptions
             }
 
+            val dbm = if (dataDbm != SIGNAL_DBM_UNKNOWN) dataDbm else fallbackDbm
+            val dbmChanged = dbm != SIGNAL_DBM_UNKNOWN && dbm != sSignalDbm
+            if (dbmChanged) sSignalDbm = dbm
             val enabledChanged = known != sSlotKnown || !enabled.contentEquals(sSlotEnabled)
             sSlotEnabled = enabled
             sSlotKnown = known
             val changed = !sSlotLevels.contentEquals(levels) || sDataSlot != dataSlot ||
-                sMobileDataEnabled != mobileDataEnabled || enabledChanged
+                sMobileDataEnabled != mobileDataEnabled || enabledChanged ||
+                (dbmChanged && wantsSignalStrength(ModuleConfig.appearance()))
             sSlotLevels = levels
             sDataSlot = dataSlot
             sMobileDataEnabled = mobileDataEnabled
@@ -1042,12 +1049,14 @@ internal class StatusState(val host: View) {
             override fun run() {
                 dataActivityPollScheduled = false
                 val appearance = ModuleConfig.appearance()
-                if (!needsDataActivity(appearance)) return
-
-                // The original-style stack also needs the data SIM and both signal levels
-                // to stay fresh when MagicOS does not deliver an icon update.
-                if (appearance.screenshotSignal) sampleSimsIfDue()
-                val showArrows = !appearance.screenshotSignal || (sMobileDataEnabled && !airplaneMode())
+                if (!canSampleTelephony()) return
+                val activity = wantsDataActivity(appearance)
+                val strength = wantsSignalStrength(appearance)
+                if (!activity && !strength) return
+                // dBm can change without changing bars, battery readings or FPS.
+                // Share the existing two-second SIM sampling budget with onDraw.
+                if (strength || appearance.screenshotSignal) sampleSimsIfDue()
+                val showArrows = activity && (!appearance.screenshotSignal || (sMobileDataEnabled && !airplaneMode()))
                 if (showArrows && !hasRecentNativeActivity(appearance)) {
                     // The callback can go quiet after changing data SIM. Keep this fallback
                     // for visible arrows and let the ROM's own image win when it reports one.
@@ -1058,9 +1067,14 @@ internal class StatusState(val host: View) {
             }
         }
 
-        private fun needsDataActivity(appearance: StatusAppearance): Boolean =
-            ScreenStateTracker.isScreenOn && BarVisibility.shown && !StatusBarRowManager.suppressed &&
-                appearance.stackedOut() && (appearance.screenshotSignal || appearance.showMobileActivity)
+        private fun canSampleTelephony(): Boolean =
+            ScreenStateTracker.isScreenOn && BarVisibility.shown && !StatusBarRowManager.suppressed
+
+        private fun wantsSignalStrength(appearance: StatusAppearance): Boolean =
+            appearance.enabled && (appearance.perfSignal || appearance.hasRingPart(Prefs.PART_SIGNAL))
+
+        private fun wantsDataActivity(appearance: StatusAppearance): Boolean =
+            appearance.stackedOut() && (appearance.screenshotSignal || appearance.showMobileActivity)
 
         private fun hasRecentNativeActivity(appearance: StatusAppearance): Boolean =
             appearance.screenshotSignal && sNativeActivityAt != 0L &&
@@ -1072,15 +1086,17 @@ internal class StatusState(val host: View) {
                 return
             }
             val tm = activityTelephony ?: return
-            if (!needsDataActivity(ModuleConfig.appearance())) {
+            val appearance = ModuleConfig.appearance()
+            val activity = wantsDataActivity(appearance)
+            if (!canSampleTelephony() || (!activity && !wantsSignalStrength(appearance))) {
                 if (dataActivityPollScheduled) {
                     sMainHandler.removeCallbacks(dataActivityTick)
                     dataActivityPollScheduled = false
                 }
                 return
             }
+            if (activity) appContext()?.let { startDataActivityListener(it, tm) }
             if (dataActivityPollScheduled) return
-            appContext()?.let { startDataActivityListener(it, tm) }
             dataActivityPollScheduled = sMainHandler.post(dataActivityTick)
         }
 
@@ -1098,7 +1114,7 @@ internal class StatusState(val host: View) {
                 val callback = object : TelephonyCallback(), TelephonyCallback.DataActivityListener {
                     override fun onDataActivity(direction: Int) {
                         val appearance = ModuleConfig.appearance()
-                        if (!needsDataActivity(appearance)) return
+                        if (!canSampleTelephony() || !wantsDataActivity(appearance)) return
                         if (appearance.screenshotSignal && !sMobileDataEnabled) return
                         if (!hasRecentNativeActivity(appearance)) updateDataActivity(direction)
                     }

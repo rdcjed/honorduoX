@@ -96,11 +96,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Independent cross-process log provider (root-free). -->
+        <!-- SystemUI runs under a different UID. Only the system status bar may append. -->
         <provider
             android:name=".log.AppLogProvider"
             android:authorities="${applicationId}.log"
-            android:exported="false" />
+            android:exported="true"
+            android:permission="android.permission.STATUS_BAR_SERVICE" />
     </application>
 
 </manifest>

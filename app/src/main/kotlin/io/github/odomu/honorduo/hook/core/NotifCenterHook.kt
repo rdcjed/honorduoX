@@ -38,7 +38,7 @@ import java.util.Date
  */
 internal object NotifCenterHook {
 
-    private const val TAG = "HonorDuo-Shade"
+    private const val TAG = "HonorDuoX-Shade"
     private fun logDebug(msg: String) {
         if (ModuleConfig.debugLog()) Log.i(TAG, msg)
     }

@@ -614,14 +614,16 @@ fun SettingsScreen(repository: SettingsStore) {
             )
 
             if (launcherGridOpen) {
-                LauncherGridSheet(repository, serviceState.value) { launcherGridOpen = false }
+                LauncherGridSheet(
+                    repository, serviceState.value, settingsState.value, smallestWidth,
+                    update = { block -> update(block) },
+                ) { launcherGridOpen = false }
             }
 
             val activePart = activeSettingPart
             if (activePart == SettingsPart.Appearance) {
                 AppearanceSettingsSheet(
                     settings = settingsState.value,
-                    smallestWidth = smallestWidth,
                     onDismiss = { activeSettingPart = null },
                     update = { block -> update(block) },
                 )

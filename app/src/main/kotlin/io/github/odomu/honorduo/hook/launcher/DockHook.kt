@@ -47,46 +47,55 @@ internal object DockHook {
         Decor.DockTransparency, Decor.DockOffset)
 
     fun install(module: XposedModule, loader: ClassLoader, prefs: SharedPreferences) {
+        refresh(prefs)
+        if (!options.on(Decor.Dock)) return
         val pkg = LauncherGridSettings.PACKAGE
         val phone = Refl.cls("$pkg.hotseat.PhoneHotseatImpl", loader) ?: return
         val container = Refl.cls("$pkg.HotseatContentContainer", loader) ?: return
-        val layout = Refl.methodNamed(phone, "onLayoutImpl", 5) ?: return
+        val int = Int::class.javaPrimitiveType!!
+        val layout = Refl.method(phone, "onLayoutImpl", Boolean::class.javaPrimitiveType!!, int, int, int, int) ?: return
         val draw = Refl.method(container, "onDraw", Canvas::class.java) ?: return
+        if (layout.returnType != Void.TYPE || draw.returnType != Void.TYPE) return
         val field = Refl.field(phone, "mContentContainer") ?: return
         val cells = Refl.field(phone, "mContent") ?: return
-        refresh(prefs)
+        val binding = runCatching { DockBinding.install(module, phone, main) }.getOrNull()
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        DockUnlock.install(module, loader) { dock -> active.containsKey(dock) }
-        module.hook(draw).setId("honorduox-dock-background").intercept { chain ->
-            val style = active[chain.thisObject as? ViewGroup]
+        module.launcherHook(draw).setId("honorduox-dock-background").intercept { chain ->
+            val dock = chain.thisObject as? ViewGroup ?: return@intercept chain.proceed()
+            val style = active[dock]
             val canvas = chain.getArg(0) as? Canvas
-            if (style != null && canvas != null) {
+            if (style != null && canvas != null && options.on(Decor.Dock) && LauncherRotation.ready(dock)) {
                 style.draw(canvas)
                 null
             } else chain.proceed()
         }
-        module.hook(layout).setId("honorduox-dock-layout").intercept { chain ->
+        module.launcherHook(layout).setId("honorduox-dock-layout").intercept { chain ->
             val result = chain.proceed()
             val dock = Refl.get(field, chain.thisObject) as? ViewGroup ?: return@intercept result
             val owner = dock.parent as? ViewGroup ?: return@intercept result
             val icons = Refl.get(cells, chain.thisObject) as? View ?: return@intercept result
             hosts[owner] = Unit
-            if (!options.on(Decor.Dock) || dock.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT ||
+            if (!options.on(Decor.Dock) || !LauncherRotation.ready(dock) ||
                 dock.width <= 0 || dock.height <= 0 || icons.parent !== dock) {
                 active.remove(dock)?.restore(owner, dock, icons)
             } else {
-                val style = active.getOrPut(dock) { Style(owner, icons) }
+                val style = active.getOrPut(dock) {
+                    Style(owner, icons, binding = binding?.forDock(chain.thisObject, dock))
+                }
                 runCatching { style.apply(owner, dock, icons, options) }.onFailure {
                     active.remove(dock)?.restore(owner, dock, icons)
                 }
             }
             result
         }
+        DockUnlock.install(module, loader) { dock ->
+            options.on(Decor.Dock) && active.containsKey(dock) && LauncherRotation.ready(dock)
+        }
     }
 
     internal class Style(owner: ViewGroup, icons: View, private val searchId: Int = Refl.resId(
         owner.resources, "desktop_search_enter", defPackage = LauncherGridSettings.PACKAGE,
-    )) {
+    ), private val binding: DockBinding.State? = null) {
         private val y = owner.translationY
         private val clip = owner.clipChildren
         private val sx = icons.scaleX
@@ -156,10 +165,12 @@ internal object DockHook {
         }
 
         fun draw(canvas: Canvas) {
+            if (binding?.ready == false) return
             if (paint.alpha > 0) canvas.drawRoundRect(left, top, left + w, top + h, radius, radius, paint)
         }
 
         fun restore(owner: ViewGroup, dock: ViewGroup, icons: View) {
+            binding?.detach(dock)
             search?.get()?.removeOnLayoutChangeListener(searchLayout)
             search = null
             owner.translationY = y

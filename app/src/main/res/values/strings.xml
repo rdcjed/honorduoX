@@ -461,6 +461,7 @@
     <string name="log_export_copied">分享日志文件</string>
     <string name="log_no_search_results">未找到匹配日志</string>
     <string name="log_record_on">记录全部日志</string>
+    <string name="log_record_started">应用已开启日志记录，等待系统界面发送日志。</string>
     <string name="log_record_off">停止记录全部日志</string>
     <string name="hide_icon_confirm_title">隐藏桌面图标</string>
     <string name="hide_icon_confirm_summary">隐藏后桌面图标将不再显示，后续只能通过 LSPosed 管理器打开设置。确定隐藏吗？</string>
@@ -635,7 +636,7 @@
     <string name="shade_icon_scale_summary" formatted="false">通知栏和控制中心的整页内容统一等比例缩放；100% 为系统默认</string>
     <string name="launcher_grid_group">桌面</string>
     <string name="launcher_grid_title">桌面设置</string>
-    <string name="launcher_grid_summary">调整桌面和打开文件夹后的图标排版</string>
+    <string name="launcher_grid_summary">桌面与文件夹布局、最小宽度、桌面底栏和布局备份</string>
     <string name="launcher_folder_grid_title">自定义文件夹网格</string>
     <string name="launcher_folder_grid_summary">使用系统图标尺寸，空间不足时跟随系统排版</string>
     <string name="launcher_grid_columns">每行图标数</string>

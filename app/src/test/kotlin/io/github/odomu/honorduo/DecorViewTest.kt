@@ -1,6 +1,7 @@
 package io.github.odomu.honorduo
 
 import android.app.Application
+import android.app.Activity
 import android.app.Notification
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -9,10 +10,13 @@ import android.graphics.Rect
 import android.service.notification.StatusBarNotification
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import android.widget.ImageView
+import io.github.odomu.honorduo.hook.launcher.DockBinding
 import io.github.odomu.honorduo.hook.launcher.DockHook
 import io.github.odomu.honorduo.hook.launcher.DockUnlock
 import io.github.odomu.honorduo.hook.statusbar.BatteryBar
@@ -26,7 +30,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -34,6 +40,96 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DecorViewTest {
+    private class Launcher(@JvmField var loading: Boolean)
+    private class Phone(@JvmField val launcher: Launcher?)
+
+    private fun dockBinding() = DockBinding(
+        Phone::class.java.getDeclaredField("launcher").apply { isAccessible = true },
+        Launcher::class.java.getDeclaredField("loading").apply { isAccessible = true },
+        Handler(Looper.getMainLooper()),
+    )
+
+    @Test fun dockWaitsForHomeEvenWithIconsAndOnlyInvalidatesOnTransitions() {
+        val app = RuntimeEnvironment.getApplication()
+        val owner = FrameLayout(app).apply { layout(0, 0, 400, 100) }
+        val dock = object : FrameLayout(app) {
+            var invalidations = 0
+            override fun invalidate() { invalidations++; super.invalidate() }
+        }.apply { layout(0, 0, 400, 80) }
+        val cells = FrameLayout(app).apply { addView(View(app)) }
+        dock.addView(cells)
+        val launcher = Launcher(true)
+        val binding = dockBinding()
+        val state = binding.forDock(Phone(launcher), dock)!!
+        val style = DockHook.Style(owner, cells, 0, state)
+        style.apply(owner, dock, cells, DecorSettings.Default.change(Decor.DockTransparency, 20))
+        val bitmap = Bitmap.createBitmap(400, 80, Bitmap.Config.ARGB_8888)
+        fun painted(): Boolean {
+            bitmap.eraseColor(0)
+            style.draw(Canvas(bitmap))
+            return bitmap.getPixel(200, 40) != 0
+        }
+        val before = dock.invalidations
+        assertFalse(painted())
+        Thread { binding.homeBound(launcher) }.apply { start(); join() }
+        assertFalse(painted())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(painted())
+        binding.workspaceLoading(launcher, false)
+        assertEquals(before + 1, dock.invalidations)
+        binding.workspaceLoading(launcher, true)
+        assertFalse(painted())
+        cells.removeAllViews()
+        binding.workspaceLoading(launcher, false)
+        assertTrue(painted())
+        assertEquals(1f, dock.alpha, 0f)
+        assertEquals(View.VISIBLE, cells.visibility)
+    }
+
+    @Test fun dockHandlesLateLayoutAndNewLauncherWithoutSharingReadiness() {
+        val dock = View(RuntimeEnvironment.getApplication())
+        val binding = dockBinding()
+        val first = Launcher(true)
+        binding.homeBound(first)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(binding.forDock(Phone(first), dock)!!.ready)
+        assertFalse(binding.forDock(Phone(Launcher(true)), dock)!!.ready)
+        assertTrue(binding.forDock(Phone(Launcher(false)), dock)!!.ready)
+        assertNull(binding.forDock(Phone(null), dock))
+    }
+
+    @Test fun dockRevealsContainerAtFirstPageLayoutWithoutOverwritingUnlockAlpha() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val host = FrameLayout(activity.get())
+            activity.get().setContentView(host)
+            val dock = FrameLayout(activity.get()).apply { alpha = 0.7f }
+            host.addView(dock)
+            var populated = false
+            var checks = 0
+            val state = DockBinding.State(false) { checks++; populated }
+            state.attach(dock)
+            dock.viewTreeObserver.dispatchOnGlobalLayout()
+            assertEquals(0f, dock.transitionAlpha, 0f)
+            populated = true
+            dock.viewTreeObserver.dispatchOnGlobalLayout()
+            assertTrue(state.ready)
+            assertEquals(1f, dock.transitionAlpha, 0f)
+            assertEquals(0.7f, dock.alpha, 0.001f)
+            dock.viewTreeObserver.dispatchOnGlobalLayout()
+            assertEquals(2, checks)
+            state.update(false)
+            state.detach(dock)
+            assertEquals(1f, dock.transitionAlpha, 0f)
+            state.attach(dock)
+            host.removeView(dock)
+            assertEquals(1f, dock.transitionAlpha, 0f)
+            assertTrue(state.ready)
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun hiddenNativeDockUsesASingleUnlockTargetWithoutMovingTheIcons() {
         val app = RuntimeEnvironment.getApplication()
         val owner = FrameLayout(app)

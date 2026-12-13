@@ -24,6 +24,10 @@ import io.github.libxposed.service.XposedService
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.LauncherGrid
 import io.github.odomu.honorduo.model.LauncherGridSettings
+import io.github.odomu.honorduo.model.ModuleSettings
+import io.github.odomu.honorduo.ui.control.DecorControls
+import io.github.odomu.honorduo.ui.dialog.SmallestWidthPreference
+import io.github.odomu.honorduo.ui.manager.SmallestDisplayWidth
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
 import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
@@ -44,6 +48,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun LauncherGridSheet(
     repository: SettingsStore,
     service: XposedService?,
+    settings: ModuleSettings,
+    smallestWidth: SmallestDisplayWidth,
+    update: ((SettingsStore) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -114,6 +121,13 @@ internal fun LauncherGridSheet(
                     }
                 }
 
+                Card(Modifier.fillMaxWidth()) {
+                    SmallestWidthPreference(smallestWidth)
+                }
+                Text(stringResource(R.string.decor_desktop), style = MiuixTheme.textStyles.footnote1)
+                Card(Modifier.fillMaxWidth()) {
+                    DecorControls(settings, update).Dock()
+                }
                 DesktopLayoutControls(working) { working = it }
                 message?.let { Text(stringResource(it), style = MiuixTheme.textStyles.footnote1) }
                 if (service == null) {

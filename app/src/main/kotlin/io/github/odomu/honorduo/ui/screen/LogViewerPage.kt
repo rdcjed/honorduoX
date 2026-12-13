@@ -271,7 +271,7 @@ internal fun LogViewerPage(
                                         "yyyyMMdd_HHmmss",
                                         Locale.ROOT
                                     ).format(Date())
-                                    File(directory, "honorduo_$stamp.txt").apply {
+                                    File(directory, "${Prefs.TAG}_Log_$stamp.txt").apply {
                                         writeText(filteredLogs.joinToString("\n"), Charsets.UTF_8)
                                     }
                                 }
@@ -452,6 +452,7 @@ internal fun LogViewerPage(
                             // by itself because `recording` is its key. The filter tabs
                             // stay where the user left them.
                             repository.setDebugLog(next)
+                            if (next) LogManager.recordingStarted(context, context.getString(R.string.log_record_started))
                         },
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
@@ -857,13 +858,13 @@ private fun parseLspLine(raw: String): ParsedLspLog {
     val hostMatch = LOG_HOST_REGEX.find(raw)?.groupValues?.get(1)
     val moduleMatch = LOG_MODULE_REGEX.find(raw)
     val modulePkg = moduleMatch?.groupValues?.get(1)
-    val moduleName = moduleMatch?.groupValues?.get(2)
+    val moduleName = moduleMatch?.groupValues?.get(2)?.let { if (it == "HonorDuo") Prefs.TAG else it }
 
     val header = when {
         moduleName != null && pidMatch.isNotEmpty() -> "$moduleName ($pidMatch)"
         moduleName != null -> moduleName
         pidMatch.isNotEmpty() -> "System ($pidMatch)"
-        else -> "HonorDuo"
+        else -> Prefs.TAG
     }
     val subHeader = if (modulePkg != null && hostMatch != null) {
         "$modulePkg → $hostMatch"

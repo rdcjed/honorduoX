@@ -1,5 +1,6 @@
 package io.github.odomu.honorduo.hook.launcher
 
+import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.RectF
@@ -20,13 +21,19 @@ internal object LauncherGridHook {
     private const val TAG = "HonorDuoXLauncher"
 
     fun install(module: XposedModule, loader: ClassLoader) {
-        Log.i(TAG, "Installing launcher grid hooks")
+        if (Application.getProcessName() != LauncherGridSettings.PACKAGE) return
         val preferences = module.getRemotePreferences(Prefs.NAME)
+        if (!preferences.launcherEnabled()) return
         runCatching { DockHook.install(module, loader, preferences) }
             .onFailure { Log.w(TAG, "Dock styling unavailable", it) }
         runCatching { WorkspaceGridHook.install(module, loader, preferences) }
             .onFailure { Log.w(TAG, "Workspace grid unavailable", it) }
-        installFolderCellSize(module, loader, preferences)
+        if (LauncherGridSettings.read(preferences).folder == null) return
+        runCatching { installFolders(module, loader, preferences) }
+            .onFailure { Log.w(TAG, "Using native folders", it) }
+    }
+
+    private fun installFolders(module: XposedModule, loader: ClassLoader, preferences: SharedPreferences) {
         val pkg = LauncherGridSettings.PACKAGE
         val folder = Refl.cls("$pkg.Folder", loader) ?: error("Folder grid missing folder")
         val folderInfo = Refl.cls("$pkg.FolderInfo", loader) ?: error("Folder grid missing folderInfo")
@@ -40,14 +47,15 @@ internal object LauncherGridHook {
         val originalLimits = WeakHashMap<Any, IntArray>()
         var report: String? = null
 
-        module.hook(bind).setId("honorduox-folder-grid").intercept { chain ->
+        module.launcherHook(bind).setId("honorduox-folder-grid").intercept { chain ->
             val target = chain.thisObject
             val info = chain.getArg(0)
             if (target != null && target.javaClass == folder && info != null) {
                 runCatching {
                     originalLimits.remove(target)?.let { limits.write(target, it) }
                     val grid = LauncherGridSettings.read(preferences).folder
-                    if (grid != null && inDrawer.invoke(info) != true) {
+                    if (grid != null && preferences.launcherEnabled() && target is View &&
+                        LauncherRotation.ready(target) && inDrawer.invoke(info) != true) {
                         val count = (items.invoke(info) as? List<*>)?.size
                         val old = limits.read(target)
                         val fits = geometry.fits(target, grid)
@@ -71,6 +79,7 @@ internal object LauncherGridHook {
             }
             chain.proceed()
         }
+        installFolderCellSize(module, loader, preferences)
         installFolderIcons(module, loader, preferences, folder, calculator = checkNotNull(Refl.cls("$pkg.dynamiccells.CellNumCalculator", loader)))
         Log.i(TAG, "Folder grid available")
     }
@@ -85,20 +94,23 @@ internal object LauncherGridHook {
         val application = checkNotNull(Refl.cls("$pkg.LauncherApplication", loader))
         val active = checkNotNull(Refl.method(application, "getActiveInstance"))
         val names = listOf("getFolderCellWidth", "getFolderCellHeight", "getNewCellLayoutHeight")
-        for (name in names) {
-            val method = checkNotNull(Refl.method(calculator, name))
-            module.hook(method).setId("honorduox-folder-$name").intercept { chain ->
-                val original = chain.proceed() as Number
+        val methods = names.map { name -> checkNotNull(Refl.method(calculator, name)) }
+        if (methods.any { it.returnType != Int::class.javaPrimitiveType && it.returnType != Float::class.javaPrimitiveType }) return
+        for (method in methods) {
+            val name = method.name
+            module.launcherHook(method).setId("honorduox-folder-$name").intercept { chain ->
+                val original = chain.proceed()
+                if (original !is Number || !preferences.launcherEnabled()) return@intercept original
                 val grid = LauncherGridSettings.read(preferences).folder
-                val context = active.invoke(null) as? Context
+                val context = runCatching { active.invoke(null) as? Context }.getOrNull()
                 val target = chain.thisObject
-                val size = if (grid != null && context != null && target != null) {
+                val size = if (grid != null && context != null && context.resources.isPhonePortrait() && target != null) {
                     val metrics = context.resources.displayMetrics
                     val horizontal = name == "getFolderCellWidth"
                     val available = if (horizontal) metrics.widthPixels * 0.88f / grid.columns
                         else metrics.heightPixels * 0.70f / grid.rows
                     FolderGridSizing.cellSize(original.toFloat(), available)
-                } else original.toFloat()
+                } else return@intercept original
                 if (method.returnType == Int::class.javaPrimitiveType) size.toInt() else size
             }
         }
@@ -121,12 +133,13 @@ internal object LauncherGridHook {
         val expandedHeight = checkNotNull(Refl.method(calculator, "getNewCellLayoutHeight"))
         val resize = checkNotNull(Refl.method(bubble, "requestIconSizeChange", Int::class.javaPrimitiveType!!))
 
-        module.hook(apply).setId("honorduox-folder-icon-fit").intercept { chain ->
+        module.launcherHook(apply).setId("honorduox-folder-icon-fit").intercept { chain ->
             val result = chain.proceed()
             val owner = chain.getArg(0) as? View
             val icon = chain.getArg(1) as? TextView
             val metrics = chain.thisObject
             if (owner?.javaClass == folder && icon != null && metrics != null &&
+                preferences.launcherEnabled() && LauncherRotation.ready(icon) &&
                 LauncherGridSettings.read(preferences).folder != null
             ) {
                 runCatching {
@@ -188,13 +201,14 @@ internal object LauncherGridHook {
         val nativeTop = checkNotNull(Refl.method(calculator, "getFolderAppIconPaddingTop", View::class.java))
         val actualSize = checkNotNull(Refl.method(bubble, "getIconSize"))
 
-        module.hook(rectangle).setId("honorduox-folder-animation-fit").intercept { chain ->
-            val result = chain.proceed() as? RectF
-            if (result != null && LauncherGridSettings.read(preferences).folder != null) {
+        if (rectangle.returnType != RectF::class.java) return
+        module.launcherHook(rectangle).setId("honorduox-folder-animation-fit").intercept { chain ->
+            val result = chain.proceed()
+            if (result is RectF && preferences.launcherEnabled() && LauncherGridSettings.read(preferences).folder != null) {
                 runCatching {
                     val params = parameter.get(chain.thisObject) ?: return@runCatching
                     val icon = target.invoke(params) as? View ?: return@runCatching
-                    if (!bubble.isInstance(icon)) return@runCatching
+                    if (!bubble.isInstance(icon) || !LauncherRotation.ready(icon)) return@runCatching
                     val iconOwner = folderIcon.invoke(params) ?: return@runCatching
                     val owner = expandedFolder.invoke(iconOwner) as? View ?: return@runCatching
                     if (owner.javaClass != folder) return@runCatching

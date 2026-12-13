@@ -10,8 +10,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.os.Binder
 import android.os.Bundle
+import android.os.Process
 import android.util.Log
+import io.github.odomu.honorduo.model.Prefs
 import java.io.File
 import java.io.FileWriter
 import java.text.SimpleDateFormat
@@ -45,7 +48,7 @@ class AppLogProvider : ContentProvider() {
         private const val RETENTION_INTERVAL_MS = 60L * 60 * 1000
         private const val FILE_PREFIX = "honorduo_"
         private const val FILE_SUFFIX = ".log"
-        private const val TAG = "HonorDuo-LogProvider"
+        private const val TAG = "HonorDuoX-LogProvider"
 
         fun getLogDir(context: Context): File {
             val dir = File(context.filesDir, "logs")
@@ -140,6 +143,14 @@ class AppLogProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val ctx = context ?: return null
+        // ContentProvider.call does not classify custom methods as reads or writes.
+        // Only this app may clear logs, even when the caller holds the system permission.
+        if (Binder.getCallingUid() != Process.myUid()) {
+            ctx.enforceCallingPermission("android.permission.STATUS_BAR_SERVICE", "SystemUI log writer only")
+            if (method != METHOD_WRITE || callingPackage != Prefs.SYSTEMUI_PACKAGE) {
+                throw SecurityException("Only SystemUI may append diagnostic logs")
+            }
+        }
         when (method) {
             METHOD_WRITE -> {
                 val line = arg ?: extras?.getString(EXTRA_LINE) ?: return null

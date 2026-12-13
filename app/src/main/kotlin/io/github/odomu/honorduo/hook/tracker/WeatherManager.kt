@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  */
 internal object WeatherManager {
 
-    private const val TAG = "HonorDuo-Weather"
+    private const val TAG = "HonorDuoX-Weather"
 
     /** Info-level tracing, behind the module's own debug switch; warnings stay unconditional. */
     private fun logDebug(msg: String) {
@@ -44,7 +44,7 @@ internal object WeatherManager {
     }
     private val WEATHER_URI = Prefs.WEATHER_URI.toUri()
     private val executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "HonorDuo-Weather").apply { isDaemon = true }
+        Thread(r, TAG).apply { isDaemon = true }
     }
     private val main = Handler(Looper.getMainLooper())
 

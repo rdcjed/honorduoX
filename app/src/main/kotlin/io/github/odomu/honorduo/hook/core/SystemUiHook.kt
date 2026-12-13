@@ -79,7 +79,7 @@ internal object SystemUiHook {
         hooked += NetworkSpeedHook.install(module, cl)
         log(
             module,
-            "HonorDuo installed, hooks=$hooked enabled=${ModuleConfig.get().enabled}",
+            "${Prefs.TAG} installed, hooks=$hooked enabled=${ModuleConfig.get().enabled}",
         )
     }
 
@@ -108,7 +108,7 @@ internal object SystemUiHook {
         NotifCenterHook.onConfigChanged(a)
         ControlCenterHook.onConfigChanged(a)
         SystemBarHook.updateEffectiveScopeState()
-        FpsTicker.onConfigChanged()
+        FpsTicker.onDemandChanged()
         BatteryPresence.onConfigChanged()
         StatusState.onDataActivityDemandChanged()
         StatusState.appContext()?.let { WeatherManager.onConfigChanged(it) }

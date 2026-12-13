@@ -48,6 +48,21 @@ import kotlin.math.roundToInt
  * glyph stands exactly as tall as the icon it replaces.
  */
 internal class GlyphView(context: Context) : View(context) {
+    // The animation phase uses elapsed time. Limit only the glyph's self-driven
+    // repaints, not battery updates or the separate display FPS sampler.
+    private var framePending = false
+    private val animationFrame = Runnable {
+        framePending = false
+        if (isShown && windowVisibility == VISIBLE && ScreenStateTracker.isScreenOn && BarVisibility.shown) {
+            invalidate()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(animationFrame)
+        framePending = false
+        super.onDetachedFromWindow()
+    }
 
     /**
      * The row this glyph belongs to.
@@ -252,8 +267,9 @@ internal class GlyphView(context: Context) : View(context) {
         )
         // One frame asks for the next only while the bolt is actually moving: a still
         // bolt, or an unplugged one, costs nothing.
-        if (ScreenStateTracker.isScreenOn && BarVisibility.shown && ModuleConfig.appearance().animatesOutline(state.charging, state.level)) {
-            postInvalidateOnAnimation()
+        if (!framePending && isShown && windowVisibility == VISIBLE && ScreenStateTracker.isScreenOn &&
+            BarVisibility.shown && ModuleConfig.appearance().animatesOutline(state.charging, state.level)) {
+            framePending = postDelayed(animationFrame, 33L)
         }
     }
 

@@ -31,9 +31,7 @@ import io.github.odomu.honorduo.model.ModuleConfig.snapshot
  *
  * The remote [SharedPreferences] handed to a hooked process is read-only, but it
  * is live: the framework pushes `put`/`delete` bundles over Binder and re-fires the
- * change listeners. A single listener is registered once and every change applies
- * the changed key to the published snapshot, then pokes the rendered hosts so the
- * next frame uses the new value.
+ * change listeners. Merge the keys from a burst before updating the rendered hosts.
  *
  * Every read falls back to the [Prefs] default, which keeps the module working
  * when the framework is embedded and cannot serve remote preferences at all.
@@ -246,6 +244,8 @@ object ModuleConfig {
             }
             // Seeded from the current snapshot: a key the sender omitted keeps the value it
             // already had instead of snapping back to a shared default.
+            // A newer broadcast wins over remote callbacks still queued for those keys.
+            synchronized(pendingKeys) { pendingKeys.removeAll(extras.keySet()) }
             val previous = snapshot
             val incoming = ModuleSettings.fromBundle(extras, previous)
             if (incoming == previous) return
@@ -265,38 +265,37 @@ object ModuleConfig {
         }
     }
 
-    /**
-     * The framework fires once per changed key. Only that key's value is guaranteed fresh,
-     * so it is applied on its own rather than by re-reading the whole snapshot, which would
-     * re-publish stale values for every key whose diff never arrived.
-     */
+    // A full framework sync fires one Binder callback per key. Read the shared map
+    // once per burst and publish on the same looper as the broadcast receiver.
+    private val pendingKeys = LinkedHashSet<String>()
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private var reloadPosted = false
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
-        if (!applyKey(changed, key)) return@OnSharedPreferenceChangeListener
-        if (debugLog) {
-            SystemUiHook.log(
-                SystemUiHook.LOG_INFO,
-                "remote pref changed: $key -> enabled=${snapshot.enabled}" +
-                    " ring=${snapshot.ringStroke} arc=${snapshot.arcStroke}" +
-                    " size=${snapshot.valueSize}",
-            )
+        if (key == null || changed == null) return@OnSharedPreferenceChangeListener
+        synchronized(pendingKeys) {
+            pendingKeys.add(key)
+            if (!reloadPosted) reloadPosted = main.postDelayed({ applyPending(changed) }, 16L)
         }
-        notifyChanged()
     }
 
-    /** Copies one key's fresh value into the published snapshot. */
-    private fun applyKey(changed: SharedPreferences?, key: String?): Boolean {
-        if (changed == null || key == null) return false
-        return try {
+    private fun applyPending(changed: SharedPreferences) {
+        val keys = synchronized(pendingKeys) {
+            reloadPosted = false
+            if (pendingKeys.isEmpty()) return
+            pendingKeys.toList().also { pendingKeys.clear() }
+        }
+        try {
+            val source = ModuleSettings.from(changed)
             val next = snapshot.copy()
-            // Not a key this module renders with; nothing to repaint.
-            if (!next.applyKeyFrom(ModuleSettings.from(changed), key)) return false
+            // Only notified keys are authoritative. Other remote values may be stale.
+            for (key in keys) next.applyKeyFrom(source, key)
+            if (next == snapshot) return
             debugLog = next.debugLog
             publish(next)
-            true
+            if (debugLog) SystemUiHook.log(SystemUiHook.LOG_INFO, "remote preferences changed: ${keys.size} keys")
+            notifyChanged()
         } catch (t: Throwable) {
-            // A type mismatch in the framework's cast must never break drawing.
             SystemUiHook.log(SystemUiHook.LOG_WARN, "cannot read preferences: $t")
-            false
         }
     }
 

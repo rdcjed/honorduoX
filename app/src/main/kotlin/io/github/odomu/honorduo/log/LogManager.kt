@@ -5,10 +5,16 @@
 
 package io.github.odomu.honorduo.log
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.ComponentCallbacks
 import android.content.Context
-import android.os.Bundle
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Process
 import android.util.Log
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusState
 import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
@@ -26,7 +32,7 @@ import kotlin.math.min
 object LogManager {
 
     private val executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "HonorDuo-LogDispatcher").apply { isDaemon = true }
+        Thread(r, "HonorDuoX-LogDispatcher").apply { isDaemon = true }
     }
 
     private const val TIME_PATTERN = "yyyy-MM-dd HH:mm:ss.SSS"
@@ -52,6 +58,7 @@ object LogManager {
 
     /** How long a burst of lines is allowed to collect before one write. */
     private const val FLUSH_DELAY_MS = 200L
+    private const val MAX_PENDING_CHARS = 64 * 1024
 
     fun v(tag: String, msg: String) = log("V", tag, msg)
     fun d(tag: String, msg: String) = log("D", tag, msg)
@@ -75,8 +82,62 @@ object LogManager {
         val line = "[${stamp(System.currentTimeMillis())}] [$level] [$tag] $msg"
         synchronized(pending) {
             pending.append(line).append('\n')
+            if (pending.length > MAX_PENDING_CHARS) {
+                val end = pending.indexOf("\n", pending.length - MAX_PENDING_CHARS)
+                pending.delete(0, end + 1)
+            }
         }
-        scheduleFlush()
+        if (StatusState.appContext() != null) scheduleFlush()
+    }
+
+    // Hooks may report their installation before the first status bar view attaches.
+    fun onSystemUiReady() {
+        if (synchronized(pending) { pending.isNotEmpty() }) scheduleFlush()
+        val app = StatusState.appContext() ?: return
+        val pid = Process.myPid()
+        var orientation = app.resources.configuration.orientation
+        if (ModuleConfig.debugLog()) {
+            i(Prefs.TAG, "SystemUI started pid=$pid orientation=$orientation")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) executor.execute {
+                runCatching {
+                    val manager = app.getSystemService(ActivityManager::class.java) ?: return@execute
+                    val exit = manager.getHistoricalProcessExitReasons(Prefs.SYSTEMUI_PACKAGE, 0, 8)
+                        .firstOrNull { it.processName == Prefs.SYSTEMUI_PACKAGE } ?: return@execute
+                    val reason = when (exit.reason) {
+                        ApplicationExitInfo.REASON_CRASH -> "Java crash"
+                        ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+                        ApplicationExitInfo.REASON_ANR -> "ANR"
+                        ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
+                        ApplicationExitInfo.REASON_SIGNALED -> "signal"
+                        ApplicationExitInfo.REASON_USER_REQUESTED -> "user requested"
+                        else -> "other"
+                    }
+                    i(Prefs.TAG, "Previous SystemUI exit at ${stamp(exit.timestamp)} pid=${exit.pid} " +
+                        "reason=$reason(${exit.reason}) status=${exit.status}")
+                }.onFailure { i(Prefs.TAG, "SystemUI exit history unavailable: ${it.javaClass.simpleName}") }
+            }
+        }
+        // Registered once with the application, not each recreated bar or display.
+        runCatching {
+            app.registerComponentCallbacks(object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) {
+                    val previous = orientation
+                    orientation = newConfig.orientation
+                    if (previous != orientation && ModuleConfig.debugLog()) {
+                        i(Prefs.TAG, "SystemUI pid=$pid orientation=$previous->$orientation " +
+                            "size=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp " +
+                            "mask=${ModuleConfig.get().effectiveScope}")
+                    }
+                }
+                override fun onLowMemory() = Unit
+            })
+        }
+    }
+
+    fun recordingStarted(context: Context, message: String) {
+        val app = context.applicationContext
+        val line = "[${stamp(System.currentTimeMillis())}] [I] [HonorDuoX-App] $message\n"
+        executor.execute { writeBatch(app, line) }
     }
 
     private val pending = StringBuilder()
@@ -98,21 +159,25 @@ object LogManager {
             Thread.currentThread().interrupt()
         }
         flushScheduled.set(false)
+        val ctx = StatusState.appContext() ?: return
         val batch = synchronized(pending) {
             val text = pending.toString()
             pending.setLength(0)
             text
         }
         if (batch.isEmpty()) return
-        val ctx = StatusState.appContext()
-        if (ctx == null) return
-        runCatching {
-            val extras = Bundle().apply { putString(AppLogProvider.EXTRA_LINE, batch) }
-            ctx.contentResolver.call(AppLogProvider.CONTENT_URI, AppLogProvider.METHOD_WRITE, batch, extras)
-        }
+        writeBatch(ctx, batch)
         // A line that landed after the drain has no queued flush behind it, and the next log
         // call may be far away; queue one for it.
         if (synchronized(pending) { pending.isNotEmpty() }) scheduleFlush()
+    }
+
+    private fun writeBatch(context: Context, batch: String) {
+        runCatching {
+            context.contentResolver.call(AppLogProvider.CONTENT_URI, AppLogProvider.METHOD_WRITE, batch, null)
+        }.onFailure {
+            Log.w("HonorDuoX-Log", "Cannot persist diagnostic logs", it)
+        }
     }
 
     /**
@@ -158,11 +223,16 @@ object LogManager {
             val length = runCatching { file.length() }.getOrDefault(0L)
             if (length <= 0L) continue
             val take = min(length, remaining)
-            if (take < length) partialHead = true
             val buffer = ByteArray(take.toInt())
             val read = runCatching {
                 RandomAccessFile(file, "r").use { raf ->
-                    raf.seek(length - take)
+                    // Incremental reads normally start just after a newline. Only
+                    // discard the first line if the byte cutoff split a record.
+                    val start = length - take
+                    if (start > 0L) {
+                        raf.seek(start - 1)
+                        partialHead = raf.read() != '\n'.code
+                    }
                     raf.readFully(buffer)
                 }
             }.isSuccess
@@ -178,8 +248,14 @@ object LogManager {
         // A read that began inside a line produced half a record at its head.
         val body = if (partialHead) text.toString().substringAfter('\n', "") else text.toString()
         if (body.isEmpty()) return emptyList()
-        return body.split('\n').filter { it.isNotEmpty() }
+        // Normalize old tags for display, search and export without rewriting the
+        // files or changing the byte offsets used by incremental reads.
+        return body.lineSequence().filter { it.isNotEmpty() }.map { line ->
+            if ("[HonorDuo" in line) line.replaceFirst(LEGACY_TAG, "$1${Prefs.TAG}") else line
+        }.toList()
     }
+
+    private val LEGACY_TAG = Regex("""^(\[[^\]]+\] \[[VDIWE]\] \[)HonorDuo(?=\]|-)""")
 
     /** The largest tail read, so one pathological append cannot stall the reader. */
     private const val MAX_TAIL_BYTES = 1L * 1024 * 1024

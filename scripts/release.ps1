@@ -94,6 +94,8 @@ try {
         $module = Publish-ReleaseRepository $config.moduleRepository $stamp.ModuleTag $Version $Notes $config.branch $artifact $headers
     }
     if ($source.Sha256 -ne $module.Sha256) { throw 'The two release APKs differ.' }
+    # Show the published Markdown without mixing it into the JSON result stream.
+    if (-not $VerifyOnly) { Write-Host $Notes }
     [pscustomobject]@{
         Version=$Version; VersionCode=$stamp.Code; Main=$source.Url; OfficialModule=$module.Url
         MainDownload=$source.Download; ModuleDownload=$module.Download

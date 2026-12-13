@@ -3,7 +3,6 @@ package io.github.odomu.honorduo.hook.launcher
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.res.Configuration
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Handler
@@ -25,6 +24,27 @@ internal object WorkspaceGridHook {
     private const val NORMAL_HOME = "com.hihonor.android.launcher.unihome.UniHomeLauncher"
 
     fun install(module: XposedModule, loader: ClassLoader, preferences: SharedPreferences) {
+        val application = Refl.cls("${LauncherGridSettings.PACKAGE}.LauncherApplication", loader) ?: return
+        val create = Refl.method(application, "onCreate") ?: return
+        if (create.declaringClass != application) return
+        // With no grid selected, only check for a pending native-grid restore
+        // once at startup. Do not intercept focus, binding or icon sizing.
+        module.launcherHook(create).setId("honorduox-workspace-state").intercept { chain ->
+            val app = chain.thisObject as? Context
+            if (app != null && preferences.launcherEnabled()) runCatching {
+                LauncherRotation.initialize(app)
+                val local = app.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+                if (LauncherGridSettings.read(preferences).workspace != null || local.contains(STOCK_GRID)) {
+                    installGrid(module, loader, preferences, local)
+                }
+            }.onFailure { Log.w(TAG, "Keeping the native desktop", it) }
+            chain.proceed()
+        }
+    }
+
+    private fun installGrid(
+        module: XposedModule, loader: ClassLoader, preferences: SharedPreferences, state: SharedPreferences,
+    ) {
         val pkg = LauncherGridSettings.PACKAGE
         fun vendor(name: String) = checkNotNull(Refl.cls("$pkg.$name", loader)) { "Missing $name" }
         val launcher = vendor("Launcher")
@@ -39,7 +59,6 @@ internal object WorkspaceGridHook {
         fun Class<*>.method(name: String, vararg args: Class<*>) =
             checkNotNull(Refl.method(this, name, *args)) { "Missing ${simpleName}.$name" }
 
-        val appCreate = application.method("onCreate")
         val getProvider = application.method("getLauncherProvider")
         val getSettings = application.method("getSettings")
         val commitLayout = settings.method("commitCellsData", String::class.java)
@@ -65,33 +84,23 @@ internal object WorkspaceGridHook {
         val panelInstance = panel.method("getInstance")
         val savePreviousIndex = panel.method("preservationOrigLayoutCellIndex", int, bool)
         val sizeKey = sizeManager.method("getCurrentKey", bool)
-        var state: SharedPreferences? = null
         var lastAttempt: Pair<LauncherGrid?, Int>? = null
         val main = Handler(Looper.getMainLooper())
 
-        module.hook(appCreate).setId("honorduox-workspace-state").intercept { chain ->
-            val app = chain.thisObject as Context
-            state = app.getSharedPreferences(STATE, Context.MODE_PRIVATE)
-            chain.proceed()
-        }
-
-        module.hook(sizeKey).setId("honorduox-workspace-icon-size").intercept { chain ->
-            val key = chain.proceed() as? String
-            val stock = state?.getString(STOCK_GRID, null)
-            val nativeKey = stock?.uppercase(Locale.ROOT)?.let { "phone_$it" }
-            val activeKey = key?.removeSuffix("_hidden_title")
-            val shouldUseStock = nativeKey != null && activeKey?.startsWith("phone_") == true &&
-                activeKey.removePrefix("phone_").lowercase(Locale.ROOT) !in nativeLayouts
-            if (shouldUseStock) {
-                nativeKey + if (key.endsWith("_hidden_title")) "_hidden_title" else ""
-            } else key
+        if (sizeKey.returnType != String::class.java) return
+        module.launcherHook(sizeKey).setId("honorduox-workspace-icon-size").intercept { chain ->
+            val key = chain.proceed()
+            if (key !is String || !preferences.launcherEnabled()) return@intercept key
+            val stock = state.getString(STOCK_GRID, null)
+            val requested = LauncherGridSettings.read(preferences).workspace
+            iconSizeKey(key, stock, requested)
         }
 
         fun apply(activity: Activity) {
             if (activity.javaClass.name != NORMAL_HOME || !activity.hasWindowFocus()) return
-            if (activity.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
+            if (!preferences.launcherEnabled() || !LauncherRotation.ready(activity.window.decorView) || activity.isInMultiWindowMode) return
             if (isLoading.invoke(activity) == true) return
-            val local = state ?: activity.getSharedPreferences(STATE, Context.MODE_PRIVATE).also { state = it }
+            val local = state
             val requested = LauncherGridSettings.read(preferences).workspace
             if (requested == null && !local.contains(STOCK_GRID)) return
             val switcher = managerInstance.invoke(null) ?: return
@@ -101,9 +110,16 @@ internal object WorkspaceGridHook {
             val current = LauncherGrid(numColumns.invoke(metrics) as Int, numRows.invoke(metrics) as Int)
             val storedStock = local.getString(STOCK_GRID, null)
             val selected = requested?.storedValue() ?: storedStock ?: return
+            val nativeOptions = (getNativeLayouts.invoke(null) as? String)?.split(',')?.map(String::trim) ?: return
+            if (!nativeOptions.containsAll(nativeLayouts) || current.storedValue() !in nativeOptions) return
+            val stock = storedStock ?: current.storedValue()
+            if (stock !in nativeLayouts) return
             if (selected == current.storedValue()) {
                 if (requested == null) {
                     local.getString(STOCK_OPTIONS, null)?.let { originalOptions ->
+                        // A launcher upgrade may have added its own presets. Never
+                        // replace a changed native list with an older saved copy.
+                        if (!canRestoreOptions(nativeOptions, originalOptions)) return
                         setNativeLayouts.invoke(null, originalOptions)
                         reloadChoices.invoke(metrics, true)
                         commitLayout.invoke(getSettings.invoke(activity.application), NATIVE_LAYOUT_INDEX)
@@ -116,12 +132,6 @@ internal object WorkspaceGridHook {
             val configuration = activity.resources.configuration
             val attempt = requested to configuration.densityDpi
             if (lastAttempt == attempt) return
-            val nativeOptions = (getNativeLayouts.invoke(null) as String).split(',').map(String::trim)
-            val currentIndex = nativeOptions.indexOf(current.storedValue())
-            if (currentIndex < 0) return
-            val stock = storedStock ?: current.storedValue()
-            if (stock !in nativeLayouts || !nativeOptions.containsAll(nativeLayouts)) return
-
 
             // Extend the native list without shifting existing preset indices. Its layout
             // switch persists the list and uses the matching favorites table itself.
@@ -146,39 +156,66 @@ internal object WorkspaceGridHook {
                     .putString(STOCK_OPTIONS, nativeOptions.joinToString(",")).commit())
             }
             lastAttempt = attempt
-            if (options != nativeOptions) {
-                setNativeLayouts.invoke(null, options.joinToString(","))
-                reloadChoices.invoke(metrics, true)
+            try {
+                if (options != nativeOptions) {
+                    setNativeLayouts.invoke(null, options.joinToString(","))
+                    reloadChoices.invoke(metrics, true)
+                }
+                savePreviousIndex.invoke(panelInstance.invoke(null), target, false)
+                setSwitching.invoke(activity, true)
+                switchGrid.invoke(switcher, workspace, target, false, false, true)
+            } catch (failure: Exception) {
+                runCatching { setSwitching.invoke(activity, false) }
+                if (options != nativeOptions) runCatching {
+                    setNativeLayouts.invoke(null, nativeOptions.joinToString(","))
+                    reloadChoices.invoke(metrics, true)
+                }
+                Log.w(TAG, "Leaving layout selection to launcher", failure)
+                return
             }
-            // The native transfer places existing items into the selected grid.
-            // Skip preview-only compaction after the normal loader finishes.
-            savePreviousIndex.invoke(panelInstance.invoke(null), target, false)
-            setSwitching.invoke(activity, true)
-            switchGrid.invoke(switcher, workspace, target, false, false, true)
             Log.i(TAG, "Workspace grid $current -> $selected at ${configuration.smallestScreenWidthDp} dp")
         }
 
         fun schedule(target: Any?) {
             val activity = target as? Activity ?: return
-            if (activity.javaClass.name != NORMAL_HOME) return
+            if (activity.javaClass.name != NORMAL_HOME || !preferences.launcherEnabled()) return
+            if (LauncherGridSettings.read(preferences).workspace == null && !state.contains(STOCK_GRID)) return
             main.post {
-                if (!activity.isDestroyed && !activity.isFinishing) {
-                    runCatching { apply(activity) }.onFailure { Log.w(TAG, "Workspace grid update failed", it) }
+                if (activity.isDestroyed || activity.isFinishing) return@post
+                LauncherRotation.whenSettled(activity.window.decorView) {
+                    if (!activity.isDestroyed && !activity.isFinishing) {
+                        runCatching { apply(activity) }.onFailure { Log.w(TAG, "Workspace grid update failed", it) }
+                    }
                 }
             }
         }
 
-        module.hook(focusChanged).setId("honorduox-workspace-focus").intercept { chain ->
+        module.launcherHook(focusChanged).setId("honorduox-workspace-focus").intercept { chain ->
             val result = chain.proceed()
             if (chain.getArg(0) == true) schedule(chain.thisObject)
             result
         }
-        module.hook(workspaceLoading).setId("honorduox-workspace-bound").intercept { chain ->
+        module.launcherHook(workspaceLoading).setId("honorduox-workspace-bound").intercept { chain ->
             val result = chain.proceed()
             if (chain.getArg(0) == false) schedule(chain.thisObject)
             result
         }
         Log.i(TAG, "Workspace grid available")
+    }
+
+    internal fun iconSizeKey(key: String, stock: String?, requested: LauncherGrid?): String {
+        if (stock == null || stock !in nativeLayouts || requested == null) return key
+        val grid = requested.storedValue()
+        if (grid in nativeLayouts || !key.startsWith("phone_")) return key
+        val current = key.removePrefix("phone_").removeSuffix("_hidden_title")
+        if (!current.equals(grid, ignoreCase = true)) return key
+        return "phone_" + stock.uppercase(Locale.ROOT) + if (key.endsWith("_hidden_title")) "_hidden_title" else ""
+    }
+
+    internal fun canRestoreOptions(current: List<String>, saved: String): Boolean {
+        val previous = saved.split(',').map(String::trim)
+        return previous.containsAll(nativeLayouts) && current.take(previous.size) == previous &&
+            current.drop(previous.size).all { it.matches(Regex("[4-6]x[6-8]")) }
     }
 }
 

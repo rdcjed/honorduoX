@@ -37,6 +37,7 @@ import io.github.odomu.honorduo.hook.core.StatusBarHeightHook
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager.PERF_MIN_SIZE_RATIO
 import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.BatteryPresence
+import io.github.odomu.honorduo.hook.tracker.FpsTicker
 import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Decor
@@ -55,6 +56,7 @@ import io.github.odomu.honorduo.ui.view.OutTypeLabel
 import io.github.odomu.honorduo.ui.view.StandaloneBatteryView
 import io.github.odomu.honorduo.ui.view.PerfLabel
 import java.lang.reflect.Field
+import java.lang.ref.WeakReference
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -107,6 +109,19 @@ internal object StatusBarRowManager {
 
     fun firstRowResources(): Resources? = snapshot().firstOrNull()?.row?.resources
 
+    // Inflation can create unused landscape variants which never receive a detach
+    // callback. Keep the registration on the view itself until it has a window.
+    fun onInflated(row: ViewGroup) {
+        if (row.isAttachedToWindow) return register(row)
+        row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.removeOnAttachStateChangeListener(this)
+                register(row)
+            }
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
+    }
+
     /** Registers (or refreshes) the row for a `HwSystemIcons` instance. */
     fun register(row: ViewGroup) {
         if (find(row) != null) return
@@ -115,7 +130,7 @@ internal object StatusBarRowManager {
         val created = Row(row, parent, battery, StatusState(battery))
         synchronized(ROWS) { ROWS.add(created) }
         watchVisibility(row, created)
-        row.post { syncRow(created) }
+        created.scheduleSync()
     }
 
     fun drop(row: ViewGroup) {
@@ -123,20 +138,25 @@ internal object StatusBarRowManager {
             for (i in ROWS.indices.reversed()) {
                 if (ROWS[i].row === row) {
                     val r = ROWS.removeAt(i)
+                    r.cancelSync()
                     r.row.removeCallbacks(r.burnInTask)
                     // Remove visibility listeners so they don't accumulate if the same
                     // row is re-registered later (e.g. detach → re-attach lifecycle).
                     r.attachListener?.let { r.row.removeOnAttachStateChangeListener(it) }
                     r.layoutListener?.let { r.row.removeOnLayoutChangeListener(it) }
                     r.windowVisibilityListener?.let {
-                        r.row.viewTreeObserver.removeOnWindowVisibilityChangeListener(it)
+                        val observer = r.observer?.get() ?: r.row.viewTreeObserver
+                        if (observer.isAlive) observer.removeOnWindowVisibilityChangeListener(it)
                     }
                     resetBurnIn(r)
                     r.bar?.remove()
+                    // A rotated bar may reuse the same container on reattachment.
+                    // Its next Row must not inherit children owned by the old one.
+                    unmountGlyph(r)
+                    unmountOutViews(r)
                     removeBatteryIcon(r)
                     StatusBarIconScale.applyGroups(r.row, r.container, 1f)
                     StatusIconSpacing.applyLeft(r.row, 0)
-                    removeLeftReadouts(r)
                 }
             }
         }
@@ -155,7 +175,9 @@ internal object StatusBarRowManager {
     private fun watchVisibility(row: ViewGroup, r: Row) {
         val attach = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = refreshShown()
-            override fun onViewDetachedFromWindow(v: View) = refreshShown()
+            override fun onViewDetachedFromWindow(v: View) {
+                if (find(row) === r) drop(row)
+            }
         }
         val layout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refreshShown() }
         val windowVis = ViewTreeObserver.OnWindowVisibilityChangeListener { refreshShown() }
@@ -164,7 +186,10 @@ internal object StatusBarRowManager {
         r.windowVisibilityListener = windowVis
         row.addOnAttachStateChangeListener(attach)
         row.addOnLayoutChangeListener(layout)
-        row.viewTreeObserver.addOnWindowVisibilityChangeListener(windowVis)
+        val observer = row.viewTreeObserver
+        r.observer = WeakReference(observer)
+        observer.addOnWindowVisibilityChangeListener(windowVis)
+        refreshShown()
     }
 
     /** True while any registered row is displayed. Main thread only. */
@@ -208,6 +233,8 @@ internal object StatusBarRowManager {
         // `syncRow` already settled each row's container, so this pass is only for the
         // bar's contents (the clock copy that lives outside the rows) and the hand-back.
         StatusBarIconManager.applyIconVisibility(rowsSettled = !suppressed)
+        // The native row can stay visible throughout a panel transition.
+        FpsTicker.onDemandChanged()
         BatteryPresence.onVisibilityChanged()
         StatusState.onDataActivityDemandChanged()
     }
@@ -242,13 +269,7 @@ internal object StatusBarRowManager {
 
     fun syncAll(a: StatusAppearance = ModuleConfig.appearance()) {
         NotificationDecor.configure(suppressed)
-        for (row in snapshot()) {
-            row.row.post {
-                syncRow(row)
-                row.row.requestLayout()
-                row.row.invalidate()
-            }
-        }
+        for (row in snapshot()) row.scheduleSync(relayout = true)
     }
 
     /**
@@ -385,14 +406,7 @@ internal object StatusBarRowManager {
             row.row.invalidate()
             return
         }
-        synchronized(row) {
-            if (row.syncPosted) return
-            row.syncPosted = true
-        }
-        row.row.post {
-            synchronized(row) { row.syncPosted = false }
-            syncRow(row)
-        }
+        row.scheduleSync()
     }
 
     private fun mountGlyph(row: Row) {
@@ -1330,8 +1344,32 @@ internal object StatusBarRowManager {
         /** Last measurement inputs the glyph was measured for; any change re-measures. */
         var lastMeasureKey: Int = Int.MIN_VALUE
 
-        /** True while a full sync is queued for this row. */
-        var syncPosted: Boolean = false
+        // Main-thread callbacks for inflation, layout and preference changes share
+        // one task. Never let a queued task remount children after drop().
+        private var syncPosted = false
+        private var needsLayout = false
+        private val syncTask = Runnable {
+            syncPosted = false
+            val relayout = needsLayout
+            needsLayout = false
+            if (find(row) !== this || battery.parent !== container) return@Runnable
+            syncRow(this)
+            if (relayout) {
+                row.requestLayout()
+                row.invalidate()
+            }
+        }
+
+        fun scheduleSync(relayout: Boolean = false) {
+            needsLayout = needsLayout || relayout
+            if (!syncPosted) syncPosted = row.post(syncTask)
+        }
+
+        fun cancelSync() {
+            row.removeCallbacks(syncTask)
+            syncPosted = false
+            needsLayout = false
+        }
 
         /** The out-of-ring order the views were last arranged in. */
         var outOrderApplied: IntArray? = null
@@ -1344,6 +1382,7 @@ internal object StatusBarRowManager {
         var attachListener: View.OnAttachStateChangeListener? = null
         var layoutListener: View.OnLayoutChangeListener? = null
         var windowVisibilityListener: ViewTreeObserver.OnWindowVisibilityChangeListener? = null
+        var observer: WeakReference<ViewTreeObserver>? = null
         val burnInTask: Runnable = object : Runnable {
             override fun run() {
                 if (!ScreenStateTracker.isScreenOn) return

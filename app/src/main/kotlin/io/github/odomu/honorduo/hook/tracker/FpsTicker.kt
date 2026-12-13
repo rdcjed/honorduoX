@@ -67,13 +67,9 @@ internal object FpsTicker {
             displayId = manager?.getDisplay(Display.DEFAULT_DISPLAY)?.displayId ?: -1
             val handler = Handler(Looper.getMainLooper())
             main = handler
-            ScreenStateTracker.addListener { screenOn ->
-                handler.post { onScreenStateChanged(screenOn) }
-            }
-            BarVisibility.addListener { shown ->
-                handler.post { onScreenStateChanged(shown) }
-            }
-            schedulePoll(0L)
+            ScreenStateTracker.addListener { onDemandChanged() }
+            BarVisibility.addListener { onDemandChanged() }
+            onDemandChanged()
         } catch (_: Throwable) {
             main = null
         }
@@ -85,25 +81,16 @@ internal object FpsTicker {
             (a.perfFps || a.placed(Prefs.PART_FPS) || (!a.glyph && a.hasRingPart(Prefs.PART_FPS)))
     }
 
-    private fun onScreenStateChanged(screenOn: Boolean) {
-        if (!screenOn) {
-            stopSampling()
-        } else if (isFpsActive()) {
-            schedulePoll(0L)
-        }
-    }
-
-    fun onConfigChanged() {
+    fun onDemandChanged() {
         val handler = main ?: return
-        handler.post {
-            val active = isFpsActive()
-            if (active) {
-                if (!callbackRunning && !pollScheduled) {
-                    schedulePoll(0L)
-                }
-            } else {
-                stopSampling()
-            }
+        if (Looper.myLooper() != handler.looper) {
+            handler.post { onDemandChanged() }
+            return
+        }
+        if (!isFpsActive()) {
+            if (callbackRunning || pollScheduled) stopSampling()
+        } else if (!pollScheduled) {
+            schedulePoll(0L)
         }
     }
 

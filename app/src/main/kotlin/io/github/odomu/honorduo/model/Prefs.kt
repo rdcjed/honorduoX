@@ -63,7 +63,7 @@ object Prefs {
     const val LAUNCHER_ALIAS = "io.github.odomu.honorduo.ui.MainActivityAlias"
 
     /** Unified module logging tag. */
-    const val TAG = "HonorDuo"
+    const val TAG = "HonorDuoX"
 
     /** MagicOS weather ContentProvider URI and broadcast actions. */
     const val WEATHER_URI = "content://com.hihonor.android.weather/weatherInfo"

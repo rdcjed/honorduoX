@@ -411,7 +411,7 @@ private fun fetchLatestFrom(url: String): UpdateInfo? {
         readTimeout = READ_TIMEOUT_MS
         // The API rejects requests without one, and advertises the pinned media
         // type so a future API default cannot change the shape of the reply.
-        setRequestProperty("User-Agent", "HonorDuo-Updater")
+        setRequestProperty("User-Agent", "HonorDuoX-Updater")
         setRequestProperty("Accept", "application/vnd.github+json")
     }
     try {
@@ -440,7 +440,7 @@ internal fun parseRelease(json: JSONObject): UpdateInfo {
     val (code, version) = splitTag(tag)
     val assets = json.optJSONArray("assets")
     var apkUrl = ""
-    var apkName = "HonorDuo-$version.apk"
+    var apkName = "HonorDuoX-$version.apk"
     var apkSize = 0L
     var assetId = 0L
     if (assets != null) {
@@ -544,7 +544,7 @@ private fun downloadToFile(url: String, target: File, onProgress: (Float) -> Uni
         requestMethod = "GET"
         connectTimeout = CONNECT_TIMEOUT_MS
         readTimeout = READ_TIMEOUT_MS
-        setRequestProperty("User-Agent", "HonorDuo-Updater")
+        setRequestProperty("User-Agent", "HonorDuoX-Updater")
         // The browser URL redirects to a signed CDN URL, and the API endpoint
         // does too unless the octet-stream type is asked for; the default follow
         // is what makes either work.
@@ -592,7 +592,7 @@ private fun sanitise(name: String, version: String): String {
     val cleaned = name.map { if (it.isLetterOrDigit() || it in "._-") it else '_' }
         .joinToString("")
         .takeIf { it.isNotBlank() }
-        ?: "HonorDuo-$version.apk"
+        ?: "HonorDuoX-$version.apk"
     return if (cleaned.endsWith(".apk", ignoreCase = true)) cleaned else "$cleaned.apk"
 }
 

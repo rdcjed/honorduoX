@@ -88,6 +88,7 @@ internal object StatusBarIconHook {
     private val recolorableDrawables = WeakHashMap<Drawable, Unit>()
     private val sStatusCache = ConcurrentHashMap<String, Bitmap>()
     private val RES_ID_ENTRY_CACHE = ConcurrentHashMap<Int, String>()
+    private const val MAX_RESOURCE_ENTRIES = 2048
     private const val EMPTY_ENTRY_SENTINEL = ""
 
     /**
@@ -186,6 +187,9 @@ internal object StatusBarIconHook {
         if (cached == EMPTY_ENTRY_SENTINEL) return null
         val entry = cached ?: run {
             val resolved = runCatching { resources.getResourceEntryName(resId) }.getOrNull()
+            // Resource callbacks include unrelated assets from notifications and
+            // rotating layouts. Bound the process-lifetime lookup table.
+            if (RES_ID_ENTRY_CACHE.size >= MAX_RESOURCE_ENTRIES) RES_ID_ENTRY_CACHE.clear()
             RES_ID_ENTRY_CACHE[resId] = resolved ?: EMPTY_ENTRY_SENTINEL
             resolved ?: return null
         }
