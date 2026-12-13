@@ -25,10 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import io.github.odomu.honorduo.BuildConfig
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.ui.component.AmbientMeshBackground
-import io.github.odomu.honorduo.ui.dialog.ReleaseNotesDialog
 import io.github.odomu.honorduo.ui.manager.AppUpdater
 import io.github.odomu.honorduo.ui.manager.UpdateState
 import top.yukonga.miuix.kmp.basic.Card
@@ -70,8 +66,9 @@ internal fun AboutPage(
     updater: AppUpdater,
     onBack: () -> Unit,
     onCheckUpdate: () -> Unit,
+    onShowReleaseNotes: () -> Unit,
+    releaseDialog: @Composable () -> Unit,
 ) {
-    var showReleaseNotes by remember { mutableStateOf(false) }
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
     val repoUrl = "https://github.com/${BuildConfig.REPO_SLUG}"
@@ -164,7 +161,7 @@ internal fun AboutPage(
                         AboutAction(
                             title = stringResource(R.string.release_notes_title),
                             summary = stringResource(R.string.release_notes_summary),
-                            onClick = { showReleaseNotes = true },
+                            onClick = onShowReleaseNotes,
                         )
                         if (hasRepo) {
                             AboutAction(
@@ -182,19 +179,7 @@ internal fun AboutPage(
                 }
 
             }
-            ReleaseNotesDialog(
-                show = showReleaseNotes,
-                info = when (state) {
-                    is UpdateState.Available -> state.info
-                    is UpdateState.Downloading -> state.info
-                    is UpdateState.Ready -> state.info
-                    else -> null
-                },
-                currentVersion = BuildConfig.VERSION_NAME,
-                downloadProgress = (state as? UpdateState.Downloading)?.progress,
-                onDismiss = { showReleaseNotes = false },
-                onDownload = if (state is UpdateState.Available) updater::download else null,
-            )
+            releaseDialog()
         }
     }
 }

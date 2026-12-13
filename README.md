@@ -12,7 +12,7 @@
 
 ## 最新版本
 
-**1.2.18 · 2026-12-13** 新增自定义 Dock、双排和彩色通知图标、顶部线性电量条及充电状态配色。灵动胶囊出现时保留双排，通知过多时可显示省略号。[查看更新说明](docs/release-notes/release-notes-1.2.18.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.18) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
+**1.2.19 · 2026-12-13** 修复升级弹窗误报无法获取更新日志的问题。在「关于 → 检查更新」发现新版本后可直接查看正文。[查看更新说明](docs/release-notes/release-notes-1.2.19.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.19) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
 
 ## 效果展示
 

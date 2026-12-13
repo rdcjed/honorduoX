@@ -354,6 +354,40 @@ fun SettingsScreen(repository: SettingsStore) {
     // separate content backdrop for its own top bar, keeping sampling acyclic.
     val navBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
 
+    // Each page has its own Miuix popup host. Mount the same dialog inside the
+    // active Scaffold so a manual check doesn't wait for navigation back.
+    val releaseDialog: @Composable () -> Unit = {
+        val state = updater.state
+        val info = when (state) {
+            is UpdateState.Available -> state.info
+            is UpdateState.Downloading -> state.info
+            is UpdateState.Ready -> state.info.takeIf { showingReleaseNotes }
+            else -> null
+        }
+        ReleaseNotesDialog(
+            show = showingReleaseNotes || (info != null && info.version != dismissedUpdateVersion),
+            info = info,
+            currentVersion = (state as? UpdateState.Available)?.current,
+            downloadProgress = (state as? UpdateState.Downloading)?.progress,
+            dontRemind = dontRemindUpdate,
+            onDontRemindChange = { checked ->
+                dontRemindUpdate = checked
+                repository.setIgnoreUpdateVersion(if (checked) info?.version.orEmpty() else "")
+            },
+            onDismiss = {
+                showingReleaseNotes = false
+                if (info != null) dismissedUpdateVersion = info.version
+            },
+            onDownload = if (state is UpdateState.Available || state is UpdateState.Downloading) {
+                { update ->
+                    showingReleaseNotes = false
+                    dismissedUpdateVersion = null
+                    updater.download(update)
+                }
+            } else null,
+        )
+    }
+
     CompositionLocalProvider(LocalDropdownBackdrop provides navBackdrop) {
         if (showingLogs) {
             BackHandler { showingLogs = false }
@@ -370,8 +404,10 @@ fun SettingsScreen(repository: SettingsStore) {
                 onCheckUpdate = {
                     dismissedUpdateVersion = null
                     lastInstalledPath = null
-                    updater.check()
+                    if (updater.state !is UpdateState.Available) updater.check()
                 },
+                onShowReleaseNotes = { showingReleaseNotes = true },
+                releaseDialog = releaseDialog,
             )
         } else {
             Scaffold(
@@ -631,40 +667,7 @@ fun SettingsScreen(repository: SettingsStore) {
                 },
             )
 
-            // Hosted here, with the other dialogs, rather than inside UpdateCard: the card is
-            // a LazyColumn item, and a dialog owned by an item disappears when the item is
-            // recycled. It reads the state the check already produced, so it opens by itself
-            // the moment a release turns up.
-            val available = updater.state as? UpdateState.Available
-            val downloadingInfo = (updater.state as? UpdateState.Downloading)?.info
-            val currentInfo = available?.info ?: downloadingInfo
-            val downloadProgress = (updater.state as? UpdateState.Downloading)?.progress
-            val autoShowUpdate = currentInfo?.takeIf { it.version != dismissedUpdateVersion }
-            ReleaseNotesDialog(
-                show = showingReleaseNotes || autoShowUpdate != null,
-                info = currentInfo,
-                currentVersion = available?.current,
-                downloadProgress = downloadProgress,
-                dontRemind = dontRemindUpdate,
-                onDontRemindChange = { checked ->
-                    dontRemindUpdate = checked
-                    if (checked && currentInfo != null) {
-                        repository.setIgnoreUpdateVersion(currentInfo.version)
-                    } else {
-                        repository.setIgnoreUpdateVersion("")
-                    }
-                },
-                onDismiss = {
-                    showingReleaseNotes = false
-                    if (autoShowUpdate != null) {
-                        dismissedUpdateVersion = autoShowUpdate.version
-                    }
-                },
-                onDownload = { info ->
-                    updater.download(info)
-                },
-            )
-
+            releaseDialog()
         }
         }
     }

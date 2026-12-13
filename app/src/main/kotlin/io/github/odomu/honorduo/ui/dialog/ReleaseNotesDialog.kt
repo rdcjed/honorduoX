@@ -19,11 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +73,9 @@ internal data class ReleaseNoteDoc(
     val version: String,
     val nodes: List<MdNode>,
 )
+
+// A null state is loading. Only a completed lookup can report missing notes.
+private data class LoadedNotes(val document: ReleaseNoteDoc?)
 
 // The updater already checks the configured HonorDuoX repo at startup. Never mix
 // another repository's latest release (or a previous dialog's result) into this one.
@@ -220,17 +221,6 @@ internal fun ReleaseNotesDialog(
     val targetVersionName = info?.version ?: currentVersion ?: BuildConfig.VERSION_NAME
     val targetVersionCode = info?.versionCode?.takeIf { it > 0 }
         ?: releaseCodeOf(targetVersionName.substringBefore('-'))
-    var doc by remember(targetVersionName, info?.notes) { mutableStateOf<ReleaseNoteDoc?>(null) }
-    var isRefreshing by remember(targetVersionName, info?.notes) { mutableStateOf(true) }
-
-    LaunchedEffect(targetVersionName, info?.notes) {
-        doc = withContext(Dispatchers.IO) {
-            loadReleaseNotes(assets, targetVersionName, info?.notes)
-        }
-        isRefreshing = false
-    }
-
-    val currentDoc = doc
     val versionBadgeText = if (targetVersionCode > 0) "v$targetVersionName ($targetVersionCode)" else "v$targetVersionName"
     val dialogTitle = "${stringResource(R.string.release_notes_title)} $versionBadgeText"
 
@@ -250,7 +240,18 @@ internal fun ReleaseNotesDialog(
             modifier = Modifier
                 .fillMaxWidth(),
         ) {
-            if (isRefreshing && currentDoc == null) {
+            // Read the result inside the popup's composition. Capturing an outer
+            // document while observing a separate loading flag can show stale null.
+            val result = key(targetVersionName, info?.notes) {
+                val loaded by produceState<LoadedNotes?>(initialValue = null) {
+                    value = withContext(Dispatchers.IO) {
+                        LoadedNotes(loadReleaseNotes(assets, targetVersionName, info?.notes))
+                    }
+                }
+                loaded
+            }
+            val currentDoc = result?.document
+            if (result == null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

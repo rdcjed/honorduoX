@@ -435,7 +435,7 @@ private fun fetchLatestFrom(url: String): UpdateInfo? {
  * publishing workflow attaches exactly one, so anything beyond ordering by name
  * would be guessing.
  */
-private fun parseRelease(json: JSONObject): UpdateInfo {
+internal fun parseRelease(json: JSONObject): UpdateInfo {
     val tag = json.optString("tag_name").ifBlank { throw IllegalStateException("tag_name missing") }
     val (code, version) = splitTag(tag)
     val assets = json.optJSONArray("assets")
@@ -460,7 +460,7 @@ private fun parseRelease(json: JSONObject): UpdateInfo {
         tag = tag,
         version = version,
         versionCode = code,
-        notes = json.optString("body").trim(),
+        notes = (json.opt("body") as? String).orEmpty().trim(),
         pageUrl = json.optString("html_url").ifBlank { RELEASES_PAGE },
         apkUrl = apkUrl,
         apkName = apkName,
