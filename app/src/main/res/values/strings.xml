@@ -669,8 +669,13 @@
     <string name="desktop_layout_backup">备份桌面布局</string>
     <string name="desktop_layout_group">桌面布局备份恢复</string>
     <string name="desktop_layout_restore">恢复桌面布局</string>
-    <string name="desktop_layout_backup_summary">保存当前桌面的图标、文件夹和排列位置，需要 Root</string>
-    <string name="desktop_layout_restore_summary">恢复桌面数据，保留当前自定义排版；恢复前自动备份</string>
+    <string name="desktop_layout_backup_summary">保存图标位置、桌面和文件夹网格，需要 Root</string>
+    <string name="desktop_layout_restore_summary">恢复图标位置和备份时的网格，操作前自动备份</string>
+    <string name="desktop_grid_system">系统默认</string>
+    <string name="desktop_grid_legacy">%1$s（旧备份未记录，保留当前设置）</string>
+    <string name="desktop_layout_incompatible">当前桌面与备份的数据结构不兼容（%1$s），请检查桌面版本。</string>
+    <string name="desktop_layout_invalid_grid">备份中的网格参数无效，请重新选择备份。</string>
+    <string name="desktop_layout_rollback_failed">网格设置未能回退，请使用恢复前的自动备份。</string>
     <string name="desktop_layout_working">正在处理桌面布局，请稍候…</string>
     <string name="desktop_layout_ready">备份文件校验通过</string>
     <string name="desktop_layout_backup_done">桌面布局已备份到所选文件</string>
@@ -693,7 +698,7 @@
     <string name="desktop_layout_from_file">选择桌面布局备份文件</string>
     <string name="desktop_layout_rescue">恢复上次操作前的布局</string>
     <string name="desktop_layout_rescue_summary">使用上次恢复前自动保存的本地备份</string>
-    <string name="desktop_layout_confirmation">备份时间：%1$s\n备份时的布局：%2$s\n布局记录：%3$d 条\n备份桌面版本号：%4$d\n当前桌面版本：%5$s\n\n备份恢复功能，建议先用荣耀云备份后再尝试，防止桌面排版异常，可进行恢复。\n\n恢复后按当前 HonorDuoX 自定义设置排版，无需关闭自定义布局，不覆盖自定义参数。恢复前自动备份当前布局，便于撤回；小组件恢复情况取决于系统支持。是否继续？</string>
+    <string name="desktop_layout_confirmation">备份时间：%1$s\n桌面网格：%2$s\n文件夹网格：%6$s\n布局记录：%3$d 条\n备份桌面版本号：%4$d\n当前桌面版本：%5$s\n\n将按备份恢复图标位置和网格。系统不支持原网格时可能重新排版。恢复前会自动备份当前布局，建议另用荣耀云备份。小组件恢复取决于系统支持。是否继续？</string>
     <string name="decor_dock">Dock 栏自定义</string>
     <string name="decor_dock_detail">需勾选荣耀桌面作用域，首次启用请重启桌面。高度和上移距离会自动避让桌面搜索按钮。</string>
     <string name="decor_height">Dock 高度</string>

@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.content.edit
 import io.github.libxposed.service.XposedService
 import io.github.odomu.honorduo.HonorDuoApp
+import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Decor
@@ -55,6 +56,15 @@ class SettingsStore(val context: Context) {
         appContext.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
 
     internal fun readLauncherGrid() = LauncherGridSettings.read(preferences())
+
+    internal fun requireLauncherGridAccess(target: LauncherGridSettings) {
+        check(service?.scope?.contains(LauncherGridSettings.PACKAGE) == true) {
+            appContext.getString(R.string.launcher_grid_scope_required)
+        }
+        check(target == LauncherGridSettings() || preferences().getBoolean(Prefs.KEY_ENABLED, Prefs.DEF_ENABLED)) {
+            appContext.getString(R.string.launcher_grid_module_disabled)
+        }
+    }
 
     internal fun saveLauncherGrid(settings: LauncherGridSettings) {
         val bound = checkNotNull(service)

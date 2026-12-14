@@ -9,6 +9,9 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import io.github.odomu.honorduo.model.DesktopLayoutArchive
+import io.github.odomu.honorduo.model.LauncherGrid
+import io.github.odomu.honorduo.model.LauncherGridSettings
+import io.github.odomu.honorduo.ui.manager.withRestoreGrid
 import io.github.odomu.honorduo.model.DesktopFolderSummary
 import io.github.odomu.honorduo.model.DesktopLayoutProgressReporter
 import io.github.odomu.honorduo.tools.DesktopLayoutTool
@@ -142,6 +145,8 @@ class DesktopLayoutBackupTest {
     }
 
     private class NativeProvider : ContentProvider() {
+        val queries = mutableListOf<String>()
+        var absent: String? = null
         val events = mutableListOf<String>()
         var refuse = false
         var failInsert = false
@@ -165,8 +170,10 @@ class DesktopLayoutBackupTest {
             events += "insert:${uri.pathSegments.single()}"
             return if (failInsert) null else uri.buildUpon().appendPath("19").build()
         }
-        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
             assertEquals("true", uri.getQueryParameter("SettingsExist"))
+            queries += uri.lastPathSegment!!
+            if (absent == uri.lastPathSegment) return null
             val columns = if (uri.path == "/settings") arrayOf("filename", "name", "type", "value")
                 else arrayOf("_id", "title", "container", "cellX", "cellY")
             return MatrixCursor(if (missingColumn) columns.dropLast(1).toTypedArray() else columns)
@@ -175,25 +182,85 @@ class DesktopLayoutBackupTest {
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = error("Must not delete live tables")
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = error("Must not update live tables")
     }
-    private fun nativeRestore(provider: NativeProvider) {
+    private fun nativeRestore(provider: NativeProvider, data: JSONObject = payload()) {
         ShadowContentResolver.registerProviderInternal(DesktopLayoutArchive.AUTHORITY, provider)
         val method = DesktopLayoutTool::class.java.getDeclaredMethod("restore", ContentResolver::class.java, JSONObject::class.java)
         method.isAccessible = true
-        method.invoke(DesktopLayoutTool, RuntimeEnvironment.getApplication().contentResolver, payload())
+        method.invoke(DesktopLayoutTool, RuntimeEnvironment.getApplication().contentResolver, data)
     }
     @Test fun compatibilityChecksActualSchemaWithoutMatchingLauncherVersion() {
         val provider = NativeProvider()
         ShadowContentResolver.registerProviderInternal(DesktopLayoutArchive.AUTHORITY, provider)
-        val method = DesktopLayoutTool::class.java.getDeclaredMethod("checkCompatibility", ContentResolver::class.java, JSONObject::class.java)
-            .apply { isAccessible = true }
-        method.invoke(DesktopLayoutTool, RuntimeEnvironment.getApplication().contentResolver,
-            payload().put("launcherVersion", 99000123).put("protocol", 99))
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        DesktopLayoutTool.checkCompatibility(resolver, payload().put("launcherVersion", 99000123).put("protocol", 99), "4x6")
         assertTrue(provider.events.isEmpty()) // Schema check must not start backup/restore or write data.
         provider.missingColumn = true
-        assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
-            method.invoke(DesktopLayoutTool, RuntimeEnvironment.getApplication().contentResolver, payload())
-        }
+        rejects { DesktopLayoutTool.checkCompatibility(resolver, payload(), "4x6") }
         assertTrue(provider.events.isEmpty())
+    }
+    private fun fiveByEight() = payload().put("grid", "5x8").also {
+        it.getJSONArray("tables").getJSONObject(1).put("uri", base + "favorites5x8?CELLS_RESTORE=true&INIT_WORKSCREEN=true")
+    }
+
+    @Test fun crossGridChecksCurrentSchemaButStagesOriginalTable() {
+        val provider = NativeProvider().apply { absent = "favorites5x8" }
+        ShadowContentResolver.registerProviderInternal(DesktopLayoutArchive.AUTHORITY, provider)
+        val archive = fiveByEight()
+        DesktopLayoutTool.checkCompatibility(RuntimeEnvironment.getApplication().contentResolver, archive, "6x8")
+        assertEquals(listOf("settings", "favorites6x8"), provider.queries)
+        assertTrue(provider.events.isEmpty())
+        nativeRestore(provider, archive)
+        assertTrue("insert:favorites5x8" in provider.events)
+        assertEquals("backup_recover_complete", provider.events.last())
+    }
+
+    @Test fun crossGridStillRejectsMissingOrIncompatibleTables() {
+        val provider = NativeProvider()
+        ShadowContentResolver.registerProviderInternal(DesktopLayoutArchive.AUTHORITY, provider)
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        for (missing in listOf("settings", "favorites6x8")) {
+            provider.absent = missing
+            assertThrows(IllegalStateException::class.java) {
+                DesktopLayoutTool.checkCompatibility(resolver, fiveByEight(), "6x8")
+            }
+        }
+        provider.absent = null
+        val archive = fiveByEight()
+        archive.getJSONArray("tables").getJSONObject(1).getJSONArray("columns").put(1, "unknown")
+        rejects { DesktopLayoutTool.checkCompatibility(resolver, archive, "6x8") }
+        assertTrue(provider.events.isEmpty())
+    }
+
+    @Test fun restoresBothSavedGridsAndPreservesFolderForLegacyFiles() {
+        val old = LauncherGridSettings(LauncherGrid(4, 6), LauncherGrid(6, 8))
+        val archive = fiveByEight()
+        assertEquals(old.copy(workspace = LauncherGrid(5, 8)), DesktopLayoutArchive.grids(archive, old))
+        val settings = JSONObject().put("workspace", "5x8").put("folder", "5x7")
+        archive.put(DesktopLayoutArchive.GRID_SETTINGS, settings)
+        val decoded = DesktopLayoutArchive.unwrap(DesktopLayoutArchive.wrap(archive))
+        assertEquals(LauncherGridSettings(LauncherGrid(5, 7), LauncherGrid(5, 8)), DesktopLayoutArchive.grids(decoded, old))
+        settings.put("workspace", "system").put("folder", "system")
+        assertEquals(LauncherGridSettings(), DesktopLayoutArchive.grids(archive, old))
+        settings.put("workspace", "6x8")
+        rejects { DesktopLayoutArchive.validate(archive) }
+        settings.put("workspace", "5x8").put("folder", "99x7")
+        rejects { DesktopLayoutArchive.validate(archive) }
+    }
+
+    @Test fun failedGridSyncOrNativeRestoreCompensatesPreferences() {
+        val old = LauncherGridSettings(LauncherGrid(4, 6), LauncherGrid(6, 8))
+        val target = LauncherGridSettings(LauncherGrid(5, 7), LauncherGrid(5, 8))
+        for (failSync in listOf(true, false)) {
+            var actual = old
+            assertThrows(IllegalStateException::class.java) {
+                withRestoreGrid(old, target, { actual = it; check(!failSync || it == old) }) {
+                    assertFalse(failSync)
+                    assertEquals(target, actual)
+                    error("Native staging failed")
+                }
+            }
+            assertEquals(old, actual)
+        }
     }
     @Test fun restoresThroughNativeStagingBeforeCommit() {
         val provider = NativeProvider()

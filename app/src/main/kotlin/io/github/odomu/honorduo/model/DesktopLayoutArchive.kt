@@ -13,6 +13,22 @@ internal object DesktopLayoutArchive {
     const val AUTHORITY = "com.hihonor.android.launcher.settings"
     const val MAX_BYTES = 32 * 1024 * 1024
     const val MAX_ROWS = 20_000
+    const val GRID_SETTINGS = "launcherGrids"
+    const val SYSTEM = "system"
+
+    // Version 1 archives only recorded the live workspace. Never guess the folder grid.
+    fun grids(data: JSONObject, current: LauncherGridSettings): LauncherGridSettings {
+        val live = data.getString("grid")
+        val workspace = LauncherGridSettings.parse(live, LauncherGridSettings.workspaceColumns, LauncherGridSettings.workspaceRows)
+        if (!data.has(GRID_SETTINGS)) return current.copy(workspace = workspace)
+        val saved = data.getJSONObject(GRID_SETTINGS)
+        val home = saved.getString("workspace")
+        val folder = saved.getString("folder")
+        require(home == SYSTEM || (home == live && workspace?.storedValue() == home)) { "Invalid saved desktop grid" }
+        val parsedFolder = LauncherGridSettings.parse(folder, LauncherGridSettings.folderColumns, LauncherGridSettings.folderRows)
+        require(folder == SYSTEM || parsedFolder?.storedValue() == folder) { "Invalid saved folder grid" }
+        return LauncherGridSettings(parsedFolder, workspace.takeUnless { home == SYSTEM })
+    }
     private val namePattern = Regex("[A-Za-z_][A-Za-z0-9_]*")
     fun supportsTable(table: String): Boolean = table in setOf("settings", "drawer_page_all_apps", "ability_service", "ability_card", "ability_app_info") ||
         Regex("[A-Za-z_]*favorites[A-Za-z0-9_]*").matches(table)
@@ -37,6 +53,7 @@ internal object DesktopLayoutArchive {
     fun validate(payload: JSONObject) {
         require(payload.getString("package") == LauncherGridSettings.PACKAGE)
         require(Regex("[1-9][0-9]?x[1-9][0-9]?").matches(payload.getString("grid"))) { "Invalid desktop grid" }
+        grids(payload, LauncherGridSettings())
         require(payload.getInt("protocol") > 0) { "Invalid launcher backup protocol" }
         require(payload.getLong("launcherVersion") > 0 && payload.getLong("createdAt") > 0)
         val tables = payload.getJSONArray("tables")

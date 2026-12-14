@@ -28,6 +28,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.model.DesktopLayoutArchive
 import io.github.odomu.honorduo.model.DesktopLayoutProgress
 import io.github.odomu.honorduo.model.DesktopLayoutStage
 import io.github.odomu.honorduo.model.LauncherGridSettings
@@ -60,9 +61,11 @@ internal fun desktopVersionMismatch(installed: String?): Boolean =
     !installed.isNullOrBlank() && installed.trim() != TESTED_DESKTOP_VERSION
 
 @Composable
-internal fun DesktopLayoutControls(busy: Boolean, repository: SettingsStore, onBusy: (Boolean) -> Unit) {
+internal fun DesktopLayoutControls(
+    busy: Boolean, repository: SettingsStore, onRestored: (LauncherGridSettings) -> Unit, onBusy: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
-    val manager = remember(context, repository) { DesktopLayoutManager(context, repository::getDebugLog) }
+    val manager = remember(context, repository) { DesktopLayoutManager(context, repository, repository::getDebugLog) }
     val launcherInfo = remember(context) {
         runCatching { context.packageManager.getPackageInfo(LauncherGridSettings.PACKAGE, 0) }.getOrNull()
     }
@@ -85,10 +88,18 @@ internal fun DesktopLayoutControls(busy: Boolean, repository: SettingsStore, onB
         progressEvents.value = title?.let { DesktopLayoutProgress(DesktopLayoutStage.CHECKING, 0) }
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching(block) }
+            if (result.isSuccess && title == R.string.desktop_layout_restore) onRestored(repository.readLauncherGrid())
             onBusy(false)
             restoring = false
             message = result.fold({ context.getString(success) }, {
-                val detail = it.message.orEmpty()
+                val raw = it.message.orEmpty().substringBefore(" [")
+                val detail = when (raw.substringBefore(": ")) {
+                    "Desktop schema differs from backup", "Unsupported native layout table" ->
+                        context.getString(R.string.desktop_layout_incompatible, raw.substringAfter(": ", ""))
+                    "Invalid saved folder grid", "Invalid saved desktop grid" -> context.getString(R.string.desktop_layout_invalid_grid)
+                    "Grid rollback failed" -> context.getString(R.string.desktop_layout_rollback_failed)
+                    else -> raw
+                }
                 context.getString(R.string.desktop_layout_failed, detail)
             })
             if (result.isFailure && title != null) {
@@ -169,11 +180,21 @@ internal fun DesktopLayoutControls(busy: Boolean, repository: SettingsStore, onB
     OverlayDialog(show = pending != null, title = stringResource(R.string.desktop_layout_restore),
         onDismissRequest = { if (!restoring) { pending = null; manager.discardSelection() } }) {
         pending?.let { info ->
+            val current = remember(info) { repository.readLauncherGrid() }
+            val target = DesktopLayoutArchive.grids(info, current)
+            val system = stringResource(R.string.desktop_grid_system)
+            val home = info.getString("grid")
+            val homeLabel = if (target.workspace == null) "$home ($system)" else home
+            val folder = current.folder?.storedValue() ?: system
+            val folderLabel = if (info.has(DesktopLayoutArchive.GRID_SETTINGS)) {
+                "$folder → ${target.folder?.storedValue() ?: system}"
+            } else stringResource(R.string.desktop_grid_legacy, folder)
             Column {
                 Text(stringResource(R.string.desktop_layout_confirmation,
                     DateFormat.getDateTimeInstance().format(Date(info.getLong("createdAt"))),
-                    info.getString("grid"), info.getInt("items"), info.getLong("launcherVersion"),
-                    launcherInfo?.let { "$launcherVersion (${it.longVersionCode})" } ?: launcherVersion), Modifier.padding(16.dp))
+                    info.getString("currentGrid") + " → " + homeLabel, info.getInt("items"), info.getLong("launcherVersion"),
+                    launcherInfo?.let { "$launcherVersion (${it.longVersionCode})" } ?: launcherVersion,
+                    folderLabel), Modifier.padding(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

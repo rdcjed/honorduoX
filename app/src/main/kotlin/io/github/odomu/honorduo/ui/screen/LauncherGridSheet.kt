@@ -130,7 +130,13 @@ internal fun LauncherGridSheet(
                 Card(Modifier.fillMaxWidth()) {
                     DecorControls(settings, update).Dock()
                 }
-                DesktopLayoutControls(working, repository) { working = it }
+                DesktopLayoutControls(working, repository, onRestored = { restored ->
+                    customWorkspace = restored.workspace != null
+                    restored.workspace?.let { workspaceColumns = it.columns; workspaceRows = it.rows }
+                    custom = restored.folder != null
+                    restored.folder?.let { columns = it.columns; rows = it.rows }
+                    message = null
+                }) { working = it }
                 message?.let { Text(stringResource(it), style = MiuixTheme.textStyles.footnote1) }
                 if (service == null) {
                     Text(stringResource(R.string.launcher_grid_framework_required), style = MiuixTheme.textStyles.footnote1)

@@ -23,7 +23,8 @@ object DesktopLayoutTool {
     @JvmStatic fun main(args: Array<String>) {
         try {
             check(Process.myUid() == 0) { "Root is required" }
-            require(args.size == 2 && args[0] in setOf("backup", "check", "restore"))
+            require((args.size == 2 && args[0] in setOf("backup", "check", "restore")) ||
+                (args.size == 4 && args[0] == "backup"))
             if (Looper.myLooper() == null) Looper.prepareMainLooper()
             val thread = Class.forName("android.app.ActivityThread")
             val instance = thread.getDeclaredMethod("systemMain").invoke(null)
@@ -46,6 +47,13 @@ object DesktopLayoutTool {
                 try { when (args[0]) {
                 "backup" -> {
                     val payload = snapshot(context, resolver)
+                    if (args.size == 4) {
+                        // Use the measured layout if a grid change is still pending in the launcher.
+                        val home = if (args[2] == DesktopLayoutArchive.SYSTEM) args[2] else payload.getString("grid")
+                        payload.put(DesktopLayoutArchive.GRID_SETTINGS, JSONObject()
+                            .put("workspace", home).put("folder", args[3]))
+                        DesktopLayoutArchive.grids(payload, LauncherGridSettings())
+                    }
                     val text = DesktopLayoutArchive.wrap(payload)
                     require(text.toByteArray().size <= DesktopLayoutArchive.MAX_BYTES)
                     file.writeText(text)
@@ -54,12 +62,13 @@ object DesktopLayoutTool {
                 }
                 "check" -> {
                     val payload = read(file)
-                    checkCompatibility(resolver, payload)
-                    println("HONORDUOX_LAYOUT_OK:" + summary(payload))
+                    val current = currentGrid(resolver)
+                    checkCompatibility(resolver, payload, current)
+                    println("HONORDUOX_LAYOUT_OK:" + summary(payload).put("currentGrid", current))
                 }
                 "restore" -> {
                     val payload = read(file)
-                    checkCompatibility(resolver, payload)
+                    checkCompatibility(resolver, payload, currentGrid(resolver))
                     restore(resolver, payload)
                     println("HONORDUOX_LAYOUT_OK:" + summary(payload))
                 }
@@ -89,8 +98,7 @@ object DesktopLayoutTool {
     private fun snapshot(context: Context, resolver: ContentResolver): JSONObject {
         val progress = NativeProgress()
         progress.report(0)
-        val metrics = resolver.call(base, "getRecentAppsMaxDisplayItem", null, null) ?: error("Cannot read desktop grid")
-        val grid = "${metrics.getInt("cellNumX")}x${metrics.getInt("cellNumY")}"
+        val grid = currentGrid(resolver)
         check(resolver.call(base, "checkSupportCloudbackup", null, null)?.getBoolean("supportCloudbackup") == true)
         resolver.call(base, "backup_start", null, Bundle())
         try {
@@ -124,18 +132,36 @@ object DesktopLayoutTool {
         }
     }
 
-    private fun checkCompatibility(resolver: ContentResolver, payload: JSONObject) {
+    private fun currentGrid(resolver: ContentResolver): String {
+        val metrics = resolver.call(base, "getRecentAppsMaxDisplayItem", null, null) ?: error("Cannot read desktop grid")
+        val x = metrics.getInt("cellNumX")
+        val y = metrics.getInt("cellNumY")
+        require(x in 1..99 && y in 1..99) { "Cannot read desktop grid" }
+        return "${x}x$y"
+    }
+
+    internal fun checkCompatibility(resolver: ContentResolver, payload: JSONObject, current: String) {
         // Version metadata is informational. Check the actual native schemas instead of a version allowlist.
         // Ask only for live schemas here, not backup_query (which prepares temporary backup tables).
         val tables = payload.getJSONArray("tables")
         for (i in 0 until tables.length()) {
             val table = tables.getJSONObject(i)
             val uri = DesktopLayoutArchive.checkedUri(table.getString("uri"))
-            val schemaUri = uri.buildUpon().appendQueryParameter("SettingsExist", "true").build()
+            // Honor creates temp_favorites<saved> at restore time. The saved table may not
+            // exist on this device. Only use the active home schema for that exact family.
+            val saved = payload.getString("grid")
+            val schema = if (uri.path == "/favorites$saved" && current != saved &&
+                (saved == "5x5" || LauncherGridSettings.parse(saved, LauncherGridSettings.workspaceColumns,
+                    LauncherGridSettings.workspaceRows) != null)) {
+                uri.buildUpon().path("/favorites$current").build()
+            } else uri
+            val schemaUri = schema.buildUpon().appendQueryParameter("SettingsExist", "true").build()
             resolver.query(schemaUri, null, "1=0", null, null)?.use { cursor ->
                 val columns = table.getJSONArray("columns")
-                require((0 until columns.length()).all { columns.getString(it) in cursor.columnNames }) { "Desktop schema differs from backup" }
-            } ?: error("Unsupported native layout table")
+                require((0 until columns.length()).all { columns.getString(it) in cursor.columnNames }) {
+                    "Desktop schema differs from backup: ${schema.pathSegments.single()}"
+                }
+            } ?: error("Unsupported native layout table: ${schema.pathSegments.single()}")
         }
     }
 
@@ -203,6 +229,7 @@ object DesktopLayoutTool {
         val active = (0 until tables.length()).map(tables::getJSONObject)
             .first { Uri.parse(it.getString("uri")).path == "/favorites${payload.getString("grid")}" }
         return JSONObject().put("createdAt", payload.getLong("createdAt")).put("grid", payload.getString("grid"))
+            .put(DesktopLayoutArchive.GRID_SETTINGS, payload.optJSONObject(DesktopLayoutArchive.GRID_SETTINGS))
             .put("items", active.getJSONArray("rows").length()).put("launcherVersion", payload.getLong("launcherVersion"))
     }
 }

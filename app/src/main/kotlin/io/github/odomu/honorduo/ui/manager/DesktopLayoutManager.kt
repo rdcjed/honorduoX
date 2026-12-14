@@ -9,6 +9,7 @@ import io.github.odomu.honorduo.model.DesktopLayoutArchive
 import io.github.odomu.honorduo.model.DesktopLayoutProgress
 import io.github.odomu.honorduo.model.DesktopLayoutProgressReporter
 import io.github.odomu.honorduo.model.DesktopLayoutStage
+import io.github.odomu.honorduo.model.LauncherGridSettings
 import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
@@ -18,7 +19,31 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Semaphore
 
-internal class DesktopLayoutManager(private val context: Context, private val recording: () -> Boolean) {
+internal fun <T> withRestoreGrid(
+    original: LauncherGridSettings,
+    target: LauncherGridSettings,
+    save: (LauncherGridSettings) -> Unit,
+    commit: () -> T,
+): T {
+    if (target == original) return commit()
+    try {
+        save(target)
+        return commit()
+    } catch (failure: Throwable) {
+        // saveLauncherGrid writes both local and remote preferences. Compensate even
+        // if the second write failed before the native restore was started.
+        try { save(original) } catch (rollback: Throwable) {
+            throw IllegalStateException("Grid rollback failed", failure).also { it.addSuppressed(rollback) }
+        }
+        throw failure
+    }
+}
+
+internal class DesktopLayoutManager(
+    private val context: Context,
+    private val repository: SettingsStore = SettingsStore(context),
+    private val recording: () -> Boolean,
+) {
     companion object { private val operation = Semaphore(1) }
     private inner class Trace(val name: String) {
         private var stage = "准备"
@@ -39,9 +64,14 @@ internal class DesktopLayoutManager(private val context: Context, private val re
         }
         fun failure(error: Throwable) {
             // Never print provider error text, which can contain paths or app data.
-            val reason = when (error.message?.substringBefore(" [")) {
+            val detail = error.message.orEmpty().substringBefore(" [")
+            val reason = when (detail.substringBefore(": ")) {
                 "Layout checksum mismatch" -> "文件校验失败"
-                "Desktop schema differs from backup", "Unsupported native layout table" -> "桌面数据结构不匹配"
+                "Desktop schema differs from backup", "Unsupported native layout table" -> {
+                    val table = detail.substringAfter(": ", "").takeIf { it.matches(Regex("[A-Za-z0-9_]{1,64}")) }
+                    "桌面数据结构不匹配，表=${table ?: "未知"}"
+                }
+                "Grid rollback failed" -> "网格设置回退失败，请使用恢复前备份"
                 "Native launcher refused this backup" -> "桌面拒绝恢复"
                 "Native launcher did not accept all layout tables" -> "桌面未接收所有布局表"
                 "Native layout insertion failed; original layout was not committed" -> "临时表写入失败"
@@ -120,6 +150,9 @@ internal class DesktopLayoutManager(private val context: Context, private val re
         requireMainUser()
         step("复核待恢复文件")
         val selected = tool("check", input)
+        val original = repository.readLauncherGrid()
+        val target = DesktopLayoutArchive.grids(selected, original)
+        if (target != original) repository.requireLauncherGridAccess(target)
         event("目标 ${selected.getString("grid")}，共${selected.getInt("items")}条")
         progress.report(DesktopLayoutStage.CHECKING, 10)
         // Never overwrite the last rescue file unless a complete new snapshot has been verified.
@@ -140,13 +173,16 @@ internal class DesktopLayoutManager(private val context: Context, private val re
             throw error
         }
         snapshot.delete()
-        step("写入桌面临时表")
-        tool("restore", input) {
-            if (it == 95) step("提交给荣耀桌面")
-            progress.range(if (it >= 95) DesktopLayoutStage.FINALIZING else DesktopLayoutStage.RESTORING, 40, 99, it)
+        step("同步备份网格")
+        event("桌面=${target.workspace?.storedValue() ?: "系统"}，文件夹=${target.folder?.storedValue() ?: "系统"}")
+        withRestoreGrid(original, target, repository::saveLauncherGrid) {
+            step("写入桌面临时表")
+            tool("restore", input) {
+                if (it == 95) step("提交给荣耀桌面")
+                progress.range(if (it >= 95) DesktopLayoutStage.FINALIZING else DesktopLayoutStage.RESTORING, 40, 99, it)
+            }
         }
         event("系统提交完成，实际排版请对照桌面加载日志")
-        // Restore native layout data only. HonorDuoX keeps its current custom grid preferences.
         input.delete()
         progress.report(DesktopLayoutStage.COMPLETE, 100)
         selected
@@ -179,8 +215,13 @@ internal class DesktopLayoutManager(private val context: Context, private val re
     private fun tool(action: String, file: File, onProgress: (Int) -> Unit = {}): JSONObject {
         val apk = context.applicationInfo.sourceDir
         fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
+        val gridArgs = if (action == "backup") {
+            val grids = repository.readLauncherGrid()
+            " " + quote(grids.workspace?.storedValue() ?: DesktopLayoutArchive.SYSTEM) +
+                " " + quote(grids.folder?.storedValue() ?: DesktopLayoutArchive.SYSTEM)
+        } else ""
         val command = "CLASSPATH=${quote(apk)} /system/bin/app_process /system/bin " +
-            "io.github.odomu.honorduo.tools.DesktopLayoutTool $action ${quote(file.absolutePath)}"
+            "io.github.odomu.honorduo.tools.DesktopLayoutTool $action ${quote(file.absolutePath)}$gridArgs"
         val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
         // Drain concurrently and bound the operation so a failed provider cannot leave the UI busy forever.
         val output = StringBuilder()

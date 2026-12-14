@@ -673,8 +673,13 @@
     <string name="desktop_layout_backup">Back up desktop layout</string>
     <string name="desktop_layout_group">Desktop layout backup and restore</string>
     <string name="desktop_layout_restore">Restore desktop layout</string>
-    <string name="desktop_layout_backup_summary">Save current home screen icons, folders and positions. Requires Root.</string>
-    <string name="desktop_layout_restore_summary">Restore desktop data, keep current custom grid; save a rollback backup first</string>
+    <string name="desktop_layout_backup_summary">Save icon positions and both grids. Requires Root.</string>
+    <string name="desktop_layout_restore_summary">Restore icons and saved grids after saving the current layout</string>
+    <string name="desktop_grid_system">System default</string>
+    <string name="desktop_grid_legacy">%1$s (not saved in this file, kept as is)</string>
+    <string name="desktop_layout_incompatible">Incompatible layout table (%1$s). Check the launcher version.</string>
+    <string name="desktop_layout_invalid_grid">Invalid saved grids. Choose another backup.</string>
+    <string name="desktop_layout_rollback_failed">Grid rollback failed. Use the automatic pre-restore backup.</string>
     <string name="desktop_layout_working">Processing desktop layout…</string>
     <string name="desktop_layout_ready">Backup validated</string>
     <string name="desktop_layout_backup_done">Desktop layout saved to the selected file</string>
@@ -697,7 +702,7 @@
     <string name="desktop_layout_from_file">Choose a desktop layout backup</string>
     <string name="desktop_layout_rescue">Restore the layout before the last operation</string>
     <string name="desktop_layout_rescue_summary">Use the local backup saved before the last restore</string>
-    <string name="desktop_layout_confirmation">Saved: %1$s\nGrid when saved: %2$s\nLayout records: %3$d\nSaved launcher version code: %4$d\nInstalled launcher: %5$s\n\nBefore trying backup and restore, back up with Honor Cloud so you can recover if the desktop layout is rearranged incorrectly.\n\nYour current HonorDuoX custom grid settings will arrange the restored layout and will not be overwritten. The current layout will be saved first. Widget restoration depends on system support. Continue?</string>
+    <string name="desktop_layout_confirmation">Saved: %1$s\nHome grid: %2$s\nFolder grid: %6$s\nRecords: %3$d\nSaved launcher code: %4$d\nInstalled launcher: %5$s\n\nRestore icon positions and saved grids? Unsupported grids may be rearranged. The current layout will be saved first. An additional Honor Cloud backup is recommended. Widget restoration depends on system support.</string>
     <string name="decor_dock">Customize Dock</string>
     <string name="decor_dock_detail">Enable the HONOR Home scope and restart the launcher once. Height and bottom offset adjust to keep the search button clear.</string>
     <string name="decor_height">Dock height</string>
