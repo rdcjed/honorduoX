@@ -59,6 +59,7 @@ import io.github.odomu.honorduo.ui.component.ActivatedContent
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
 import io.github.odomu.honorduo.ui.control.DecorControls
 import io.github.odomu.honorduo.ui.component.SettingTile
+import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.isDarkTheme
 import io.github.odomu.honorduo.ui.control.ContentControl
 import io.github.odomu.honorduo.ui.control.ContentControlRow
@@ -79,7 +80,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -294,10 +294,7 @@ private fun LazyListScope.settingsLinkSection(
 
 private fun LazyListScope.settingsGroupTitle(@StringRes title: Int) {
     item(key = "settings-group-$title") {
-        SmallTitle(
-            text = stringResource(title),
-            insideMargin = PaddingValues(start = 8.dp, top = 7.dp, end = 8.dp, bottom = 2.dp),
-        )
+        SettingsGroupTitle(title)
     }
 }
 
@@ -578,9 +575,11 @@ internal fun LazyListScope.aboutTab(
         }
     }
 
+    settingsGroupTitle(R.string.settings_group_device)
     item { ActivatedRow(settings = settings, service = service) }
     item { InfoCard(service = service) }
 
+    settingsGroupTitle(R.string.settings_group_interface)
     item {
         val activity = LocalActivity.current
         Card {
@@ -643,6 +642,7 @@ internal fun LazyListScope.aboutTab(
         }
     }
 
+    settingsGroupTitle(R.string.settings_group_app)
     item {
         Card {
             LauncherIconEntry(rowMargin)

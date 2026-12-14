@@ -1,5 +1,7 @@
 package io.github.odomu.honorduo.hook.core
 
+import android.os.Build
+import android.telephony.TelephonyDisplayInfo
 import android.view.View
 import android.view.ViewGroup
 import io.github.libxposed.api.XposedModule
@@ -32,7 +34,49 @@ internal object SignalIconHook {
         var hooked = 0
         hooked += hookSignalIcons(module, cl)
         hooked += hookTypeViews(module, cl)
+        if (Build.VERSION.SDK_INT >= 30) {
+            hooked += runCatching { hookMobileRepository(module, cl) }.getOrDefault(0)
+            hooked += runCatching { hookDisplayInfo(module, cl) }.getOrDefault(0)
+        }
         return hooked
+    }
+
+    // Reuse the ROM's per-subscription callback. No extra telephony listener or poll.
+    private fun hookMobileRepository(module: XposedModule, cl: ClassLoader): Int {
+        val repository = "com.android.systemui.statusbar.pipeline.mobile.data.repository.prod.MobileConnectionRepositoryImpl"
+        val listener = Refl.cls("${repository}\$callbackEvents\$1\$1\$callback\$1", cl) ?: return 0
+        val owner = Refl.field(listener, "\$this_run") ?: return 0
+        val sub = Refl.field(owner.type, "subId") ?: return 0
+        val method = Refl.method(listener, "onDisplayInfoChanged", TelephonyDisplayInfo::class.java) ?: return 0
+        return SystemUiHook.hook(module, method, "honorduox-mobile-display") { chain ->
+            val result = chain.proceed()
+            val info = chain.getArg(0) as? TelephonyDisplayInfo
+            if (info != null) {
+                val subId = Refl.getInt(sub, Refl.get(owner, chain.thisObject), -1)
+                StatusState.noteDisplayInfo(-1, subId, info.networkType, info.overrideNetworkType, modern = true)
+            }
+            result
+        }
+    }
+
+    private fun hookDisplayInfo(module: XposedModule, cl: ClassLoader): Int {
+        val listener = Refl.cls(
+            "com.android.systemui.statusbar.policy.MobileSignalController\$HwMobilePhoneStateListener", cl,
+        ) ?: return 0
+        val slot = Refl.field(listener, "mSlotId") ?: return 0
+        val sub = Refl.field(listener, "mSimSubId") ?: return 0
+        val method = Refl.method(listener, "onDisplayInfoChanged", TelephonyDisplayInfo::class.java) ?: return 0
+        return SystemUiHook.hook(module, method, "honorduox-signal-display") { chain ->
+            val result = chain.proceed()
+            val info = chain.getArg(0) as? TelephonyDisplayInfo
+            if (info != null) {
+                StatusState.noteDisplayInfo(
+                    Refl.getInt(slot, chain.thisObject, -1), Refl.getInt(sub, chain.thisObject, -1),
+                    info.networkType, info.overrideNetworkType,
+                )
+            }
+            result
+        }
     }
 
     /**
@@ -40,7 +84,7 @@ internal object SignalIconHook {
      */
     private fun hookSignalIcons(module: XposedModule, cl: ClassLoader): Int {
         var n = 0
-        // Adaptive signal icon utility: prefer modern HnSignalUtils, fallback to classic HwSignalUtil.
+        // MagicOS can use both utilities in the same process (normal and compact views).
         val hn = Refl.cls("com.android.systemui.utils.HnSignalUtils", cl)
         val hnMethod = Refl.methodNamed(hn, "setIconForView", 2)
         if (hnMethod != null) {
@@ -49,20 +93,17 @@ internal object SignalIconHook {
                 val view = chain.getArg(0) as? View
                 val id = chain.getArg(1)
                 noteIcon(view, id)
-                if (view != null && id is Int) {
-                    noteSlotType(view, id)
-                }
                 result
             }
-        } else {
-            val hw = Refl.cls("com.android.systemui.utils.HwSignalUtil", cl)
-            val hwMethod = Refl.methodNamed(hw, "setIconForView", 2)
-            if (hwMethod != null) {
-                n += SystemUiHook.hook(module, hwMethod, "honorduo-signal-classic") { chain ->
-                    val result = chain.proceed()
-                    noteIcon(chain.getArg(0) as? View, chain.getArg(1))
-                    result
-                }
+        }
+        val hw = Refl.cls("com.android.systemui.utils.HwSignalUtil", cl)
+        val hwMethod = Refl.methodNamed(hw, "setIconForView", 3)
+            ?: Refl.methodNamed(hw, "setIconForView", 2)
+        if (hwMethod != null) {
+            n += SystemUiHook.hook(module, hwMethod, "honorduo-signal-classic") { chain ->
+                val result = chain.proceed()
+                noteIcon(chain.getArg(0) as? View, chain.getArg(1))
+                result
             }
         }
         return n
@@ -76,6 +117,7 @@ internal object SignalIconHook {
         if (id > 0) {
             StatusState.noteNativeDataActivity(view?.resources, id)
             StatusState.noteSignalIcon(view?.resources, id)
+            if (view != null) noteSlotType(view, id)
             SystemUiHook.invalidateHosts()
         }
     }

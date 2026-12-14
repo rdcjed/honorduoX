@@ -540,9 +540,7 @@ internal object StatusBarRowManager {
                 reading[1] = native[1]
             }
         }
-        // Per-card types; an unanswered card borrows the sampled type so no label goes blank.
         reading[1] = a.secondaryReading(reading[1])
-        val fallback = StatusState.sMobileType.ifEmpty { row.state.mobileType.ifEmpty { null } }
         val dataSlot = StatusState.sDataSlot.coerceIn(0, row.state.slotTypes.size - 1)
         val slots = row.state.slotLevels
         val dual = reading[1] >= 0
@@ -554,8 +552,11 @@ internal object StatusBarRowManager {
         }
         val showType = !a.typeHideOnWifi || row.state.wifiLevel < 1
         val labelSlot = if (a.outsideDots() && dual) dataSlot else firstSlot
-        signal.type = if (showType) row.state.slotTypes[labelSlot].ifEmpty { fallback } else null
-        signal.type2 = if (showType && dual && !a.outsideDots()) row.state.slotTypes[1].ifEmpty { fallback } else null
+        // The last native type icon may belong to either card. Never copy it into both rows.
+        signal.type = if (showType) row.state.slotTypes[labelSlot].ifEmpty {
+            row.state.mobileType.takeIf { !dual && row.state.sims < 2 && it.isNotEmpty() }
+        } else null
+        signal.type2 = if (showType && dual && !a.outsideDots()) row.state.slotTypes[1].ifEmpty { null } else null
         signal.activityRow = SignalActivity.row(
             a.screenshotSignal && StatusState.sMobileDataEnabled,
             StatusState.sDataSlot, firstSlot, dual,

@@ -1,0 +1,39 @@
+package io.github.odomu.honorduo
+
+import io.github.odomu.honorduo.ui.control.ContentControl
+import io.github.odomu.honorduo.ui.control.SettingsPart
+import io.github.odomu.honorduo.ui.control.contentControlsFor
+import io.github.odomu.honorduo.ui.dialog.editorSections
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EditorSectionsTest {
+    @Test fun eachSheetKeepsItsOwnControlsWithoutDuplicatingNestedRows() {
+        val nested = setOf(
+            ContentControl.BoltAnim, ContentControl.TempChargingOnly, ContentControl.CurrentUnit,
+            ContentControl.CurrentPositive, ContentControl.BtBatteryStyle, ContentControl.ClockWeekdayFormat,
+            ContentControl.ClockWeatherStyle, ContentControl.ShadeWeatherStyle, ContentControl.ShadeWeatherClick,
+        )
+        for (part in SettingsPart.entries.filterNot { it == SettingsPart.Appearance }) {
+            val sections = editorSections(part)
+            val original = contentControlsFor(part).filterNot { it in nested }
+            val actual = sections.values.flatten()
+            assertEquals(part.name, original.toSet(), actual.toSet())
+            assertEquals(part.name, original.size, actual.size)
+            if (part != SettingsPart.Shade) assertTrue(part.name, null !in sections)
+        }
+    }
+
+    @Test fun relatedControlsShareTheSameHeading() {
+        val clock = editorSections(SettingsPart.Clock)
+        val date = clock.getValue(R.string.settings_group_date)
+        assertTrue(date.containsAll(listOf(ContentControl.ClockLunar, ContentControl.ClockDate, ContentControl.ClockWeekday)))
+        val power = editorSections(SettingsPart.Readouts).getValue(R.string.settings_group_power)
+        assertEquals(
+            listOf(ContentControl.Power, ContentControl.RunningPower, ContentControl.Temperature,
+                ContentControl.Current, ContentControl.Voltage),
+            power,
+        )
+    }
+}

@@ -33,6 +33,9 @@ import io.github.odomu.honorduo.ui.manager.SmallestDisplayWidth
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
 import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
+import io.github.odomu.honorduo.ui.component.LocalCompactSettings
+import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
+import io.github.odomu.honorduo.ui.component.SettingsItemMargin
 import io.github.odomu.honorduo.ui.manager.SettingsStore
 import io.github.odomu.honorduo.ui.manager.runRootCommand
 import kotlinx.coroutines.Dispatchers
@@ -79,16 +82,21 @@ internal fun LauncherGridSheet(
         onDismissRequest = { if (!working) onDismiss() },
         onDismissFinished = onDismiss,
     ) {
-        CompositionLocalProvider(LocalDropdownBackdrop provides backdrop) {
+        CompositionLocalProvider(
+            LocalDropdownBackdrop provides backdrop,
+            LocalCompactSettings provides true,
+        ) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                SettingsGroupTitle(R.string.launcher_grid_customization)
                 Card(Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = stringResource(R.string.launcher_workspace_title),
                         summary = stringResource(R.string.launcher_workspace_summary),
                         checked = customWorkspace,
+                        insideMargin = SettingsItemMargin,
                         enabled = !working,
                         onCheckedChange = { customWorkspace = it },
                     )
@@ -108,6 +116,7 @@ internal fun LauncherGridSheet(
                         title = stringResource(R.string.launcher_folder_grid_title),
                         summary = stringResource(R.string.launcher_folder_grid_summary),
                         checked = custom,
+                        insideMargin = SettingsItemMargin,
                         enabled = !working,
                         onCheckedChange = { custom = it },
                     )
@@ -126,10 +135,11 @@ internal fun LauncherGridSheet(
                 Card(Modifier.fillMaxWidth()) {
                     SmallestWidthPreference(smallestWidth)
                 }
-                Text(stringResource(R.string.decor_desktop), style = MiuixTheme.textStyles.footnote1)
+                SettingsGroupTitle(R.string.decor_desktop)
                 Card(Modifier.fillMaxWidth()) {
                     DecorControls(settings, update).Dock()
                 }
+                SettingsGroupTitle(R.string.settings_group_backup)
                 DesktopLayoutControls(working, repository, onRestored = { restored ->
                     customWorkspace = restored.workspace != null
                     restored.workspace?.let { workspaceColumns = it.columns; workspaceRows = it.rows }
@@ -225,12 +235,14 @@ private fun LauncherGridOptions(
         items = supportedColumns.map(Int::toString),
         selectedIndex = columns - supportedColumns.first,
         title = stringResource(R.string.launcher_grid_columns),
+        insideMargin = SettingsItemMargin,
         enabled = enabled,
     ) { onColumnsChange(supportedColumns.first + it) }
     GlassDropdownPreference(
         items = supportedRows.map(Int::toString),
         selectedIndex = rows - supportedRows.first,
         title = stringResource(R.string.launcher_grid_rows),
+        insideMargin = SettingsItemMargin,
         enabled = enabled,
     ) { onRowsChange(supportedRows.first + it) }
 }

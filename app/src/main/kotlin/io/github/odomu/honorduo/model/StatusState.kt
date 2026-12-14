@@ -20,9 +20,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.telephony.CellSignalStrength
+import android.telephony.CellSignalStrengthLte
+import android.telephony.CellSignalStrengthNr
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.view.View
 import androidx.core.content.ContextCompat
@@ -97,7 +101,7 @@ internal class StatusState(val host: View) {
     @JvmField
     var mobileType = ""
 
-    /** Per-card types by slot, each falling back to [mobileType] when empty. */
+    /** Per-card types by physical slot. Empty means this card has no reading yet. */
     @JvmField
     var slotTypes: Array<String> = arrayOf("", "")
 
@@ -156,9 +160,6 @@ internal class StatusState(val host: View) {
         // when telephony has no reading for the card. Trusting the icon alone made the
         // capsule's type text vanish as soon as the ROM stopped drawing a type icon -
         // which is exactly what switching 5G off does on this build.
-        val radioType = sSlotTypes.getOrNull(if (sDataSlot in 0 until SIM_SLOTS) sDataSlot else 0)
-            ?.takeIf { it.isNotEmpty() } ?: sSlotTypes.firstOrNull { it.isNotEmpty() }
-        mobileType = radioType ?: shownLabel(sMobileType)
         val types = sSlotTypes
         if (!slotTypes.contentEquals(types)) {
             slotTypes = types.copyOf()
@@ -171,10 +172,13 @@ internal class StatusState(val host: View) {
         // arrived yet. Counting only valid levels made the layout collapse to one row
         // right after a SIM was re-enabled - the other card's dots disappeared with it.
         sims = (if (slotHasRow(0, slots[0])) 1 else 0) + (if (slotHasRow(1, slots[1])) 1 else 0)
+        val dataType = types.getOrNull(sDataSlot)?.takeIf { it.isNotEmpty() }
+        mobileType = dataType ?: if (sims < 2 || sDataSlot !in types.indices) {
+            types.firstOrNull { it.isNotEmpty() } ?: shownLabel(sMobileType)
+        } else ""
 
-        // Single row, no answer from the icon chain: the row still means "the SIM
-        // that carries data", and the sampler resolved exactly which one that is.
-        if (mobileLevel < 0 && sDataSlot in 0 until SIM_SLOTS && slots[sDataSlot] >= 0) {
+        // A generic icon callback may have most recently updated the other card.
+        if (sDataSlot in 0 until SIM_SLOTS && slots[sDataSlot] >= 0) {
             mobileLevel = slots[sDataSlot]
         }
         bluetoothBattery = if (ModuleConfig.appearance().btBatteryMode > 0) sBluetoothBatteryLevel else -1
@@ -656,11 +660,15 @@ internal class StatusState(val host: View) {
             val next = type ?: ""
             if (fromIcon) {
                 val radio = sRadioTypes[slot]
-                if (radio.isNotEmpty() && !next.startsWith(radio)) return
-            } else {
+                if (radio.isNotEmpty() && !next.startsWith(radio) &&
+                    !(radio == "5G" && next == "5.5G") && !(radio == "4G" && next == "4.5G")) return
+            } else if (sRadioTypes[slot] != next) {
                 val radios = sRadioTypes.copyOf()
                 radios[slot] = next
                 sRadioTypes = radios
+            } else if (next.isNotEmpty()) {
+                // Preserve a matching icon refinement (5GA, 5G+, 4G+) between samples.
+                return
             }
             val raw = sRawTypes
             if (raw[slot] == next) return
@@ -709,6 +717,47 @@ internal class StatusState(val host: View) {
          * the icon is the refinement, the radio is the answer.
          */
         private var sRadioTypes = arrayOf("", "")
+        private val slotSubscriptions = IntArray(SIM_SLOTS) { SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+        private val slotDisplays = arrayOfNulls<DisplayType>(SIM_SLOTS)
+
+        private data class DisplayType(val subId: Int, val base: Int, val override: Int, val modern: Boolean) {
+            @Suppress("DEPRECATION")
+            fun label(subscription: Int): String? {
+                if (subId != subscription) return null
+                val family = labelOfNetworkType(base) ?: return null
+                // TelephonyDisplayInfo can report LTE as the anchor for a 5G NSA connection.
+                if (family != "4G") return family
+                return when (override) {
+                    TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA,
+                    TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA_MMWAVE,
+                    TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED -> "5G"
+                    TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA,
+                    TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_ADVANCED_PRO -> "4G+"
+                    else -> family
+                }
+            }
+        }
+
+        fun noteDisplayInfo(slotHint: Int, subId: Int, base: Int, override: Int, modern: Boolean = false) {
+            if (subId < 0) return
+            sMainHandler.post {
+                val slot = if (slotHint in slotDisplays.indices) slotHint else {
+                    slotSubscriptions.indexOf(subId).takeIf { it >= 0 }
+                        ?: runCatching { SubscriptionManager.getSlotIndex(subId) }.getOrDefault(-1)
+                }
+                if (slot !in slotDisplays.indices) return@post
+                val next = DisplayType(subId, base, override, modern)
+                val old = slotDisplays[slot]
+                if (old == next || (!modern && old?.subId == subId && old.modern)) return@post
+                slotDisplays[slot] = next
+                if (slotSubscriptions[slot] >= 0 && slotSubscriptions[slot] != subId) return@post
+                val label = next.label(subId) ?: return@post
+                LogManager.d(Prefs.TAG, "SIM ${slot + 1} display=$label override=$override modern=$modern")
+                val previous = sSlotTypes
+                setSlotType(slot, label, fromIcon = false)
+                if (previous !== sSlotTypes) SystemUiHook.invalidateHosts()
+            }
+        }
 
         /** The type an icon id names, or null when it names none. Cached per id. */
         @JvmStatic
@@ -826,8 +875,8 @@ internal class StatusState(val host: View) {
                 return
             }
             val levels = intArrayOf(-1, -1)
-            var dataDbm = SIGNAL_DBM_UNKNOWN
-            var fallbackDbm = SIGNAL_DBM_UNKNOWN
+            val previousTypes = sSlotTypes
+            val dbms = IntArray(SIM_SLOTS)
             var dataSlot = -1
             var mobileDataEnabled = sMobileDataEnabled
             var enabled = sSlotEnabled
@@ -865,27 +914,38 @@ internal class StatusState(val host: View) {
                     val subId = info.subscriptionId
                     val slot = info.simSlotIndex
                     if (subId == dataSubId) dataSlot = slot
-                    if (slot in 0 until SIM_SLOTS) {
+                    if (slot in 0 until SIM_SLOTS && enabled[slot]) {
+                        val previous = slotSubscriptions[slot]
+                        if (previous != subId) {
+                            if (previous != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                                setSlotType(slot, null, fromIcon = false)
+                            }
+                            slotSubscriptions[slot] = subId
+                        }
                         // One read per card per poll: getSignalStrength() is a binder call
                         // into the phone process, and the level and the dBm both come out
                         // of the same answer.
-                        val ss = runCatching { tel.createForSubscriptionId(subId)?.signalStrength }.getOrNull()
+                        val sub = runCatching { tel.createForSubscriptionId(subId) }.getOrNull()
+                        val ss = runCatching { sub?.signalStrength }.getOrNull()
                         levels[slot] = ss?.level?.takeIf { it in 0..4 } ?: -1
-                        // The radio decides the family; the ROM's per-slot table only
-                        // fills in when the radio cannot answer. The table keeps an NSA
-                        // override after 5G is switched off, which showed up as a bar
-                        // stuck on 5G while the card was on LTE.
-                        val radio = typeOf(tel, subId) ?: romSlotType(slot, subId)
+                        // Prefer the same live per-subscription event used by the native
+                        // icon. The legacy ROM table may retain an old NSA override.
+                        val radio = slotDisplays[slot]?.label(subId) ?: typeOf(sub) ?: romSlotType(slot, subId)
+                            ?: if (activeList.size == 1 && subId == dataSubId) typeOf(tel) else null
                         if (radio != null) {
                             setSlotType(slot, radio, fromIcon = false)
                         }
                         val dbm = runCatching {
-                            ss?.cellSignalStrengths?.firstOrNull()?.dbm
+                            ss?.cellSignalStrengths?.let { signalDbm(it, radio) }
                         }.getOrNull()
-                        if (dbm != null && dbm in -140..-40) {
-                            if (subId == dataSubId) dataDbm = dbm
-                            if (fallbackDbm == SIGNAL_DBM_UNKNOWN) fallbackDbm = dbm
-                        }
+                        if (dbm != null) dbms[slot] = dbm
+                    }
+                }
+                if (known) for (slot in enabled.indices) {
+                    if (!enabled[slot]) {
+                        slotSubscriptions[slot] = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                        slotDisplays[slot] = null
+                        setSlotType(slot, null, fromIcon = false)
                     }
                 }
                 if (dataSlot !in 0 until SIM_SLOTS && !activeList.isNullOrEmpty()) {
@@ -898,13 +958,14 @@ internal class StatusState(val host: View) {
                 // Retain previous sampled values on transient telephony exceptions
             }
 
-            val dbm = if (dataDbm != SIGNAL_DBM_UNKNOWN) dataDbm else fallbackDbm
-            val dbmChanged = dbm != SIGNAL_DBM_UNKNOWN && dbm != sSignalDbm
+            val dbm = dbms.getOrNull(dataSlot) ?: SIGNAL_DBM_UNKNOWN
+            val dbmChanged = dbm != sSignalDbm
             if (dbmChanged) sSignalDbm = dbm
             val enabledChanged = known != sSlotKnown || !enabled.contentEquals(sSlotEnabled)
             sSlotEnabled = enabled
             sSlotKnown = known
-            val changed = !sSlotLevels.contentEquals(levels) || sDataSlot != dataSlot ||
+            val changed = !previousTypes.contentEquals(sSlotTypes) ||
+                !sSlotLevels.contentEquals(levels) || sDataSlot != dataSlot ||
                 sMobileDataEnabled != mobileDataEnabled || enabledChanged ||
                 (dbmChanged && wantsSignalStrength(ModuleConfig.appearance()))
             sSlotLevels = levels
@@ -944,19 +1005,18 @@ internal class StatusState(val host: View) {
             return sMobileLevel
         }
 
-        /**
-         * The 0..4 level the bar draws for one subscription, or -1.
-         *
-         * AOSP's `SignalStrength.getLevel()` answers 0..4 on every level count,
-         * including MagicOS' five-bar layout, so it is the one reading that matches
-         * the dot row regardless of how many bars the ROM draws.
-         */
-        /**
-         * The network type of one subscription, in the module's own label vocabulary.
-         *
-         * Empty for an unknown or absent radio; the caller keeps whatever the icon
-         * reported in that case.
-         */
+        internal fun signalDbm(cells: List<CellSignalStrength>, type: String?): Int? {
+            var fallback: Int? = null
+            for (cell in cells) {
+                val dbm = cell.dbm
+                if (dbm !in -140..-40) continue
+                if (type == "5G" && cell is CellSignalStrengthNr ||
+                    (type == "4G" || type == "4G+") && cell is CellSignalStrengthLte) return dbm
+                if (fallback == null) fallback = dbm
+            }
+            return fallback
+        }
+
         /**
          * The network type the ROM itself is showing for one slot, or null.
          *
@@ -1008,34 +1068,13 @@ internal class StatusState(val host: View) {
             else -> null
         }
 
-        private fun typeOf(tel: TelephonyManager, subId: Int): String? = try {
-            val sub = tel.createForSubscriptionId(subId) ?: return null
-            val dnt = sub.dataNetworkType
-            @Suppress("DEPRECATION")
-            val legacy = sub.networkType
-            // After 5G is switched off, a per-subscription handle can keep reporting NR
-            // (the NSA anchor is not refreshed) while the data subscription's global
-            // reading has already dropped to LTE. The bar follows the global reading, so
-            // any NR from a slot is treated as stale when the global one disagrees.
-            val global = try {
-                tel.dataNetworkType
-            } catch (_: Throwable) {
-                TelephonyManager.NETWORK_TYPE_UNKNOWN
-            }
-            val raw = when {
-                dnt == TelephonyManager.NETWORK_TYPE_NR && global != TelephonyManager.NETWORK_TYPE_UNKNOWN &&
-                    global != TelephonyManager.NETWORK_TYPE_NR -> global
-                dnt != TelephonyManager.NETWORK_TYPE_UNKNOWN -> dnt
-                global != TelephonyManager.NETWORK_TYPE_UNKNOWN -> global
-                else -> legacy
-            }
-            labelOfNetworkType(raw)
-        } catch (_: SecurityException) {
-            // READ_PHONE_STATE can be revoked while the process lives; the icon-borne
-            // label (when there is one) is still on screen, so fall through to it.
-            null
-        } catch (_: Throwable) {
-            null
+        // An unscoped manager can be reporting the other SIM. Keep both reads on
+        // the same subscription and avoid a second binder call for known types.
+        @Suppress("DEPRECATION")
+        private fun typeOf(sub: TelephonyManager?): String? {
+            if (sub == null) return null
+            return runCatching { labelOfNetworkType(sub.dataNetworkType) }.getOrNull()
+                ?: runCatching { labelOfNetworkType(sub.networkType) }.getOrNull()
         }
 
         private const val DATA_ACTIVITY_POLL_MS = 1_000L
@@ -1242,7 +1281,7 @@ internal class StatusState(val host: View) {
                 name.contains("_4point5g") -> "4.5G"
                 name.contains("_5g_plus") || name.contains("_5gplus") -> "5G+"
                 name.contains("_5g") -> "5G"
-                name.contains("_4gplus") || name.contains("_4g_plus") -> "4G+"
+                name.contains("_4gplus") || name.contains("_4g_plus") || name.contains("_4glte_plus") -> "4G+"
                 name.contains("_4g") -> "4G"
                 name.contains("_3gplus") || name.contains("_3g_plus") -> "3G+"
                 name.contains("_3g") -> "3G"

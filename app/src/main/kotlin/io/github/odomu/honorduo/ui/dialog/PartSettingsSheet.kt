@@ -45,6 +45,7 @@ import io.github.odomu.honorduo.ui.component.BackgroundChip
 import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.IntSlider
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
+import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
 import io.github.odomu.honorduo.ui.component.LocalCompactSettings
 import io.github.odomu.honorduo.ui.component.Swatch
@@ -77,6 +78,42 @@ private val dependentControls = mapOf(
 )
 private val childControls = dependentControls.values.flatten().toSet()
 
+// Group only the current sheet's top-level rows. Children still follow their parent.
+internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
+    .filterNot { it in childControls }
+    .groupBy { control ->
+        when (control) {
+            ContentControl.MergeIcons, ContentControl.Style, ContentControl.CapsuleThreeCentre ->
+                R.string.settings_group_style_layout
+            ContentControl.ShowBatteryIndicator, ContentControl.BatteryGreenAbove20,
+            ContentControl.BatteryIconColor, ContentControl.BatteryIconVertical -> R.string.settings_group_battery
+            ContentControl.Value, ContentControl.Percent, ContentControl.ChargingShowsValue -> R.string.settings_group_value
+            ContentControl.Bolt, ContentControl.BoltAnimEnabled -> R.string.settings_group_charging
+            ContentControl.ShowWifiIndicator, ContentControl.Wifi, ContentControl.Type, ContentControl.ShowOutType,
+            ContentControl.TypeHideOnWifi, ContentControl.HideNetType -> R.string.settings_group_position
+            ContentControl.StackLabel, ContentControl.FiveGaStyle -> R.string.settings_group_text_style
+            ContentControl.ReplaceWifiIcon, ContentControl.WifiIconStyle, ContentControl.WifiIconColor,
+            ContentControl.WifiStyleSwitch -> R.string.settings_group_icon_style
+            ContentControl.ShowMobileIndicator, ContentControl.SignalColumns, ContentControl.Mobile ->
+                R.string.settings_group_signal
+            ContentControl.MobileActivity, ContentControl.DataSim, ContentControl.HideSim2 -> R.string.settings_group_sim
+            ContentControl.NetworkSpeedPosition, ContentControl.Fps, ContentControl.PerfSignal,
+            ContentControl.BtBatteryMode -> R.string.settings_group_readouts
+            ContentControl.Power, ContentControl.RunningPower, ContentControl.Temperature,
+            ContentControl.Current, ContentControl.Voltage -> R.string.settings_group_power
+            ContentControl.Clock, ContentControl.HideStatusClock, ContentControl.ClockSeconds,
+            ContentControl.ClockTimeFormat -> R.string.settings_group_clock
+            ContentControl.ClockLunar, ContentControl.ClockDate, ContentControl.ClockDateFormat,
+            ContentControl.ClockWeekday -> R.string.settings_group_date
+            ContentControl.ClockWeather, ContentControl.ClockStyle -> R.string.settings_group_weather_layout
+            ContentControl.ShadeHideChargeNotif, ContentControl.ShadeHideHotspotNotif, ContentControl.ShadeHideAdbNotif,
+            ContentControl.HideHdVolte, ContentControl.HideHdVowifi -> R.string.settings_group_notifications
+            ContentControl.ShadeLunar, ContentControl.ShadeWeather -> R.string.settings_group_calendar_weather
+            // The panel heading is drawn before its sliders.
+            else -> null
+        }
+    }
+
 @Composable
 internal fun PartSettingsSheet(
     show: Boolean,
@@ -93,7 +130,7 @@ internal fun PartSettingsSheet(
 ) {
     val a = StatusAppearance.of(settings)
     val rows = slidersForEditor(part)
-    val controls = contentControlsFor(part)
+    val sections = remember(part) { editorSections(part) }
     var showDigitColorDialog by remember { mutableStateOf(false) }
     val colors = when (part) {
         SettingsPart.Battery ->
@@ -134,18 +171,20 @@ internal fun PartSettingsSheet(
                 ) {
                     preview?.invoke()
                     if (part == SettingsPart.Shade) {
+                        SettingsGroupTitle(R.string.settings_group_panel)
                         rows.forEach { SliderRow(it, settings, update) }
                     }
-                    controls.filterNot {
-                        it == ContentControl.WifiStyleSwitch || it in childControls
-                    }.forEach { control ->
-                        ContentControlRow(control, settings, update, ringSettings)
-                        val children = dependentControls[control]
-                        if (children != null) {
-                            DependentSettings {
-                                children.forEach { ContentControlRow(it, settings, update, ringSettings) }
-                                if (control == ContentControl.Temperature && settings.perfTemp) {
-                                    TemperatureAlertSettings(settings, a.roleColorsTemp, update, onEditColor)
+                    sections.forEach { (title, controls) ->
+                        title?.let { SettingsGroupTitle(it) }
+                        controls.forEach { control ->
+                            ContentControlRow(control, settings, update, ringSettings)
+                            val children = dependentControls[control]
+                            if (children != null) {
+                                DependentSettings {
+                                    children.forEach { ContentControlRow(it, settings, update, ringSettings) }
+                                    if (control == ContentControl.Temperature && settings.perfTemp) {
+                                        TemperatureAlertSettings(settings, a.roleColorsTemp, update, onEditColor)
+                                    }
                                 }
                             }
                         }
@@ -158,7 +197,7 @@ internal fun PartSettingsSheet(
                             onClick = onOpenTrioLayout,
                         )
                     }
-                    if (rows.isEmpty() && colors.isEmpty() && controls.isEmpty()) {
+                    if (rows.isEmpty() && colors.isEmpty() && sections.isEmpty()) {
                         Text(
                             text = stringResource(R.string.drawing_settings_none),
                             style = MiuixTheme.textStyles.footnote1,
@@ -167,7 +206,10 @@ internal fun PartSettingsSheet(
                         )
                     }
 
-                    if (part == SettingsPart.Battery) DecorControls(settings, update).Battery()
+                    if (part == SettingsPart.Battery) {
+                        SettingsGroupTitle(R.string.settings_group_bar_colors)
+                        DecorControls(settings, update).Battery()
+                    }
                     if (colors.isNotEmpty() && part == SettingsPart.Battery) {
                         SwitchPreference(
                             checked = a.roleColors,
@@ -193,15 +235,22 @@ internal fun PartSettingsSheet(
                     }
 
                     if (part != SettingsPart.Shade) {
-                        rows.forEach { spec ->
-                            if (spec.enabled(a)) {
-                                SliderRow(spec, settings, update)
+                        val visibleRows = rows.filter { it.enabled(a) }
+                        if (visibleRows.isNotEmpty() && part != SettingsPart.Wifi && part != SettingsPart.Type) {
+                            val title = when (part) {
+                                SettingsPart.Readouts -> R.string.settings_group_readout_style
+                                SettingsPart.Battery, SettingsPart.Bolt ->
+                                    if (a.boltAnimates()) R.string.settings_group_size_motion else R.string.group_scale
+                                else -> R.string.settings_appearance_size
                             }
+                            SettingsGroupTitle(title)
                         }
+                        visibleRows.forEach { SliderRow(it, settings, update) }
                     }
 
                     if (part == SettingsPart.Clock || part == SettingsPart.Bolt) {
                         if (part == SettingsPart.Clock) {
+                            SettingsGroupTitle(R.string.settings_group_colors)
                             ArrowPreference(
                                 title = stringResource(R.string.clock_digit_colors_title),
                                 summary = stringResource(R.string.color_field_summary),
@@ -219,9 +268,6 @@ internal fun PartSettingsSheet(
                             insideMargin = SettingsItemMargin,
                             onClick = onResetColors,
                         )
-                    }
-                    if (part == SettingsPart.Wifi) {
-                        ContentControlRow(ContentControl.WifiStyleSwitch, settings, update, ringSettings)
                     }
                 }
             }

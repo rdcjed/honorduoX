@@ -1,5 +1,6 @@
 package io.github.odomu.honorduo.ui.component
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -49,6 +50,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -59,6 +61,14 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal val LocalCompactSettings = staticCompositionLocalOf { false }
+
+@Composable
+internal fun SettingsGroupTitle(@StringRes title: Int) {
+    SmallTitle(
+        text = stringResource(title),
+        insideMargin = PaddingValues(start = 8.dp, top = 7.dp, end = 8.dp, bottom = 2.dp),
+    )
+}
 
 val SettingsItemMargin: PaddingValues
     @Composable get() = PaddingValues(horizontal = 16.dp, vertical = if (LocalCompactSettings.current) 4.dp else 8.dp)

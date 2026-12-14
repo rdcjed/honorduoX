@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
 import io.github.odomu.honorduo.hook.tracker.FpsTicker
@@ -27,6 +28,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.CellSignalStrengthLteBuilder
+import org.robolectric.shadows.CellSignalStrengthNrBuilder
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSubscriptionManager
 import org.robolectric.shadows.SignalStrengthBuilder
@@ -45,6 +47,78 @@ class StatusSamplingTest {
         ModuleConfig::class.java.getDeclaredMethod("publish", ModuleSettings::class.java)
             .apply { isAccessible = true }
             .invoke(ModuleConfig, ModuleSettings())
+    }
+
+    @Test
+    fun mixedNetworksFollowSlotsEvenWhenTheDefaultManagerReportsTheOtherCard() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE)
+        val tm = app.getSystemService(TelephonyManager::class.java)!!
+        val subs = app.getSystemService(SubscriptionManager::class.java)!!
+        val manager = TelephonyManager::class.java.getDeclaredConstructor(Context::class.java, Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        val first = manager.newInstance(app, 8)
+        val second = manager.newInstance(app, 3)
+        fun card(id: Int, slot: Int) = ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder()
+            .setId(id).setSimSlotIndex(slot).buildSubscriptionInfo()
+        shadowOf(subs).setActiveSubscriptionInfos(card(3, 1), card(8, 0))
+        shadowOf(tm).setTelephonyManagerForSubscriptionId(8, first)
+        shadowOf(tm).setTelephonyManagerForSubscriptionId(3, second)
+        shadowOf(tm).setDataNetworkType(TelephonyManager.NETWORK_TYPE_LTE)
+        val state = StatusState(android.view.View(app))
+        val sample = StatusState.Companion.javaClass.getDeclaredMethod("sampleSims", Context::class.java)
+            .apply { isAccessible = true }
+        fun check(dataId: Int, slot0: Int, slot1: Int, top: String, bottom: String) {
+            ShadowSubscriptionManager.setDefaultDataSubscriptionId(dataId)
+            shadowOf(first).setDataNetworkType(slot0)
+            shadowOf(second).setDataNetworkType(slot1)
+            sample.invoke(StatusState.Companion, app)
+            state.refresh()
+            assertEquals(listOf(top, bottom), state.slotTypes.toList())
+            assertEquals(if (dataId == 8) top else bottom, state.mobileType)
+        }
+        val nr = TelephonyManager.NETWORK_TYPE_NR
+        val lte = TelephonyManager.NETWORK_TYPE_LTE
+        check(8, nr, lte, "5G", "4G")
+        check(3, nr, lte, "5G", "4G")
+        check(3, lte, nr, "4G", "5G")
+        check(8, nr, nr, "5G", "5G")
+        check(8, lte, lte, "4G", "4G")
+        StatusState.noteDisplayInfo(1, 3, lte, TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA)
+        shadowOf(Looper.getMainLooper()).idle()
+        check(8, lte, lte, "4G", "5G")
+        StatusState.setSlotType(1, "5GA")
+        check(8, lte, lte, "4G", "5GA")
+        StatusState.noteDisplayInfo(1, 3, lte, TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NONE)
+        shadowOf(Looper.getMainLooper()).idle()
+        check(8, lte, lte, "4G", "4G")
+        // Modern SystemUI receives NR for slot 0 even if the manager still returns LTE.
+        StatusState.noteDisplayInfo(-1, 8, nr, 0, modern = true)
+        StatusState.noteDisplayInfo(0, 8, lte, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+        check(3, lte, lte, "5G", "4G")
+        StatusState.noteDisplayInfo(-1, 8, lte, 0, modern = true)
+        shadowOf(Looper.getMainLooper()).idle()
+        check(3, lte, lte, "4G", "4G")
+        StatusState.noteDisplayInfo(-1, 8, nr, 0, modern = true)
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(subs).setActiveSubscriptionInfos(card(8, 0))
+        check(8, nr, lte, "5G", "")
+        shadowOf(subs).setActiveSubscriptionInfos(card(8, 0), card(3, 1))
+        check(8, nr, TelephonyManager.NETWORK_TYPE_UNKNOWN, "5G", "")
+    }
+
+    @Test
+    fun signalStrengthAndIconRefinementsMatchTheNetworkFamily() {
+        val lte = CellSignalStrengthLteBuilder.newBuilder().setRsrp(-84).build()
+        val nr = CellSignalStrengthNrBuilder.newBuilder().setSsRsrp(-94).build()
+        assertEquals(-94, StatusState.signalDbm(listOf(lte, nr), "5G"))
+        assertEquals(-84, StatusState.signalDbm(listOf(nr, lte), "4G+"))
+        assertEquals(-84, StatusState.signalDbm(listOf(lte), "5G"))
+        assertEquals(null, StatusState.signalDbm(emptyList(), "5G"))
+        assertEquals("5G+", StatusState.typeOfName("stat_sys_data_connected_5g_plus_cust"))
+        assertEquals("5GA", StatusState.typeOfName("stat_sys_data_connected_5ga"))
+        assertEquals("4G+", StatusState.typeOfName("stat_sys_data_fully_connected_4glte_plus"))
     }
 
     @Test
