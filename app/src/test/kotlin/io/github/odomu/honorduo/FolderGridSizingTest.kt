@@ -1,11 +1,43 @@
 package io.github.odomu.honorduo
 
 import io.github.odomu.honorduo.model.FolderGridSizing
+import io.github.odomu.honorduo.model.LauncherGrid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FolderGridSizingTest {
+    @Test
+    fun x70FiveBySevenUsesInnerWindowAfterPaddingTitleAndGaps() {
+        val grid = LauncherGrid(5, 7)
+        // Simulate large side insets, where the old 88% screen estimate overflows.
+        val width = 1200 - 192
+        val height = 2640 - 840
+        val w = FolderGridSizing.cellLimit(width, 5, 4)
+        val h = FolderGridSizing.cellLimit(height, 7, 6)
+        assertEquals(198, w)
+        assertEquals(252, h)
+        assertTrue(!grid.fits(width, height, 211, 264, 4, 6))
+        assertTrue(grid.fits(width, height, w, h, 4, 6))
+        assertEquals(0, FolderGridSizing.cellLimit(0, 5, 0))
+        assertEquals(0, FolderGridSizing.cellLimit(10, 5, 40))
+        assertEquals(0, FolderGridSizing.cellLimit(100, 0, 0))
+    }
+
+    @Test
+    fun measuredLimitsFitAllSupportedFolderGrids() {
+        for (columns in 3..5) for (rows in 5..7) {
+            for (gap in listOf(0, 4, 13)) {
+                val w = FolderGridSizing.cellLimit(998, columns, gap)
+                val h = FolderGridSizing.cellLimit(1741, rows, gap)
+                val grid = LauncherGrid(columns, rows)
+                assertTrue(grid.fits(998, 1741, w, h, gap, gap))
+                assertTrue(!grid.fits(998, 1741, w + 1, h, gap, gap))
+                assertTrue(!grid.fits(998, 1741, w, h + 1, gap, gap))
+            }
+        }
+    }
+
     @Test
     fun largerSystemIconsKeepTheBoundedCellWidth() {
         assertEquals(224f, FolderGridSizing.cellSize(312f, 224f), 0f)

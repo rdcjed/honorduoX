@@ -424,6 +424,9 @@ internal object OutSignalRenderer {
             return safePx(sizeDp * density * 1.58f, sizeDp * density)
         }
         val px = sizeDp * density
+        if (a?.outsideDots() == true && !dual) {
+            return safePx(px * compactBarHeight() / referenceInkHeight(a) / LONE_ROW_FILL, px)
+        }
         if (a == null || !dual) {
             return safePx(px, px)
         }
@@ -451,12 +454,7 @@ internal object OutSignalRenderer {
         return sane.coerceAtLeast(1)
     }
 
-    /**
-     * The dot-style reading's height at the reference dot size and margin.
-     *
-     * The same sum [outSignalInkHeight] makes at 100%/100%, used as the divisor that
-     * keeps a resized reading at the height its own ink asks for.
-     */
+    // Keep the original scale so flattening the bars does not enlarge the lower dots.
     private fun referenceInkHeight(a: StatusAppearance): Float =
         RectGeometry.STACK_BAR_H[RectGeometry.STACK_COLUMNS - 1] +
             RectGeometry.STACK_DOT_GAP +
@@ -558,6 +556,8 @@ internal object OutSignalRenderer {
     private fun outLabelGap(a: StatusAppearance?, dual: Boolean = true): Float =
         if (rowsStyle(a, dual)) {
             RectGeometry.STACK_ROW_H * ROW_LABEL_GAP
+        } else if (a?.outsideDots() == true) {
+            16f
         } else {
             RectGeometry.STACK_LABEL_GAP
         }
@@ -643,7 +643,7 @@ internal object OutSignalRenderer {
             return bars + outLabelOverhang(a, type, type2, dual)
         }
         val size = aloneCaptionSize(a, dual)
-        val second = if (dual) type2 else null
+        val second = if (dual && !a.outsideDots()) type2 else null
         val widest = max(
             labelWidth(type, size, a),
             labelWidth(second, size, a),
@@ -665,7 +665,7 @@ internal object OutSignalRenderer {
             return 0f
         }
         val size = outCaptionSize(a, dual)
-        val second = if (dual) type2 else null
+        val second = if (dual && !a.outsideDots()) type2 else null
         val widest = max(
             labelWidth(type, size, a),
             labelWidth(second, size, a),
@@ -696,8 +696,8 @@ internal object OutSignalRenderer {
             val rowH = RectGeometry.STACK_ROW_H
             return rowH * 2f + rowsGap(a)
         }
-        val dotD = RectGeometry.STACK_DOT_D * ((a?.outDotSize ?: 100) / 100f)
-        val barsH = RectGeometry.STACK_BAR_H[RectGeometry.STACK_COLUMNS - 1]
+        val dotD = dotDiameter(a)
+        val barsH = if (a?.outsideDots() == true) compactBarHeight() else RectGeometry.STACK_BAR_H.last()
         if (!dual) return barsH
         val gap = if (a != null) rowGap(a) else RectGeometry.STACK_DOT_GAP
         return barsH + gap + dotD
@@ -732,8 +732,11 @@ internal object OutSignalRenderer {
     }
 
 
-    private fun outCaptionSize(a: StatusAppearance, dual: Boolean = true): Float =
-        outSignalLabelSize(a, dual) * (a.outTypeSize.coerceAtLeast(1) / Prefs.DEF_OUT_TYPE_SIZE_DP.toFloat())
+    private fun outCaptionSize(a: StatusAppearance, dual: Boolean = true): Float {
+        val size = outSignalLabelSize(a, dual) * (a.outTypeSize.coerceAtLeast(1) / Prefs.DEF_OUT_TYPE_SIZE_DP.toFloat())
+        if (!a.outsideDots()) return size
+        return min(size, (compactBarHeight() - outBarWidth(a, dual) - 6f).coerceAtLeast(1f))
+    }
 
 
     private fun outSignalLabelSize(a: StatusAppearance, dual: Boolean = true): Float =
@@ -936,10 +939,9 @@ internal object OutSignalRenderer {
         val barRun = outSignalBarsWidth(a, dotRow)
         val inkW = outSignalInkWidth(a, type, type2, dotRow)
         val labelW = inkW - barRun
-        val dotScale = a.outDotSize / 100f
-        val baseDotD = if (columns == 5) 31f else RectGeometry.STACK_DOT_D
-        val dotD = baseDotD * dotScale
-        val barsH = barHeights[columns - 1]
+        val dotD = dotDiameter(a)
+        val compact = a.outsideDots()
+        val barsH = if (compact) compactBarHeight() else barHeights[columns - 1]
         val gap = if (dotRow) rowGap(a) else 0f
         val inkH = if (dotRow) barsH + gap + dotD else barsH
         val fitHeight = height * (if (dotRow) 1f else LONE_ROW_FILL)
@@ -955,12 +957,11 @@ internal object OutSignalRenderer {
         val barW = barWDesign * scale
         val actTotal = if (a.showMobileActivity) dotsActivityBlockWidth(barWDesign) * scale else 0f
 
-        // Bars start after barsOffset plus actTotal
-        // Where the bars start. BESIDE reserves the caption's overhang on the left; ALONE
-        // puts the bars first and reserves the label column on the RIGHT, so the column
-        // sits past the reading the way the standalone label used to.
+        // Match the two-row style's leading labels without moving the in-ring fallback.
+        val leading = !above && a.outsideDots() && a.labelInReading()
         val barsX = when {
             above -> x0 + barsOffset + actTotal
+            leading -> x0 + labelW * scale + actTotal
             a.labelInReading() -> x0 + actTotal
             else -> x0 + labelW * scale + actTotal
         }
@@ -980,13 +981,14 @@ internal object OutSignalRenderer {
             )
         }
 
-        // 2. The type column, when the setting asks for it beside the reading: one label
-        // per card, each centred on its own row (bars above, dots below).
+        // Outside dots use one data badge aligned to the bottom of the complete signal.
         if (!above && a.labelInReading()) {
-            val colLeft = barsX + barRun * scale - actTotal + outLabelGap(a, dotRow) * scale
+            val colLeft = if (leading) x0 else barsX + barRun * scale - actTotal + outLabelGap(a, dotRow) * scale
             val signalTop = baseline - barsH * scale
             val signalBottom = if (dotRow) baseline + (gap + dotD) * scale else baseline
-            if (dotRow) {
+            if (leading) {
+                drawColumnLabel(c, type, colLeft, signalBottom, scale, fg, a, dotRow, align = -1)
+            } else if (dotRow) {
                 // Dual cards: Top label aligns top edge with signal top; bottom label aligns bottom edge with dot bottom
                 drawColumnLabel(c, type, colLeft, signalTop, scale, fg, a, true, align = 1)
                 drawColumnLabel(c, type2, colLeft, signalBottom, scale, fg, a, true, align = -1)
@@ -1001,7 +1003,7 @@ internal object OutSignalRenderer {
         val actBottom = if (dotRow) baseline + (gap + dotD) * scale else baseline
         val actTop = if (dotRow) {
             // Dual card with dots: height matches Bar 1 + Dot 1
-            baseline - barHeights[0] * scale
+            baseline - (if (compact) barW else barHeights[0] * scale)
         } else {
             // Single card: dedicated independent height
             actBottom - SINGLE_ACTIVITY_PAIR_H * scale
@@ -1023,11 +1025,10 @@ internal object OutSignalRenderer {
         for (i in 0 until columns) {
             val left = barsX + i * pitch * scale
             FILL.color = if (i < levelMapped(bars, columns)) fg else inactive
-            OUT_BAR.set(
-                left, baseline - barHeights[i] * scale,
-                left + barW, baseline,
-            )
-            c.drawRoundRect(OUT_BAR, radius, radius, FILL)
+            val barHeight = if (compact) stepHeight(barW, barsH * scale, i, columns) else barHeights[i] * scale
+            OUT_BAR.set(left, baseline - barHeight, left + barW, baseline)
+            if (compact && i == 0) c.drawOval(OUT_BAR, FILL)
+            else c.drawRoundRect(OUT_BAR, radius, radius, FILL)
             if (dotRow) {
                 FILL.color = if (i < levelMapped(dots, columns)) fg else inactive
                 c.drawCircle(left + radius, dotCy, dotR, FILL)
@@ -1037,12 +1038,21 @@ internal object OutSignalRenderer {
     }
 
     private const val SCREENSHOT_WIDTH_SCALE = 1.2f
+    private const val SCREENSHOT_BAR_WIDTH = 34f
+
+    private fun compactBarHeight() = RectGeometry.STACK_BAR_W * 100f / (SCREENSHOT_BAR_WIDTH * SCREENSHOT_WIDTH_SCALE)
+
+    private fun stepHeight(first: Float, last: Float, index: Int, count: Int) =
+        first + (last - first) * index / (count - 1)
+
+    private fun dotDiameter(a: StatusAppearance?) =
+        (if (outColumns(a) == 5) 31f else RectGeometry.STACK_DOT_D) * ((a?.outDotSize ?: 100) / 100f)
     private const val SCREENSHOT_DEFAULT_LABEL_SIZE = 100f
     private const val SCREENSHOT_MAX_LABEL_SIZE = 132f
     private val NATIVE_ACTIVITY_PAINT = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var nativeActivityColor: Int? = null
 
-    private fun screenshotBarWidth(a: StatusAppearance): Float = 34f * a.outBarWidthFactor()
+    private fun screenshotBarWidth(a: StatusAppearance): Float = SCREENSHOT_BAR_WIDTH * a.outBarWidthFactor()
 
     private fun screenshotPitch(a: StatusAppearance): Float =
         screenshotBarWidth(a) + 21f * a.outBarPitchFactor()
@@ -1142,7 +1152,7 @@ internal object OutSignalRenderer {
                 val barWidth = screenshotBarWidth(a) * scale
                 // The first step is a circle even after the horizontal canvas stretch.
                 val dotHeight = barWidth * SCREENSHOT_WIDTH_SCALE
-                val h = dotHeight + (100f * scale - dotHeight) * i / (columns - 1)
+                val h = stepHeight(dotHeight, 100f * scale, i, columns)
                 OUT_BAR.set(x, y + 100f * scale - h, x + barWidth, y + 100f * scale)
                 FILL.color = if (i < lit) fg else inactive
                 if (i == 0) {

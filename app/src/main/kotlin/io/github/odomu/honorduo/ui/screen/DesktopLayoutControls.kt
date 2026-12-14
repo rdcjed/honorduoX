@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,17 +18,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.DesktopLayoutProgress
 import io.github.odomu.honorduo.model.DesktopLayoutStage
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
 import io.github.odomu.honorduo.ui.component.DependentSettings
+import io.github.odomu.honorduo.ui.component.isDarkTheme
 import io.github.odomu.honorduo.ui.manager.DesktopLayoutManager
+import io.github.odomu.honorduo.ui.manager.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,16 +53,22 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.DateFormat
 import java.util.Date
 
+// Display-only compatibility hint. Backup and restore do not depend on this version.
+internal const val TESTED_DESKTOP_VERSION = "18.0.0.363"
+
+internal fun desktopVersionMismatch(installed: String?): Boolean =
+    !installed.isNullOrBlank() && installed.trim() != TESTED_DESKTOP_VERSION
+
 @Composable
-internal fun DesktopLayoutControls(busy: Boolean, onBusy: (Boolean) -> Unit) {
+internal fun DesktopLayoutControls(busy: Boolean, repository: SettingsStore, onBusy: (Boolean) -> Unit) {
     val context = LocalContext.current
-    val manager = remember(context) { DesktopLayoutManager(context) }
-    val launcherVersion = remember(context) {
-        runCatching {
-            val info = context.packageManager.getPackageInfo(LauncherGridSettings.PACKAGE, 0)
-            "${info.versionName.orEmpty().ifBlank { context.getString(R.string.desktop_layout_version_unknown) }} (${info.longVersionCode})"
-        }.getOrElse { context.getString(R.string.desktop_layout_version_unknown) }
+    val manager = remember(context, repository) { DesktopLayoutManager(context, repository::getDebugLog) }
+    val launcherInfo = remember(context) {
+        runCatching { context.packageManager.getPackageInfo(LauncherGridSettings.PACKAGE, 0) }.getOrNull()
     }
+    val installed = launcherInfo?.versionName?.trim()?.takeIf { it.isNotEmpty() }
+    val launcherVersion = installed ?: stringResource(R.string.desktop_layout_version_unknown)
+    val mismatch = desktopVersionMismatch(installed)
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<JSONObject?>(null) }
@@ -115,12 +130,28 @@ internal fun DesktopLayoutControls(busy: Boolean, onBusy: (Boolean) -> Unit) {
                 onClick = { chooseRestore = true },
             )
         }
-        Text(
-            stringResource(R.string.desktop_layout_compatibility, launcherVersion),
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+            val style = MiuixTheme.textStyles.footnote1
+            val normal = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            val tested = stringResource(R.string.desktop_layout_tested_version, TESTED_DESKTOP_VERSION)
+            val current = stringResource(R.string.desktop_layout_current_version, launcherVersion)
+            val currentColor = when {
+                !mismatch -> normal
+                isDarkTheme() -> Color(0xFFFFB547)
+                else -> Color(0xFFB65A00)
+            }
+            BasicText(
+                text = buildAnnotatedString {
+                    append(tested)
+                    append("    ")
+                    withStyle(SpanStyle(color = currentColor)) { append(current) }
+                },
+                style = style.copy(color = normal),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize),
+            )
+            Text(stringResource(R.string.desktop_layout_compatibility), style = style, color = normal)
+        }
     }
     message?.let {
         Text(it, modifier = Modifier.padding(horizontal = 8.dp), style = MiuixTheme.textStyles.footnote1)
@@ -141,7 +172,8 @@ internal fun DesktopLayoutControls(busy: Boolean, onBusy: (Boolean) -> Unit) {
             Column {
                 Text(stringResource(R.string.desktop_layout_confirmation,
                     DateFormat.getDateTimeInstance().format(Date(info.getLong("createdAt"))),
-                    info.getString("grid"), info.getInt("items"), info.getLong("launcherVersion"), launcherVersion), Modifier.padding(16.dp))
+                    info.getString("grid"), info.getInt("items"), info.getLong("launcherVersion"),
+                    launcherInfo?.let { "$launcherVersion (${it.longVersionCode})" } ?: launcherVersion), Modifier.padding(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

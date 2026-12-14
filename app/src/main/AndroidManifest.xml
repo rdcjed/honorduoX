@@ -96,7 +96,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- SystemUI runs under a different UID. Only the system status bar may append. -->
+        <!-- The provider validates the privileged sender and its permitted method. -->
         <provider
             android:name=".log.AppLogProvider"
             android:authorities="${applicationId}.log"

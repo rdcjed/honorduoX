@@ -14,7 +14,7 @@
 `docs/release-notes/release-notes-<version>.md` 是本分支每次发版的 changelog 源文件，由
 `release.ps1 -NotesFile` 读取，内容即 GitHub Release 正文。当前版本线从 **1.0.0** 开始：
 
-当前正式版为 [1.2.20（2026-12-14）](release-notes/release-notes-1.2.20.md)，修复 Dock 加载时序、状态栏读数停更和日志空白问题，优化横竖屏切换。
+当前正式版为 [1.2.21（2026-12-14）](release-notes/release-notes-1.2.21.md)，修复桌面网格、卡片文件夹、副卡圆点和网速对齐问题，新增桌面版本提示及备份恢复日志。
 
 ## 素材
 
@@ -41,10 +41,10 @@
 先在 main 分支提交代码、版本号和更新说明，再运行同一个入口。例如本版本：
 
 ```powershell
-.\scripts\release.ps1 -Version 1.2.20
+.\scripts\release.ps1 -Version 1.2.21
 ```
 
-默认读取 `docs/release-notes/release-notes-1.2.20.md`，自动推送 main 和版本 tag，同步官方模块仓说明，并将同一安装包发布到两个仓库。应用内「关于 → 更新日志」也使用这份说明。
+默认读取 `docs/release-notes/release-notes-1.2.21.md`，自动推送 main 和版本 tag，同步官方模块仓说明，并将同一安装包发布到两个仓库。应用内「关于 → 更新日志」也使用这份说明。
 
 工具优先使用已配置的 JDK 21、Android SDK，也能识别工作区现有的 `.tools/honor-android`。换电脑时需安装相应构建环境并登录 GitHub。
 

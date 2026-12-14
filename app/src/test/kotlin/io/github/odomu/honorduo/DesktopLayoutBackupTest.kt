@@ -9,8 +9,10 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import io.github.odomu.honorduo.model.DesktopLayoutArchive
+import io.github.odomu.honorduo.model.DesktopFolderSummary
 import io.github.odomu.honorduo.model.DesktopLayoutProgressReporter
 import io.github.odomu.honorduo.tools.DesktopLayoutTool
+import io.github.odomu.honorduo.ui.screen.desktopVersionMismatch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -26,6 +28,15 @@ import org.robolectric.shadows.ShadowContentResolver
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 class DesktopLayoutBackupTest {
+    @Test fun onlyKnownDifferentLauncherVersionsShowMismatch() {
+        assertFalse(desktopVersionMismatch("18.0.0.363"))
+        assertFalse(desktopVersionMismatch(" 18.0.0.363 "))
+        assertFalse(desktopVersionMismatch(null))
+        assertFalse(desktopVersionMismatch(" "))
+        assertTrue(desktopVersionMismatch("18.0.0.331"))
+        assertTrue(desktopVersionMismatch("18.0.0.364"))
+    }
+
     private val base = "content://${DesktopLayoutArchive.AUTHORITY}/"
     private fun payload(): JSONObject {
         val settings = JSONObject().put("uri", base + "settings?CELLS_RESTORE=true")
@@ -43,6 +54,31 @@ class DesktopLayoutBackupTest {
     private fun rejects(action: () -> Unit) {
         try { action(); fail("Unsafe backup must be rejected") } catch (_: IllegalArgumentException) { }
         catch (_: org.json.JSONException) { }
+    }
+
+    @Test fun liveAndArchivedCardDiagnosticsAgreeWithoutLeakingTitles() {
+        val cursor = MatrixCursor(DesktopFolderSummary.projection + "title")
+        cursor.addRow(arrayOf<Any>(30, 0, 12, 0, 0, 0, 1, 1, "private app"))
+        cursor.addRow(arrayOf<Any>(11, 2, -100, 1, 1, 2, 1, 1, "private folder"))
+        cursor.addRow(arrayOf<Any>(12, 10, -100, 2, 0, 1, 4, 2, "private wide folder"))
+        cursor.addRow(arrayOf<Any>(31, 0, 12, 0, 1, 0, 1, 1, "private app"))
+        cursor.addRow(arrayOf<Any>(13, 10, -100, 2, 2, 3, 2, 2, "private square"))
+        val rows = JSONArray()
+        while (cursor.moveToNext()) {
+            val row = JSONArray()
+            repeat(cursor.columnCount) { row.put(DesktopLayoutArchive.encodeCell(cursor, it)) }
+            rows.put(row)
+        }
+        val data = payload()
+        data.getJSONArray("tables").getJSONObject(1)
+            .put("columns", JSONArray(cursor.columnNames.toList())).put("rows", rows)
+        val summary = DesktopFolderSummary.archive(DesktopLayoutArchive.unwrap(DesktopLayoutArchive.wrap(data)))
+        cursor.moveToPosition(-1)
+        assertEquals("4x6，" + DesktopFolderSummary.live(cursor), summary)
+        assertTrue(summary.contains("普通文件夹1 个，卡片文件夹2 个，其中横向长条1 个"))
+        assertTrue(summary.contains("#12 屏2 (0,1) 4×2 2项"))
+        assertFalse(summary.contains("private"))
+        assertTrue(DesktopFolderSummary.archive(payload()).contains("缺少文件夹布局字段"))
     }
 
     @Test fun archivePreservesSqlValueTypes() {

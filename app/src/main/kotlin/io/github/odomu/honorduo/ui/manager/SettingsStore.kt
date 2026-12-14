@@ -58,12 +58,16 @@ class SettingsStore(val context: Context) {
 
     internal fun saveLauncherGrid(settings: LauncherGridSettings) {
         val bound = checkNotNull(service)
-        val editor = preferences().edit()
+        val local = preferences()
+        val editor = local.edit()
         settings.writeTo(editor)
         check(editor.commit())
-        val remote = bound.getRemotePreferences(Prefs.NAME).edit()
-        settings.writeTo(remote)
-        check(remote.commit())
+        val remote = bound.getRemotePreferences(Prefs.NAME)
+        val enabled = local.getBoolean(Prefs.KEY_ENABLED, Prefs.DEF_ENABLED)
+        val changes = remote.edit().putBoolean(Prefs.KEY_ENABLED, enabled)
+        settings.writeTo(changes)
+        check(changes.commit())
+        check(LauncherGridSettings.read(remote) == settings && remote.getBoolean(Prefs.KEY_ENABLED, !enabled) == enabled)
     }
 
     /** The current values, as the preview should render them. */

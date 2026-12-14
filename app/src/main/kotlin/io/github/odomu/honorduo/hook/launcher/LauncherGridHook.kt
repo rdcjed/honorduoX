@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.RectF
+import android.util.DisplayMetrics
 import android.util.Log
 import android.view.View
 import android.widget.TextView
@@ -23,14 +24,20 @@ internal object LauncherGridHook {
     fun install(module: XposedModule, loader: ClassLoader) {
         if (Application.getProcessName() != LauncherGridSettings.PACKAGE) return
         val preferences = module.getRemotePreferences(Prefs.NAME)
-        if (!preferences.launcherEnabled()) return
+        LauncherGridLog.start(preferences)
+        if (!preferences.launcherEnabled()) {
+            LauncherGridLog.write(module, Log.WARN, "桌面已加载，模块总开关关闭，跳过桌面设置")
+            return
+        }
+        val grids = LauncherGridSettings.read(preferences)
+        LauncherGridLog.write(module, Log.INFO, "桌面启动，桌面网格=${grids.workspace?.storedValue() ?: "系统"}，文件夹网格=${grids.folder?.storedValue() ?: "系统"}")
         runCatching { DockHook.install(module, loader, preferences) }
             .onFailure { Log.w(TAG, "Dock styling unavailable", it) }
         runCatching { WorkspaceGridHook.install(module, loader, preferences) }
-            .onFailure { Log.w(TAG, "Workspace grid unavailable", it) }
-        if (LauncherGridSettings.read(preferences).folder == null) return
+            .onFailure { LauncherGridLog.write(module, Log.WARN, "桌面网格初始化失败", it) }
+        if (grids.folder == null) return
         runCatching { installFolders(module, loader, preferences) }
-            .onFailure { Log.w(TAG, "Using native folders", it) }
+            .onFailure { LauncherGridLog.write(module, Log.WARN, "文件夹网格初始化失败", it) }
     }
 
     private fun installFolders(module: XposedModule, loader: ClassLoader, preferences: SharedPreferences) {
@@ -45,7 +52,14 @@ internal object LauncherGridHook {
         val items = Refl.method(folderInfo, "getShortcutInfoList") ?: error("Folder grid missing items")
         val inDrawer = Refl.method(itemInfo, "isInAllApps") ?: error("Folder grid missing inDrawer")
         val originalLimits = WeakHashMap<Any, IntArray>()
-        var report: String? = null
+        val reported = mutableSetOf<String>()
+        fun report(reason: String) {
+            if (!LauncherGridLog.recording()) return
+            // Measurements change with density, labels and rotation. Bound the
+            // distinct diagnostic messages retained by a long-lived launcher.
+            if (reported.size >= 32 && reason !in reported) reported.clear()
+            if (reported.add(reason)) LauncherGridLog.write(module, Log.INFO, "文件夹网格：$reason")
+        }
 
         module.launcherHook(bind).setId("honorduox-folder-grid").intercept { chain ->
             val target = chain.thisObject
@@ -53,41 +67,44 @@ internal object LauncherGridHook {
             if (target != null && target.javaClass == folder && info != null) {
                 runCatching {
                     originalLimits.remove(target)?.let { limits.write(target, it) }
-                    val grid = LauncherGridSettings.read(preferences).folder
-                    if (grid != null && preferences.launcherEnabled() && target is View &&
-                        LauncherRotation.ready(target) && inDrawer.invoke(info) != true) {
+                    val grid = LauncherGridSettings.readFolder(preferences)
+                    if (grid != null && preferences.launcherEnabled() && target is View && inDrawer.invoke(info) != true) {
+                        if (!LauncherRotation.ready(target)) {
+                            report("竖屏窗口未就绪")
+                            return@runCatching
+                        }
                         val count = (items.invoke(info) as? List<*>)?.size
                         val old = limits.read(target)
-                        val fits = geometry.fits(target, grid)
                         val maxPage = limits.maxPages.getInt(target)
                         val hasCapacity = count != null && maxPage > 0 &&
                             count.toLong() <= grid.columns.toLong() * grid.rows * maxPage
-                        if (fits && hasCapacity && old.all { it > 0 }) {
-                            originalLimits[target] = old
-                            limits.write(target, intArrayOf(grid.columns, grid.rows, grid.columns * grid.rows))
-                        }
-                        val detail = "${grid.storedValue()} fits=$fits capacity=$hasCapacity"
-                        if (detail != report) {
-                            report = detail
-                            Log.i(TAG, "Folder grid $detail")
+                        when {
+                            !hasCapacity -> report("容量不足，沿用系统布局")
+                            old.any { it <= 0 } -> report("原始行列数据未就绪")
+                            geometry.fit(target, grid, ::report) -> {
+                                originalLimits[target] = old
+                                limits.write(target, intArrayOf(grid.columns, grid.rows, grid.columns * grid.rows))
+                                report("已设置 ${grid.storedValue()}")
+                            }
                         }
                     }
                 }.onFailure {
                     originalLimits.remove(target)?.let { original -> runCatching { limits.write(target, original) } }
-                    Log.w(TAG, "Using the system folder grid", it)
+                    report("使用系统布局，${it.javaClass.simpleName}")
                 }
             }
             chain.proceed()
         }
-        installFolderCellSize(module, loader, preferences)
+        installFolderCellSize(module, loader, preferences, geometry)
         installFolderIcons(module, loader, preferences, folder, calculator = checkNotNull(Refl.cls("$pkg.dynamiccells.CellNumCalculator", loader)))
-        Log.i(TAG, "Folder grid available")
+        LauncherGridLog.write(module, Log.INFO, "文件夹网格已加载")
     }
 
     private fun installFolderCellSize(
         module: XposedModule,
         loader: ClassLoader,
         preferences: SharedPreferences,
+        geometry: FolderGeometry,
     ) {
         val pkg = LauncherGridSettings.PACKAGE
         val calculator = checkNotNull(Refl.cls("$pkg.dynamiccells.CellNumCalculator", loader))
@@ -101,7 +118,7 @@ internal object LauncherGridHook {
             module.launcherHook(method).setId("honorduox-folder-$name").intercept { chain ->
                 val original = chain.proceed()
                 if (original !is Number || !preferences.launcherEnabled()) return@intercept original
-                val grid = LauncherGridSettings.read(preferences).folder
+                val grid = LauncherGridSettings.readFolder(preferences)
                 val context = runCatching { active.invoke(null) as? Context }.getOrNull()
                 val target = chain.thisObject
                 val size = if (grid != null && context != null && context.resources.isPhonePortrait() && target != null) {
@@ -109,7 +126,8 @@ internal object LauncherGridHook {
                     val horizontal = name == "getFolderCellWidth"
                     val available = if (horizontal) metrics.widthPixels * 0.88f / grid.columns
                         else metrics.heightPixels * 0.70f / grid.rows
-                    FolderGridSizing.cellSize(original.toFloat(), available)
+                    val measured = geometry.cellLimit(metrics, grid, horizontal)
+                    FolderGridSizing.cellSize(original.toFloat(), minOf(available, measured))
                 } else return@intercept original
                 if (method.returnType == Int::class.javaPrimitiveType) size.toInt() else size
             }
@@ -140,7 +158,7 @@ internal object LauncherGridHook {
             val metrics = chain.thisObject
             if (owner?.javaClass == folder && icon != null && metrics != null &&
                 preferences.launcherEnabled() && LauncherRotation.ready(icon) &&
-                LauncherGridSettings.read(preferences).folder != null
+                LauncherGridSettings.readFolder(preferences) != null
             ) {
                 runCatching {
                     val width = (cellWidth.invoke(metrics) as Number).toInt()
@@ -204,7 +222,7 @@ internal object LauncherGridHook {
         if (rectangle.returnType != RectF::class.java) return
         module.launcherHook(rectangle).setId("honorduox-folder-animation-fit").intercept { chain ->
             val result = chain.proceed()
-            if (result is RectF && preferences.launcherEnabled() && LauncherGridSettings.read(preferences).folder != null) {
+            if (result is RectF && preferences.launcherEnabled() && LauncherGridSettings.readFolder(preferences) != null) {
                 runCatching {
                     val params = parameter.get(chain.thisObject) ?: return@runCatching
                     val icon = target.invoke(params) as? View ?: return@runCatching
@@ -263,20 +281,77 @@ internal object LauncherGridHook {
         private val desiredHeight: Method,
         private val widthGap: Method,
         private val heightGap: Method,
+        private val updateCellSize: Method?,
     ) {
-        fun fits(folder: Any, grid: LauncherGrid): Boolean {
-            val page = currentPage.invoke(folder) as? View ?: return false
-            val size = windowSize.invoke(folder) as? IntArray ?: return false
+        // The launcher asks the same calculator for subsequent pages, icon
+        // sizing and the open animation. Keep them on the measured cell budget.
+        private data class Budget(
+            val grid: LauncherGrid, val width: Int, val height: Int, val dpi: Int,
+            val cellWidth: Int, val cellHeight: Int,
+        )
+
+        private var budget: Budget? = null
+
+        fun cellLimit(metrics: DisplayMetrics, grid: LauncherGrid, horizontal: Boolean): Float {
+            val cap = budget ?: return Float.POSITIVE_INFINITY
+            if (cap.grid != grid || cap.width != metrics.widthPixels || cap.height != metrics.heightPixels ||
+                cap.dpi != metrics.densityDpi
+            ) return Float.POSITIVE_INFINITY
+            return (if (horizontal) cap.cellWidth else cap.cellHeight).toFloat()
+        }
+
+        fun fit(folder: View, grid: LauncherGrid, report: (String) -> Unit): Boolean {
+            val page = currentPage.invoke(folder) as? View
+            val size = windowSize.invoke(folder) as? IntArray
+            if (page == null || size == null || size.size < 2 || size[0] <= 0 || size[1] <= 0) {
+                report("文件夹页面或窗口未就绪，沿用系统布局")
+                return false
+            }
             val widthOverhead = folderWidth.int(folder) - desiredWidth.int(page) + page.paddingLeft + page.paddingRight
             val heightOverhead = folderHeight.int(folder) - desiredHeight.int(page) + page.paddingTop + page.paddingBottom
-            return grid.fits(
-                availableWidth = size[0] - widthOverhead.coerceAtLeast(0),
-                availableHeight = size[1] - heightOverhead.coerceAtLeast(0),
-                cellWidth = cellWidth.int(page),
-                cellHeight = cellHeight.int(page),
-                columnGap = widthGap.int(page).coerceAtLeast(0),
-                rowGap = heightGap.int(page).coerceAtLeast(0),
-            )
+            val width = size[0] - widthOverhead.coerceAtLeast(0)
+            val height = size[1] - heightOverhead.coerceAtLeast(0)
+            val gapX = widthGap.int(page).coerceAtLeast(0)
+            val gapY = heightGap.int(page).coerceAtLeast(0)
+            val beforeX = cellWidth.int(page)
+            val beforeY = cellHeight.int(page)
+            if (grid.fits(width, height, beforeX, beforeY, gapX, gapY)) return true
+
+            val maxX = FolderGridSizing.cellLimit(width, grid.columns, gapX)
+            val maxY = FolderGridSizing.cellLimit(height, grid.rows, gapY)
+            val metrics = folder.resources.displayMetrics
+            val detail = "可用 ${width}×$height，原格 ${beforeX}×$beforeY，间距 $gapX/$gapY，上限 ${maxX}×$maxY"
+            if (maxX < 40 * metrics.density || maxY < 56 * metrics.density) {
+                report("可用空间不足，$detail，沿用系统布局")
+                return false
+            }
+            val refresh = updateCellSize ?: run {
+                report("桌面不支持刷新单格尺寸，$detail")
+                return false
+            }
+            val previous = budget
+            budget = Budget(grid, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, maxX, maxY)
+            var fits = false
+            try {
+                // Refresh the existing page AND its shortcut container before
+                // bind assigns item coordinates. Never rebind a populated folder.
+                refresh.invoke(page)
+                val x = cellWidth.int(page)
+                val y = cellHeight.int(page)
+                fits = grid.fits(width, height, x, y, gapX, gapY)
+                val outcome = when {
+                    fits -> "已自适应"
+                    x <= 0 || y <= 0 -> "单格尺寸未就绪，沿用系统布局"
+                    else -> "调整后空间仍不足，沿用系统布局"
+                }
+                report("$outcome，$detail，实际 ${x}×$y")
+                return fits
+            } finally {
+                if (!fits) {
+                    budget = previous
+                    runCatching { refresh.invoke(page) }
+                }
+            }
         }
 
         private fun Method.int(target: Any) = invoke(target) as Int
@@ -294,6 +369,7 @@ internal object LauncherGridHook {
                     Refl.method(cell, "getDesiredHeight") ?: return null,
                     Refl.method(cell, "getWidthGap") ?: return null,
                     Refl.method(cell, "getHeightGap") ?: return null,
+                    Refl.method(cell, "updateCellSize"),
                 )
             }
         }

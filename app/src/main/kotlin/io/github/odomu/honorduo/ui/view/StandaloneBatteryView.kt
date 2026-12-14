@@ -27,6 +27,10 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
     var showNumber = true
     var foreground = Color.BLACK
 
+    val batteryInkRight: Float
+        get() = if (vertical) width * (VERTICAL_WIDTH_DP - BODY_INSET) / VERTICAL_WIDTH_DP
+            else width * (30f - TIP_INSET) / 30f
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
         textAlign = Paint.Align.CENTER
@@ -55,11 +59,11 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
             scale(scaleX, scaleY)
             paint.color = foreground
             if (vertical) {
-                body.set(0.75f, 3f, designW - 0.75f, designH - 0.75f)
+                body.set(BODY_INSET, 3f, designW - BODY_INSET, designH - 0.75f)
                 drawRoundRect(designW / 2f - 2.6f, 0.4f, designW / 2f + 2.6f, 2.1f, 0.8f, 0.8f, paint)
             } else {
                 body.set(0.75f, 0.75f, designW - 3f, designH - 0.75f)
-                drawRoundRect(designW - 2.3f, designH / 2f - 2.5f, designW - 0.3f, designH / 2f + 2.5f, 1f, 1f, paint)
+                drawRoundRect(designW - 2.3f, designH / 2f - 2.5f, designW - TIP_INSET, designH / 2f + 2.5f, 1f, 1f, paint)
             }
             paint.color = GlyphInk.withAlpha(fill, 68)
             drawRoundRect(body, radius, radius, paint)
@@ -105,6 +109,8 @@ internal class StandaloneBatteryView(context: Context) : View(context) {
     }
 
     companion object {
+        private const val BODY_INSET = 0.75f
+        private const val TIP_INSET = 0.3f
         const val VERTICAL_WIDTH_DP = 15
         const val VERTICAL_HEIGHT_DP = 26
     }

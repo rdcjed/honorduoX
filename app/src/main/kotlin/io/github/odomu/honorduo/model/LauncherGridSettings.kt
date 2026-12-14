@@ -39,16 +39,16 @@ internal data class LauncherGridSettings(
         val workspaceColumns = 4..6
         val workspaceRows = 6..8
 
-        fun read(preferences: SharedPreferences): LauncherGridSettings {
-            fun readValue(key: String, columns: IntRange, rows: IntRange): LauncherGrid? {
-                val value = runCatching { preferences.getString(key, null) }.getOrNull()
-                return parse(value, columns, rows)
-            }
-            return LauncherGridSettings(
-                folder = readValue(KEY_FOLDER, folderColumns, folderRows),
-                workspace = readValue(KEY_WORKSPACE, workspaceColumns, workspaceRows),
-            )
-        }
+        fun readWorkspace(preferences: SharedPreferences): LauncherGrid? =
+            parse(runCatching { preferences.getString(KEY_WORKSPACE, null) }.getOrNull(), workspaceColumns, workspaceRows)
+
+        fun readFolder(preferences: SharedPreferences): LauncherGrid? =
+            parse(runCatching { preferences.getString(KEY_FOLDER, null) }.getOrNull(), folderColumns, folderRows)
+
+        fun read(preferences: SharedPreferences) = LauncherGridSettings(
+            folder = readFolder(preferences),
+            workspace = readWorkspace(preferences),
+        )
 
         fun parse(value: String?, columns: IntRange, rows: IntRange): LauncherGrid? {
             val columnCount = value?.substringBefore('x')?.toIntOrNull() ?: return null

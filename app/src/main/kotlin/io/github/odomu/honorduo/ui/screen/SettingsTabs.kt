@@ -648,7 +648,7 @@ internal fun LazyListScope.aboutTab(
             LauncherIconEntry(rowMargin)
             ArrowPreference(
                 title = stringResource(R.string.log_viewer_title),
-                summary = stringResource(R.string.log_viewer_summary),
+                summary = stringResource(if (repository.getDebugLog()) R.string.log_viewer_recording else R.string.log_viewer_summary),
                 insideMargin = rowMargin,
                 onClick = onOpenLogs,
             )

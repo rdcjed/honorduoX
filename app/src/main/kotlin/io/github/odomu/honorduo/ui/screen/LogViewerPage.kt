@@ -92,6 +92,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -183,24 +184,17 @@ internal fun LogViewerPage(
 
     val contextGetStringExport = stringResource(R.string.log_export_copied)
 
-    // Only capture when "record" is explicitly enabled:
-    // 1. Off by default: shows a clear prompt directing the user to start recording.
-    // 2. Turning recording on seeds the page once and streams incremental appends.
-    // 3. Turning recording off stops following, but leaves the captured lines in the
-    //    buffer untouched so the user can inspect or export them.
+    // History is available even when recording is off. Only live updates need polling.
     LaunchedEffect(recording) {
-        if (!recording) {
-            isLoading = false
-            return@LaunchedEffect
-        }
-        if (logs.isEmpty()) {
-            isLoading = true
-            isTruncated = false
-            val snapshot = withContext<LogReadResult>(Dispatchers.IO) { readSnapshot(context) }
-            lastOffset = snapshot.newSize
-            logs.addAll(snapshot.lines)
-            isLoading = false
-        }
+        isLoading = logs.isEmpty()
+        LogManager.awaitAppEvents()
+        val snapshot = withContext(Dispatchers.IO) { readSnapshot(context) }
+        lastOffset = snapshot.newSize
+        logs.clear()
+        logs.addAll(snapshot.lines)
+        isTruncated = false
+        isLoading = false
+        if (!recording) return@LaunchedEffect
 
         while (isActive) {
             delay(1000.milliseconds)
@@ -263,8 +257,13 @@ internal fun LogViewerPage(
                     // Quick Action 1: Export Logs
                     IconButton(
                         onClick = {
+                            val level = currentLevel
+                            val query = searchQuery
                             scope.launch {
+                                LogManager.awaitAppEvents()
                                 val file = withContext(Dispatchers.IO) {
+                                    val lines = readSnapshot(context).lines.filter { it.matchesFilter(level, query) }
+                                    if (lines.isEmpty()) return@withContext null
                                     val directory =
                                         File(context.cacheDir, "logs").apply { mkdirs() }
                                     val stamp = SimpleDateFormat(
@@ -272,8 +271,12 @@ internal fun LogViewerPage(
                                         Locale.ROOT
                                     ).format(Date())
                                     File(directory, "${Prefs.TAG}_Log_$stamp.txt").apply {
-                                        writeText(filteredLogs.joinToString("\n"), Charsets.UTF_8)
+                                        writeText(lines.joinToString("\n"), Charsets.UTF_8)
                                     }
+                                }
+                                if (file == null) {
+                                    showMessage(context.getString(R.string.log_no_search_results))
+                                    return@launch
                                 }
                                 val uri = FileProvider.getUriForFile(
                                     context,
@@ -344,6 +347,7 @@ internal fun LogViewerPage(
             onConfirm = {
                 showClearConfirmation = false
                 scope.launch(Dispatchers.IO) {
+                    LogManager.awaitAppEvents()
                     LogManager.clearLogs(context)
                     lastOffset = 0L
                     withContext(Dispatchers.Main) {
@@ -366,6 +370,34 @@ internal fun LogViewerPage(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = stringResource(R.string.log_record_title),
+                        summary = stringResource(
+                            if (recording) R.string.log_record_active else R.string.log_record_inactive,
+                            logs.size,
+                        ),
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        checked = recording,
+                        onCheckedChange = { next ->
+                            repository.setDebugLog(next)
+                            if (next) {
+                                // Old filters could hide both the start and the grid events.
+                                searchQuery = ""
+                                if (currentLevel != Prefs.LOG_LEVEL_OFF) {
+                                    currentLevel = Prefs.LOG_LEVEL_OFF
+                                    repository.setLogFilter(currentLevel)
+                                }
+                            }
+                            LogManager.recordAppEvent(context, context.getString(
+                                if (next) R.string.log_record_started else R.string.log_record_stopped,
+                            ))
+                            recording = next
+                            initialScrollDone = false
+                        },
+                    )
+                }
+
                 // Unified Capsule Search Bar
                 Box(
                     modifier = Modifier
@@ -429,9 +461,7 @@ internal fun LogViewerPage(
                     }
                 }
 
-                // Fixed Log Level Filter Tabs. The record switch sits to the left of
-                // "All": it is the one control that changes what gets written, not what
-                // gets shown, so it stays out of the filter run.
+                // These filters only affect display and export.
                 val levelTabs = listOf(
                     stringResource(R.string.log_all) to Prefs.LOG_LEVEL_OFF,
                     stringResource(R.string.log_level_label_debug) to Prefs.LOG_LEVEL_DEBUG,
@@ -444,32 +474,6 @@ internal fun LogViewerPage(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
-                        onClick = {
-                            val next = !recording
-                            recording = next
-                            // The toggle owns the debug log only; the stream restarts
-                            // by itself because `recording` is its key. The filter tabs
-                            // stay where the user left them.
-                            repository.setDebugLog(next)
-                            if (next) LogManager.recordingStarted(context, context.getString(R.string.log_record_started))
-                        },
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_lucide_record),
-                            contentDescription = stringResource(
-                                if (recording) R.string.log_record_off else R.string.log_record_on,
-                            ),
-                            tint = if (recording) {
-                                Color(0xFFE53935)
-                            } else {
-                                MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
                     LazyRow(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -530,7 +534,7 @@ internal fun LogViewerPage(
                     ) {
                         Text(
                             text = when {
-                                searchQuery.isNotEmpty() -> stringResource(R.string.log_no_search_results)
+                                searchQuery.isNotEmpty() || logs.isNotEmpty() -> stringResource(R.string.log_no_search_results)
                                 !recording -> stringResource(R.string.log_not_recording)
                                 else -> stringResource(R.string.log_empty)
                             },

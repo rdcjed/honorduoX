@@ -519,13 +519,13 @@ internal object StatusBarRowManager {
         if (a.screenshotSignal) signal.translationY = 0f
         signal.host = row.state
         val rowHeight = row.row.height
-        val reading = IntArray(2)
+        val reading = row.signalLevels
         OutSignalRenderer.outSignalLevels(
             a.dataSimOnly, row.state.mobileLevel,
             row.state.slotLevels, StatusState.sDataSlot, row.state.sims, reading,
         )
         // Each card's icon name states its level, even when telephony cannot answer.
-        val native = nativeSlotLevels(row.container)
+        val native = nativeSlotLevels(row.container, row.nativeLevels)
         if (native != null && native.size >= 2) {
             // "Data SIM only" still means one row: reading the cards must not quietly
             // undo it by putting the second card back.
@@ -541,10 +541,8 @@ internal object StatusBarRowManager {
             }
         }
         // Per-card types; an unanswered card borrows the sampled type so no label goes blank.
-        if (reading[1] >= 0 && (if (a.screenshotSignal) a.hideSim2 else !a.showSim2)) {
-            reading[1] = -1
-        }
-        val fallback = StatusState.sMobileType.ifEmpty { null }
+        reading[1] = a.secondaryReading(reading[1])
+        val fallback = StatusState.sMobileType.ifEmpty { row.state.mobileType.ifEmpty { null } }
         val dataSlot = StatusState.sDataSlot.coerceIn(0, row.state.slotTypes.size - 1)
         val slots = row.state.slotLevels
         val dual = reading[1] >= 0
@@ -555,8 +553,9 @@ internal object StatusBarRowManager {
             else -> dataSlot
         }
         val showType = !a.typeHideOnWifi || row.state.wifiLevel < 1
-        signal.type = if (showType) row.state.slotTypes[firstSlot].ifEmpty { fallback } else null
-        signal.type2 = if (showType && dual && !a.dataSimOnly) row.state.slotTypes[1].ifEmpty { fallback } else null
+        val labelSlot = if (a.outsideDots() && dual) dataSlot else firstSlot
+        signal.type = if (showType) row.state.slotTypes[labelSlot].ifEmpty { fallback } else null
+        signal.type2 = if (showType && dual && !a.outsideDots()) row.state.slotTypes[1].ifEmpty { fallback } else null
         signal.activityRow = SignalActivity.row(
             a.screenshotSignal && StatusState.sMobileDataEnabled,
             StatusState.sDataSlot, firstSlot, dual,
@@ -603,15 +602,13 @@ internal object StatusBarRowManager {
      *
      * Answered in the module's own 0..4 scale.
      */
-    private fun nativeSlotLevels(root: View): IntArray? {
+    private fun nativeSlotLevels(root: View, levels: IntArray): IntArray? {
         if (!StatusBarIconManager.idsResolved || StatusBarIconManager.mobileGroupId == 0) return null
         val group = root.findViewById<ViewGroup>(StatusBarIconManager.mobileGroupId)
             ?: StatusBarIconManager.contentsViewGroup?.findViewById(StatusBarIconManager.mobileGroupId)
             ?: return null
-        val count = minOf(group.childCount, StatusState.SIM_SLOTS)
-        if (count < 2) return null
-        val levels = IntArray(count)
-        for (i in 0 until count) {
+        if (group.childCount < levels.size) return null
+        for (i in levels.indices) {
             val card = group.getChildAt(i) as? ViewGroup ?: return null
             levels[i] = levelOfCard(card) ?: return null
         }
@@ -1328,6 +1325,9 @@ internal object StatusBarRowManager {
         var nativeBatteryTint = 0
         var bar: BatteryBar? = null
         var signal: OutSignalView? = null
+        // Main-thread scratch buffers. Both readers overwrite every slot before use.
+        val signalLevels = IntArray(StatusState.SIM_SLOTS)
+        val nativeLevels = IntArray(StatusState.SIM_SLOTS)
         var perf: PerfLabel? = null
         var leftReadouts: LinearLayout? = null
 

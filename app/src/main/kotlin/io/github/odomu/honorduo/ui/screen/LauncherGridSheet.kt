@@ -22,6 +22,8 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.libxposed.service.XposedService
 import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.BuildConfig
+import io.github.odomu.honorduo.log.LogManager
 import io.github.odomu.honorduo.model.LauncherGrid
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.ModuleSettings
@@ -128,7 +130,7 @@ internal fun LauncherGridSheet(
                 Card(Modifier.fillMaxWidth()) {
                     DecorControls(settings, update).Dock()
                 }
-                DesktopLayoutControls(working) { working = it }
+                DesktopLayoutControls(working, repository) { working = it }
                 message?.let { Text(stringResource(it), style = MiuixTheme.textStyles.footnote1) }
                 if (service == null) {
                     Text(stringResource(R.string.launcher_grid_framework_required), style = MiuixTheme.textStyles.footnote1)
@@ -164,6 +166,10 @@ internal fun LauncherGridSheet(
                         colors = ButtonDefaults.buttonColorsPrimary(),
                         enabled = !working,
                         onClick = {
+                            if (!settings.enabled) {
+                                message = R.string.launcher_grid_module_disabled
+                                return@Button
+                            }
                             working = true
                             message = null
                             val settings = LauncherGridSettings(
@@ -172,11 +178,20 @@ internal fun LauncherGridSheet(
                             )
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        repository.saveLauncherGrid(settings)
-                                        val launcher = LauncherGridSettings.PACKAGE
-                                        runRootCommand("if pidof $launcher >/dev/null; then killall -TERM $launcher; fi")
+                                    val recording = repository.getDebugLog()
+                                    fun record(message: String) {
+                                        if (recording) LogManager.recordAppEvent(context, message)
                                     }
+                                    runCatching {
+                                        val launcher = LauncherGridSettings.PACKAGE
+                                        val inScope = launcher in service.scope
+                                        record("HonorDuoX ${BuildConfig.VERSION_NAME} 申请应用网格，桌面作用域=$inScope，" +
+                                            "桌面=${settings.workspace?.storedValue() ?: "系统"}，文件夹=${settings.folder?.storedValue() ?: "系统"}")
+                                        check(inScope)
+                                        repository.saveLauncherGrid(settings)
+                                        val status = runRootCommand("if pidof $launcher >/dev/null; then killall -TERM $launcher && echo requested; else echo absent; fi")
+                                        record(if (status.endsWith("requested")) "已写入网格并请求重启桌面" else "已写入网格，等待桌面进程启动")
+                                    }.onFailure { record("应用桌面网格失败：${it.javaClass.simpleName}") }
                                 }
                                 working = false
                                 message = if (result.isSuccess) R.string.launcher_grid_applied

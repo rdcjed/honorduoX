@@ -28,8 +28,8 @@ android {
         minSdk = 29
         //noinspection TargetSdkVersionUpdate
         targetSdk = 37
-        versionCode = tagVersionCode ?: 10220
-        versionName = tagVersionName ?: "1.2.20"
+        versionCode = tagVersionCode ?: 10221
+        versionName = tagVersionName ?: "1.2.21"
 
         buildConfigField("String", "REPO_SLUG", "\"$repoSlug\"")
     }

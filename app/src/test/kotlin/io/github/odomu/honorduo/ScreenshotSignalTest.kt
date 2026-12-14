@@ -19,6 +19,76 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenshotSignalTest {
+    @Test fun outsideDotsShowOneBottomAlignedLabelAndRespectHideSecondary() {
+        val settings = ModuleSettings.defaults().apply {
+            enabled = true
+            mergeIcons = false
+            screenshotSignal = false
+            signalMode = Prefs.SIGNAL_OUT_RING
+            stackedSignal = true
+            stackStyle = Prefs.STACK_STYLE_DOTS
+            showSim2 = false
+            hideSim2 = false
+            dataSimOnly = false
+            hideNetType = false
+            mobileTypeMode = Prefs.MOBILE_TYPE_OFF // author preset relies on the native badge
+            showMobileActivity = false
+        }
+        for (columns in 4..5) {
+            settings.signalColumns = columns
+            val a = StatusAppearance(settings)
+            assertTrue(a.outsideDots())
+            val compactHeight = OutSignalRenderer.outSignalHeight(a, 13, 2.65f, true)
+            assertTrue(compactHeight in 24..28)
+            assertTrue(OutSignalRenderer.outSignalHeight(a, 13, 2.65f, false) < compactHeight)
+            assertEquals(3, a.secondaryReading(3))
+            assertEquals(-1, a.secondaryReading(-1))
+            assertTrue(a.labelInReading())
+            assertFalse(a.standaloneType())
+            val h = 120
+            val w = OutSignalRenderer.outSignalWidth(h, a, "5G", "4G", true)
+            val bars = OutSignalRenderer.outSignalWidth(h, a, null, null, true)
+            assertTrue(w > bars)
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            assertTrue(OutSignalRenderer.drawOutSignal(Canvas(bitmap), w, h, 4, a.secondaryReading(3),
+                Color.BLACK, a, "5G", "4G"))
+            fun ink(left: Int, right: Int, top: Int, bottom: Int) = (top until bottom).any { y ->
+                (left until right).any { x -> Color.alpha(bitmap.getPixel(x, y)) > 0 }
+            }
+            assertEquals(w, OutSignalRenderer.outSignalWidth(h, a, "5G", "5G-A", true))
+            assertFalse(ink(0, w - bars, 0, h / 3))
+            assertTrue(ink(0, w - bars, h / 2, h))
+            assertTrue(ink(0, w - bars, h - 5, h))
+            assertTrue(ink(w - bars, w, h - 8, h))
+            settings.hideSim2 = true
+            assertEquals(-1, StatusAppearance(settings).secondaryReading(3))
+            settings.hideSim2 = false
+            assertEquals(3, StatusAppearance(settings).secondaryReading(3))
+        }
+        settings.hideNetType = true
+        assertFalse(StatusAppearance(settings).labelInReading())
+        settings.dataSimOnly = true
+        assertEquals(-1, StatusAppearance(settings).secondaryReading(4))
+    }
+
+    @Test fun outsideDotsRespectExistingModuleLabelPlacement() {
+        val settings = ModuleSettings.defaults().apply {
+            enabled = true
+            mergeIcons = false
+            signalMode = Prefs.SIGNAL_OUT_RING
+            stackedSignal = true
+            stackStyle = Prefs.STACK_STYLE_DOTS
+            mobileTypeMode = Prefs.MOBILE_TYPE_OUT_RING
+            stackLabel = Prefs.STACK_LABEL_BESIDE
+        }
+        assertTrue(StatusAppearance(settings).stackTypeShown())
+        settings.stackLabel = Prefs.STACK_LABEL_ALONE
+        assertFalse(StatusAppearance(settings).stackTypeShown())
+        assertTrue(StatusAppearance(settings).labelInReading())
+        settings.stackedSignal = false
+        assertFalse(StatusAppearance(settings).outsideDots())
+    }
+
     @Test
     fun dataArrowsAreDrawnOnlyAboveSelectedRow() {
         val a = StatusAppearance(ModuleSettings.defaults().apply { screenshotSignal = true })

@@ -373,11 +373,12 @@ class StatusPreviewView @JvmOverloads constructor(
             if (slots == null) 0 else slots.count { it >= 0 }, reading,
         )
         if (reading[0] < 0) reading[0] = 0
+        reading[1] = a.secondaryReading(reading[1])
 
         // Same two steps the status bar takes: the setting, in dp, resolved against the density, then the reference aspect.
         val dual = reading[1] >= 0
         val type = mobileType.takeIf { a.labelInReading() && it.isNotEmpty() }
-        val type2 = if (dual) type else null
+        val type2 = if (dual && !a.outsideDots()) type else null
         var hostHeight = OutSignalRenderer.outSignalHeight(a, a.outSignalSize, density, dual)
         if (!a.screenshotSignal && a.stackStyle == Prefs.STACK_STYLE_ROWS && dual) {
             hostHeight = Math.round(hostHeight * 1.3f)

@@ -538,6 +538,22 @@ class StatusAppearance(c: ModuleSettings) {
         (screenshotSignal || (signalOutOfRing && stackedSignal) ||
             (!glyph && (hasRingPart(Prefs.PART_MOBILE) || hasRingPart(Prefs.PART_SIM_1) || hasRingPart(Prefs.PART_SIM_2))))
 
+    /** Explicit outside dots are independent of the two in-ring component switches. */
+    fun outsideDots(): Boolean = showMobileIndicator && !screenshotSignal &&
+        signalOutOfRing && stackedSignal && stackStyle == Prefs.STACK_STYLE_DOTS
+
+    fun secondaryReading(level: Int): Int = when {
+        dataSimOnly -> -1
+        outsideDots() || screenshotSignal -> if (hideSim2) -1 else level
+        showSim2 -> level
+        else -> -1
+    }
+
+    // Replacing the native signal also removes its network badge. Restore it on
+    // the left when there is no separate module label (e.g. legacy presets).
+    private fun replaceNativeType(): Boolean =
+        (screenshotSignal || (outsideDots() && !typeInRing)) && showMobileIndicator && !hideNetType
+
     /**
      * Whether the stacked reading draws the per-card network type.
      *
@@ -555,11 +571,11 @@ class StatusAppearance(c: ModuleSettings) {
      * needs both to size its own box, and the standalone label must not be mounted on
      * top of either.
      */
-    fun labelInReading(): Boolean = screenshotSignal || (stackedOut() && typeOutOfRing)
+    fun labelInReading(): Boolean = screenshotSignal || (stackedOut() && typeOutsideGlyph())
 
     fun standaloneType(): Boolean = typeOutOfRing && !labelInReading()
 
-    fun typeOutsideGlyph(): Boolean = typeOutOfRing || (screenshotSignal && showMobileIndicator && !hideNetType)
+    fun typeOutsideGlyph(): Boolean = typeOutOfRing || replaceNativeType()
 
     /**
      * Whether the system's own mobile-signal group has to be hidden, which is exactly

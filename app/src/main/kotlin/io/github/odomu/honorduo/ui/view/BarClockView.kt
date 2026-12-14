@@ -63,8 +63,15 @@ internal class BarClockView(context: Context) : View(context) {
         private var lunarGap = 0f
         private var rowGap = 0f
 
-        var timeInkLeft: Float? = null
+        /** Left edge of the entire clock block, including both independently centred rows. */
+        var blockInkLeft: Float = Float.POSITIVE_INFINITY
             private set
+
+        private fun includeTextLeft(text: String, x: Float) {
+            if (text.isEmpty() || x >= blockInkLeft) return
+            paint.getTextBounds(text, 0, text.length, bounds)
+            if (!bounds.isEmpty) blockInkLeft = minOf(blockInkLeft, x + bounds.left)
+        }
 
         private var timeSize = 0f
         private var lineSize = 0f
@@ -87,8 +94,7 @@ internal class BarClockView(context: Context) : View(context) {
          */
         private fun drawTimeAt(canvas: Canvas, x: Float, baseline: Float, inkFallback: Int) {
             if (time.isEmpty()) return
-            paint.getTextBounds(time, 0, time.length, bounds)
-            timeInkLeft = x + bounds.left
+            includeTextLeft(time, x)
             val timeInk = if (timeColor != Prefs.DEF_COLOR_CLOCK) timeColor else inkFallback
             var cursor = x
             for (i in time.indices) {
@@ -376,7 +382,7 @@ internal class BarClockView(context: Context) : View(context) {
         private fun wordGap(size: Float): Float = size * BarClockManager.BAR_CLOCK_WORD_GAP
 
         override fun onDraw(canvas: Canvas) {
-            timeInkLeft = null
+            blockInkLeft = Float.POSITIVE_INFINITY
             if (time.isEmpty() || timeSize <= 0f) return
             paint.typeface = GlyphInk.typefaceFor(weight)
             val currentInk = ink
@@ -398,6 +404,7 @@ internal class BarClockView(context: Context) : View(context) {
                 when {
                     vectorWeather() -> {
                         val iconSz = sz * RectGeometry.WEATHER_ICON_SCALE
+                        blockInkLeft = minOf(blockInkLeft, x)
                         WeatherIconDrawer.drawWeatherIcon(
                             canvas, WeatherIconDrawer.parseWeatherType(weatherCondition),
                             x, inkCentre - iconSz * 0.5f, iconSz, wtDrawColor,
@@ -408,12 +415,14 @@ internal class BarClockView(context: Context) : View(context) {
                         // A glyph sits on the text baseline, so it needs no centring of
                         // its own: the font's own metrics place it beside the numbers.
                         val glyph = WeatherIconDrawer.glyphFor(weatherCondition)
+                        includeTextLeft(glyph, x)
                         paint.color = wtDrawColor
                         canvas.drawText(glyph, x, yBaseline, paint)
                         x += paint.measureText(glyph) + sz * 0.25f
                     }
                 }
                 paint.color = wtDrawColor
+                includeTextLeft(txt, x)
                 canvas.drawText(txt, x, yBaseline, paint)
                 return x + paint.measureText(txt)
             }
@@ -452,9 +461,6 @@ internal class BarClockView(context: Context) : View(context) {
             // Each row is centred in the box on its own, so a row that lost a piece
             // stays centred instead of hanging off the left; the two offsets nudge a
             // row away from that centred position rather than setting its origin.
-            // Each row is centred in the box on its own, so a row that lost a piece
-            // stays centred instead of hanging off the left; the two offsets nudge a
-            // row away from that centred position rather than setting its origin.
             // A capsule animation can shrink the clock's box for a frame or two. Centring
             // a taller block in a shorter box pushed the first row above the bar's top
             // edge, where the window clipped it. The block is centred only while it fits;
@@ -474,11 +480,13 @@ internal class BarClockView(context: Context) : View(context) {
                     val baseline = rowTop - run { paint.getFontMetrics(fontMetrics); fontMetrics.ascent }
                     if (date.isNotEmpty()) {
                         paint.color = dtDrawColor
+                        includeTextLeft(date, x)
                         canvas.drawText(date, x, baseline, paint)
                         x += paint.measureText(date) + wordStep
                     }
                     if (weekday.isNotEmpty()) {
                         paint.color = wkDrawColor
+                        includeTextLeft(weekday, x)
                         canvas.drawText(weekday, x, baseline, paint)
                         x += paint.measureText(weekday) + wordStep
                     }
@@ -532,6 +540,7 @@ internal class BarClockView(context: Context) : View(context) {
                         val timeCentre = timeBaseline + (bounds.top + bounds.bottom) * 0.5f
                         paint.textSize = lineSize
                         paint.getTextBounds(lunar, 0, lunar.length, bounds)
+                        if (!bounds.isEmpty) blockInkLeft = minOf(blockInkLeft, x + bounds.left)
                         val lunarBaseline = timeCentre - (bounds.top + bounds.bottom) * 0.5f
                         paint.color = lnDrawColor
                         canvas.drawText(lunar, x, lunarBaseline, paint)
@@ -559,16 +568,19 @@ internal class BarClockView(context: Context) : View(context) {
                     val baseline = rowTop - run { paint.getFontMetrics(fontMetrics); fontMetrics.ascent }
                     if (date.isNotEmpty()) {
                         paint.color = dtDrawColor
+                        includeTextLeft(date, x)
                         canvas.drawText(date, x, baseline, paint)
                         x += paint.measureText(date) + (if (lunar.isNotEmpty()) dateLunarGap else wordStep)
                     }
                     if (lunar.isNotEmpty()) {
                         paint.color = lnDrawColor
+                        includeTextLeft(lunar, x)
                         canvas.drawText(lunar, x, baseline, paint)
                         x += paint.measureText(lunar) + wordStep
                     }
                     if (weekday.isNotEmpty()) {
                         paint.color = wkDrawColor
+                        includeTextLeft(weekday, x)
                         canvas.drawText(weekday, x, baseline, paint)
                     }
                 }

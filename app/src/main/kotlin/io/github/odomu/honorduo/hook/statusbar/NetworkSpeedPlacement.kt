@@ -2,6 +2,7 @@ package io.github.odomu.honorduo.hook.statusbar
 
 import android.graphics.Canvas
 import android.graphics.ColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -13,7 +14,37 @@ import android.view.ViewTreeObserver
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.ui.view.GlyphView
+import io.github.odomu.honorduo.ui.view.StandaloneBatteryView
 import java.lang.ref.WeakReference
+
+/** Maps the painted edge to the overlay, including scaling of the view and its parents. */
+internal class SpeedAnchor {
+    private val transform = Matrix()
+    private val point = FloatArray(2)
+    private val bounds = Rect()
+
+    fun edgeX(host: View, anchor: View, position: Int): Float {
+        val x = when (position) {
+            Prefs.NETWORK_SPEED_LEFT_TOP -> if (anchor is TextView) {
+                BarClockManager.blockInkLeft(anchor, bounds)
+            } else anchor.paddingLeft.toFloat()
+            Prefs.NETWORK_SPEED_RIGHT_TOP -> when (anchor) {
+                is StandaloneBatteryView -> anchor.batteryInkRight
+                is GlyphView -> anchor.batteryInkRight.takeIf { it > 0f } ?: anchor.width.toFloat()
+                else -> (anchor.width - anchor.paddingRight).toFloat()
+            }
+            else -> anchor.width / 2f
+        }
+        transform.reset()
+        anchor.transformMatrixToGlobal(transform)
+        host.transformMatrixToLocal(transform)
+        point[0] = x
+        point[1] = 0f
+        transform.mapPoints(point)
+        return point[0]
+    }
+}
 
 /** Draws the current native reading in the top band while its producer stays attached. */
 internal class NetworkSpeedPlacement(row: View, text: TextView) :
@@ -22,6 +53,7 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
     private val rowRef = WeakReference(row)
     private val textRef = WeakReference(text)
     private val label = SpeedLabel()
+    private val speedAnchor = SpeedAnchor()
     private val hostLocation = IntArray(2)
     private val anchorLocation = IntArray(2)
     private val ink = Rect()
@@ -32,6 +64,7 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
     private var position = Prefs.NETWORK_SPEED_SYSTEM
     private var observer: ViewTreeObserver? = null
     private var watcher: TextWatcher? = null
+    private var singleLine: String? = null
     private var overlayHost: ViewGroup? = null
     private var nativeParams: ViewGroup.LayoutParams? = null
     private var nativeWidth = 0
@@ -59,10 +92,14 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         if (observer?.isAlive == true) return
         observer = row.viewTreeObserver.also { it.addOnPreDrawListener(this) }
         val text = textRef.get() ?: return
-        if (watcher == null) watcher = text.doAfterTextChanged { rowRef.get()?.invalidate() }
+        if (watcher == null) watcher = text.doAfterTextChanged {
+            singleLine = null
+            rowRef.get()?.invalidate()
+        }
     }
 
     private fun detach(row: View) {
+        singleLine = null
         observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
         observer = null
         watcher?.let { textRef.get()?.removeTextChangedListener(it) }
@@ -81,7 +118,10 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         if (StatusBarRowManager.suppressed || !row.isShown || text.visibility != View.VISIBLE) return false
         val host = StatusBarIconManager.contentsOf(row) ?: return false
         if (host.height <= 0 || host.width <= 0 || StatusBarIconManager.isKeyguardTree(host)) return false
-        val value = text.text.toString().replace('\n', ' ').replace('\r', ' ').trim()
+        // The system supplies the reading. Reuse the formatted text across
+        // animation frames, but measure its position against the live anchors.
+        val value = singleLine ?: text.text.toString().replace('\n', ' ').replace('\r', ' ').trim()
+            .also { singleLine = it }
         if (value.isEmpty()) return false
         host.getLocationInWindow(hostLocation)
         val cutouts = host.rootWindowInsets?.displayCutout?.boundingRects.orEmpty()
@@ -90,14 +130,14 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         val rightRow = battery?.let(StatusBarRowManager::rowOfBattery)
         val batteryAnchor = rightRow?.verticalBattery?.takeIf { it.isShown }
             ?: rightRow?.glyph?.takeIf { it.isShown } ?: battery?.takeIf { it.isShown }
-        val clock = host.findViewById<View>(StatusBarIconManager.clockId)?.takeIf { it.isShown }
+        val clock = host.findViewById<View>(StatusBarIconManager.clockId)?.takeIf { it.isShown && it.width > 0 }
         val anchor = when (position) {
             Prefs.NETWORK_SPEED_RIGHT_TOP -> batteryAnchor
             Prefs.NETWORK_SPEED_LEFT_TOP -> clock ?: rightRow?.leftReadouts?.takeIf { it.isShown }
             Prefs.NETWORK_SPEED_CENTER -> capsuleAnchor(host)
             else -> return false
         }
-        if (anchor == null && position != Prefs.NETWORK_SPEED_CENTER) return false
+        if ((anchor == null || anchor.width <= 0) && position != Prefs.NETWORK_SPEED_CENTER) return false
         val alignment = when (position) {
             Prefs.NETWORK_SPEED_LEFT_TOP -> 0f
             Prefs.NETWORK_SPEED_RIGHT_TOP -> 1f
@@ -107,10 +147,7 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         val anchorTop: Int
         if (anchor != null && anchor.width > 0) {
             anchor.getLocationInWindow(anchorLocation)
-            val localX = if (position == Prefs.NETWORK_SPEED_LEFT_TOP && anchor is TextView) {
-                BarClockManager.timeInkLeft(anchor, ink)
-            } else anchor.width * anchor.scaleX * alignment
-            anchorX = anchorLocation[0] + localX - hostLocation[0]
+            anchorX = speedAnchor.edgeX(host, anchor, position)
             anchorTop = anchorLocation[1] - hostLocation[1]
         } else {
             anchorX = camera?.let { it.exactCenterX() - hostLocation[0] } ?: (host.width / 2f)
@@ -140,9 +177,12 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         }
         val windowAnchor = hostLocation[0] + anchorX
         val requestedLeft = windowAnchor - ink.width() * alignment
-        val cutoutTop = cutouts.filter {
-            it.left < requestedLeft + ink.width() && it.right > requestedLeft && it.bottom > hostLocation[1]
-        }.minOfOrNull { it.top - hostLocation[1] } ?: host.height
+        var cutoutTop = host.height
+        for (cutout in cutouts) {
+            if (cutout.left < requestedLeft + ink.width() && cutout.right > requestedLeft && cutout.bottom > hostLocation[1]) {
+                cutoutTop = minOf(cutoutTop, cutout.top - hostLocation[1])
+            }
+        }
         val bottom = minOf(anchorTop - anchorGap, cutoutTop - edgePadding, host.height - edgePadding)
         val room = bottom - edgePadding
         if (room < 5f * density) return false

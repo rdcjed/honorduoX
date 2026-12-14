@@ -5,8 +5,6 @@
 
 荣耀 MagicOS 状态栏与桌面自定义模块。应用包名为 `io.github.rdcjed.honorduox`，应用名称为 **HonorDuoX**。
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/statusbar-dark.png" width="900" alt="HonorDuoX 深色状态栏效果">
-
 ## 主要功能
 
 - **通知图标**，支持双排、原图配色、大小和间距调整。灵动胶囊出现时保留双排，空间不足时减少列数，超出容量可显示省略号。
@@ -19,8 +17,44 @@
 - **时钟与硬件读数**，支持时间、日期、农历和天气，以及网速、温度、电流、电压、功率等组件。
 - **最小宽度自动恢复**，在「设置 → 桌面设置」保存 320～720 dp 后，系统界面启动及重启时自动恢复。已生效时跳过修改，启动检查次数有限。
 - **桌面与文件夹布局**，桌面支持 4～6 列、6～8 行，文件夹支持 3～5 列、5～7 行；沿用系统图标大小调节，文件夹图标自适应间距。
-- **桌面布局备份恢复**，在「设置 → 桌面设置」备份图标、文件夹及排列位置，显示实际进度；恢复前自动保存当前布局，恢复后沿用当前自定义参数。需要 Root，当前支持主用户。不按桌面版本号限制，建议先用荣耀云备份后再尝试。
+- **桌面布局备份恢复** 在「设置 → 桌面设置」备份图标、文件夹及排列位置。恢复前自动保存当前布局，恢复后沿用当前自定义参数。桌面版本不一致时以橘黄色提醒，仍可操作。需要 Root，当前支持主用户，建议先用荣耀云备份。
+- **桌面诊断日志** 在「关于 → 日志查看」开启录制后，可查看和导出网格应用、文件夹显示及备份恢复记录。
 - **配置导入导出**，支持完整参数备份，并可在「导入配置参数」中使用内置作者参数。
+
+## 效果展示
+
+### 状态栏
+
+**深色背景** · 两套时钟、蓝牙设备和电池配色。第一张为音乐播放时的实机效果。
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/statusbar-current.png" width="100%" alt="音乐播放时的状态栏，左侧显示时间、天气和农历，中间是灵动岛，右侧显示蓝牙耳机、双卡信号、网速和电量">
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/statusbar-dark.png" width="100%" alt="深色状态栏实拍，浅黄色时间、粉色耳机与设备电量、双排双卡信号和绿色电池">
+
+**浅色背景** · 从上到下依次为圆环、胶囊和独立图标。
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/statusbar-ring.png" width="100%" alt="圆环样式，Wi-Fi 位于电量圆环顶部">
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/statusbar-capsule.png" width="100%" alt="胶囊样式，Wi-Fi 位于横向电量胶囊顶部">
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/statusbar-separate.png" width="100%" alt="独立图标样式，Wi-Fi、双卡信号和电池分开显示">
+
+### 桌面设置
+
+左图为 6×8 桌面网格、5×7 文件夹网格和 480 dp 最小宽度。右图为 Dock 栏的尺寸、圆角、透明度和底部距离设置。
+
+<p>
+  <img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/desktop-grid.png" width="49%" alt="自定义桌面网格、文件夹网格和最小宽度">
+  <img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/desktop-dock.png" width="49%" alt="桌面底栏 Dock 自定义选项">
+</p>
+
+### 桌面布局备份与恢复
+
+在「设置 → 桌面设置」底部可以备份或恢复桌面图标、文件夹和排列位置。操作需要 Root，建议先用荣耀云备份桌面。
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.21/docs/images/showcase/desktop-backup.png" width="100%" alt="备份与恢复桌面布局入口，下方并排显示适配桌面版本和目前桌面版本">
+
+当两个版本不一致时，「目前桌面版本」会显示为橘黄色，备份和恢复仍可使用。
 
 ## 安装与使用
 

@@ -160,6 +160,7 @@ internal object IconRenderer {
      * @param clearWhenDone `true` when this glyph owns the whole canvas (the hooked
      *   view case); `false` when drawing onto a canvas that already holds the
      *   settings app's background.
+     * @return Right edge of the battery outline in view pixels, before view transforms.
      */
     fun drawInto(
         canvas: Canvas, w: Int, h: Int, level: Int, charging: Boolean,
@@ -168,9 +169,9 @@ internal object IconRenderer {
         fg: Int, cfg: ModuleSettings?, clearWhenDone: Boolean,
         fitOverride: Float = -1f,
         superCharging: Boolean = false,
-    ) {
+    ): Float {
         if (w <= 0 || h <= 0 || cfg == null) {
-            return
+            return w.toFloat()
         }
         // The frame's speed and motion are settled here, before any of the moving pieces
         // ask for the phase, so the outline and the bolt cannot end up on different
@@ -214,7 +215,7 @@ internal object IconRenderer {
         boltMoving = appearance.animatesOutline(charging, level)
         // The transform is asked for rather than worked out here, because the settings screen's tappable zones have to land on the very pixels this drawing lands on.
         if (!designTransform(w, h, appearance, DRAW_TRANSFORM, wifiLevel, fitOverride, capsuleGrowth)) {
-            return
+            return w.toFloat()
         }
         val scale = DRAW_TRANSFORM[0]
         setFont(appearance.fontPath)
@@ -255,6 +256,15 @@ internal object IconRenderer {
             }
 
         }
+        // Include the capsule's extra width and the empty space around a reduced glyph.
+        val edge = when {
+            capsule -> appearance.capsuleRight() + capsuleGrowth +
+                appearance.ringStroke * CapsuleGeometry.CAP_STROKE_RATIO / 2f
+            rect -> RectGeometry.RECT_BAR_RIGHT
+            else -> IconGeometry.B_CX + IconGeometry.B_R +
+                appearance.ringStroke * RingGeometry.RING_STROKE_RATIO / 2f
+        }
+        return (DRAW_TRANSFORM[1] + edge * scale).coerceIn(0f, w.toFloat())
     }
 
 

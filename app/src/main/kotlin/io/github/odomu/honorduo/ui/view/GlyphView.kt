@@ -69,6 +69,9 @@ internal class GlyphView(context: Context) : View(context) {
      */
     var state: StatusState? = null
 
+    var batteryInkRight = 0f
+        private set
+
     /** Set once the state has been refreshed for the first measure; see [onMeasure]. */
     private var primed = false
 
@@ -249,7 +252,8 @@ internal class GlyphView(context: Context) : View(context) {
         // translucent, so without this every repaint would stack a copy on the
         // last one.
         canvas.drawColor(0, PorterDuff.Mode.CLEAR)
-        IconRenderer.drawInto(
+        val previousRight = batteryInkRight
+        batteryInkRight = IconRenderer.drawInto(
             canvas, width, height,
             state.level, state.charging, state.quickCharging, state.powerSave, state.low,
             if (state.wifiPresent) state.wifiLevel else -1,
@@ -265,6 +269,9 @@ internal class GlyphView(context: Context) : View(context) {
                 minOf(fit, grown) / grown
             },
         )
+        if (previousRight != batteryInkRight &&
+            ModuleConfig.appearance().networkSpeedPosition == Prefs.NETWORK_SPEED_RIGHT_TOP
+        ) postInvalidateOnAnimation()
         // One frame asks for the next only while the bolt is actually moving: a still
         // bolt, or an unplugged one, costs nothing.
         if (!framePending && isShown && windowVisibility == VISIBLE && ScreenStateTracker.isScreenOn &&

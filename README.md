@@ -12,27 +12,42 @@
 
 ## 最新版本
 
-**1.2.20 · 2026-12-14** 修复桌面重载时 Dock 提前出现、收起面板后帧率和信号读数停更、开启日志后页面空白的问题，优化横竖屏切换。[查看更新说明](docs/release-notes/release-notes-1.2.20.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.20) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
+**1.2.21 · 2026-12-14** 修复 6×8 桌面卡片文件夹图标消失、副卡圆点显示和网速对齐问题，新增桌面版本提示及备份恢复日志。[查看更新说明](docs/release-notes/release-notes-1.2.21.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.21) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
 
 ## 效果展示
 
-**深色状态栏**展示自定义时钟、蓝牙设备配色和双卡堆叠。
+### 状态栏
+
+**深色背景** · 两套时钟、蓝牙设备和电池配色。第一张为音乐播放时的实机效果。
+
+<img src="docs/images/showcase/statusbar-current.png" width="100%" alt="音乐播放时的状态栏，左侧显示时间、天气和农历，中间是灵动岛，右侧显示蓝牙耳机、双卡信号、网速和电量">
 
 <img src="docs/images/showcase/statusbar-dark.png" width="100%" alt="深色状态栏实拍，浅黄色时间、粉色耳机与设备电量、双排双卡信号和绿色电池">
 
-**圆环与胶囊**。两种三合一样式的真机状态栏与首页预览。
+**浅色背景** · 从上到下依次为圆环、胶囊和独立图标。
+
+<img src="docs/images/showcase/statusbar-ring.png" width="100%" alt="圆环样式，Wi-Fi 位于电量圆环顶部">
+
+<img src="docs/images/showcase/statusbar-capsule.png" width="100%" alt="胶囊样式，Wi-Fi 位于横向电量胶囊顶部">
+
+<img src="docs/images/showcase/statusbar-separate.png" width="100%" alt="独立图标样式，Wi-Fi、双卡信号和电池分开显示">
+
+### 桌面设置
+
+左图为 6×8 桌面网格、5×7 文件夹网格和 480 dp 最小宽度。右图为 Dock 栏的尺寸、圆角、透明度和底部距离设置。
 
 <p>
-  <img src="docs/images/showcase/home-ring.png" width="48%" alt="首页选择圆环，状态栏显示圆环三合一图标">
-  <img src="docs/images/showcase/home-capsule.png" width="48%" alt="首页选择胶囊，状态栏显示胶囊三合一图标">
+  <img src="docs/images/showcase/desktop-grid.png" width="49%" alt="自定义桌面网格、文件夹网格和最小宽度">
+  <img src="docs/images/showcase/desktop-dock.png" width="49%" alt="桌面底栏 Dock 自定义选项">
 </p>
 
-**独立图标与设置页**。关闭合并后，状态栏分别显示 Wi‑Fi、信号和电池。右图是设置入口。
+### 桌面布局备份与恢复
 
-<p>
-  <img src="docs/images/showcase/home-separate-icons.png" width="48%" alt="关闭三合一后，Wi-Fi、双卡信号和电池在状态栏独立显示">
-  <img src="docs/images/showcase/settings.png" width="48%" alt="设置页展示三合一、状态栏组件和备份恢复入口">
-</p>
+在「设置 → 桌面设置」底部可以备份或恢复桌面图标、文件夹和排列位置。操作需要 Root，建议先用荣耀云备份桌面。
+
+<img src="docs/images/showcase/desktop-backup.png" width="100%" alt="备份与恢复桌面布局入口，下方并排显示适配桌面版本和目前桌面版本">
+
+当两个版本不一致时，「目前桌面版本」会显示为橘黄色，备份和恢复仍可使用。
 
 ## 核心特性
 

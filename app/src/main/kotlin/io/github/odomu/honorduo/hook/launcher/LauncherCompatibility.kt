@@ -1,6 +1,6 @@
 package io.github.odomu.honorduo.hook.launcher
 
-import android.content.Context
+import android.app.Activity
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -31,42 +31,33 @@ internal fun Resources.isPhonePortrait(): Boolean {
 }
 
 /**
- * 18.0.0.331 can request a second orientation from Launcher.onResume while the
+ * The launcher can request a second orientation from onResume while the
  * old portrait resources are still visible. Do not intercept that request.
  * Wait for the window and display to agree before applying our own layout.
  */
 internal object LauncherRotation {
-    private const val LEGACY_VERSION = 18000331L
-    private var checkWindow = true
-
-    @Suppress("DEPRECATION")
-    fun initialize(app: Context) {
-        val version = runCatching {
-            app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
-        }.getOrNull()
-        checkWindow = version == null || version == LEGACY_VERSION
-    }
-
     fun portraitWindow(width: Int, height: Int, rotation: Int?): Boolean =
         width > 0 && height > width && (rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180)
 
     fun ready(view: View): Boolean {
         if (!view.resources.isPhonePortrait()) return false
-        if (!checkWindow) return true
-        val root = view.rootView
+        // Folders can bind before the folder view is attached. Use the host
+        // window in that case, never the aspect ratio of the folder itself.
+        val root = if (view.isAttachedToWindow) view.rootView
+            else (view.context as? Activity)?.window?.peekDecorView() ?: return true
+        if (!view.isAttachedToWindow && !root.isLaidOut) return true
         return root.isAttachedToWindow && portraitWindow(root.width, root.height, root.display?.rotation)
     }
 
     fun whenSettled(view: View, action: () -> Unit) {
-        if (!checkWindow) return action()
         if (!view.isAttachedToWindow) return
+        // A bind may finish before the decor's first layout.
         val rotation = view.display?.rotation
         val width = view.width
         val height = view.height
         view.postOnAnimation {
-            if (ready(view) && view.width == width && view.height == height && view.display?.rotation == rotation) {
-                action()
-            }
+            val stable = view.width == width && view.height == height && view.display?.rotation == rotation
+            if (ready(view) && (width == 0 || height == 0 || stable)) action()
         }
     }
 }

@@ -409,7 +409,8 @@
     <string name="backup_failed">Backup or restore failed: %1$s</string>
 
     <string name="log_viewer_title">Log Viewer</string>
-    <string name="log_viewer_summary">View module logs and output</string>
+    <string name="log_viewer_summary">Recording off · View or export saved logs</string>
+    <string name="log_viewer_recording">Recording · View, stop or export logs</string>
     <string name="log_empty">No logs available</string>
     <string name="log_clear">Clear Logs</string>
     <string name="logs_title">Logs</string>
@@ -420,9 +421,11 @@
     <string name="log_clear_confirm">Clear the current log buffer? This cannot be undone.</string>
     <string name="log_export_copied">Share log file</string>
     <string name="log_no_search_results">No matching logs found</string>
-    <string name="log_record_on">Record all logs</string>
-    <string name="log_record_started">Recording enabled in the app. Waiting for SystemUI logs.</string>
-    <string name="log_record_off">Stop recording all logs</string>
+    <string name="log_record_title">Log recording</string>
+    <string name="log_record_active">Recording · %1$d entries loaded</string>
+    <string name="log_record_inactive">Off · %1$d saved entries loaded</string>
+    <string name="log_record_started">Recording enabled. To diagnose grid issues, apply the layout again, go home and open a regular folder.</string>
+    <string name="log_record_stopped">Recording stopped. Saved logs are available to view and export.</string>
     <string name="hide_icon_confirm_title">Hide Launcher Icon</string>
     <string name="hide_icon_confirm_summary">The launcher icon will be hidden and settings can only be opened from the LSPosed manager. Continue?</string>
     <string name="hide_icon_confirm_action">Hide</string>
@@ -430,7 +433,7 @@
     <string name="log_menu_parsed_view">Parsed view</string>
     <string name="log_menu_wrap_text">Wrap text</string>
     <string name="log_menu_clear_now">Clear logs now</string>
-    <string name="log_not_recording">Logging is not enabled. Tap the record button above to start.</string>
+    <string name="log_not_recording">Turn on log recording above, then reproduce the issue.</string>
     <string name="log_level_label_error">Error</string>
     <string name="log_level_label_warn">Warning</string>
     <string name="log_level_label_info">Info</string>
@@ -649,7 +652,8 @@
     <string name="launcher_grid_check_scope">Enable HONOR Launcher scope</string>
     <string name="launcher_grid_scope_required">Select HONOR Launcher in the HonorDuoX scope list in LSPosed</string>
     <string name="launcher_grid_apply">Apply and restart launcher</string>
-    <string name="launcher_grid_applied">Layout saved. Return to the home screen to see it.</string>
+    <string name="launcher_grid_module_disabled">Enable the module on Home before applying launcher settings.</string>
+    <string name="launcher_grid_applied">Settings saved. If the grid is unchanged, start recording under About → Logs, reapply the layout and export the logs.</string>
     <string name="launcher_grid_apply_failed">Check the LSPosed scope and root permission, then try again</string>
     <string name="launcher_workspace_title">Custom home screen grid</string>
     <string name="launcher_workspace_summary">Choose rows and columns per page and keep the system icon size control</string>
@@ -687,7 +691,9 @@
     <string name="desktop_layout_finish">Done</string>
     <string name="desktop_layout_failed">Desktop layout operation did not finish: %1$s</string>
     <string name="desktop_layout_version_unknown">Version unavailable</string>
-    <string name="desktop_layout_compatibility">Installed Honor Launcher: %1$s\nBefore trying backup and restore, back up with Honor Cloud so you can recover if the desktop layout is rearranged incorrectly.</string>
+    <string name="desktop_layout_tested_version">Tested launcher: %1$s</string>
+    <string name="desktop_layout_current_version">Current launcher: %1$s</string>
+    <string name="desktop_layout_compatibility">Before trying backup and restore, back up with Honor Cloud so you can recover if the desktop layout is rearranged incorrectly.</string>
     <string name="desktop_layout_from_file">Choose a desktop layout backup</string>
     <string name="desktop_layout_rescue">Restore the layout before the last operation</string>
     <string name="desktop_layout_rescue_summary">Use the local backup saved before the last restore</string>

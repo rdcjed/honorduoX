@@ -16,6 +16,18 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class WorkspaceGridStorageTest {
     @Test
+    fun x70CanSwitchFromAndBackToStockFiveByFive() {
+        SQLiteDatabase.create(null).use { database ->
+            createTable(database, "favorites5x5")
+            database.execSQL("INSERT INTO favorites5x5 VALUES (1, -100, 3, 3, 2, 2)")
+            assertTrue(prepareGridTable(database, "favorites5x5", "favorites6x8", LauncherGrid(6, 8), ::createTable))
+            assertEquals(firstItem(database, "favorites5x5"), firstItem(database, "favorites6x8"))
+            assertTrue(prepareGridTable(database, "favorites6x8", "favorites5x5", LauncherGrid(5, 5), ::createTable))
+            assertFalse(prepareGridTable(database, "favorites6x8", "favorites6x5", LauncherGrid(6, 5), ::createTable))
+        }
+    }
+
+    @Test
     fun newGridCopiesItemsWithoutChangingTheSource() {
         SQLiteDatabase.create(null).use { database ->
             createTable(database, "favorites4x6")

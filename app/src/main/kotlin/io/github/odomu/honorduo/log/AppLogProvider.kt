@@ -14,6 +14,7 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
+import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.Prefs
 import java.io.File
 import java.io.FileWriter
@@ -33,6 +34,7 @@ class AppLogProvider : ContentProvider() {
         const val AUTHORITY = "io.github.rdcjed.honorduox.log"
         val CONTENT_URI: Uri = Uri.parse("content://$AUTHORITY")
         const val METHOD_WRITE = "write"
+        const val METHOD_GRID = "launcher_grid"
         const val METHOD_CLEAR = "clear"
 
         const val EXTRA_LINE = "line"
@@ -146,12 +148,23 @@ class AppLogProvider : ContentProvider() {
         // ContentProvider.call does not classify custom methods as reads or writes.
         // Only this app may clear logs, even when the caller holds the system permission.
         if (Binder.getCallingUid() != Process.myUid()) {
-            ctx.enforceCallingPermission("android.permission.STATUS_BAR_SERVICE", "SystemUI log writer only")
-            if (method != METHOD_WRITE || callingPackage != Prefs.SYSTEMUI_PACKAGE) {
-                throw SecurityException("Only SystemUI may append diagnostic logs")
+            ctx.enforceCallingPermission("android.permission.STATUS_BAR_SERVICE", "Privileged log writers only")
+            val allowed = when (method) {
+                METHOD_WRITE -> callingPackage == Prefs.SYSTEMUI_PACKAGE
+                METHOD_GRID -> callingPackage == LauncherGridSettings.PACKAGE
+                else -> false
             }
+            if (!allowed) throw SecurityException("Unexpected diagnostic log sender")
         }
         when (method) {
+            METHOD_GRID -> {
+                // A separate, bounded message, never a raw log batch or a clear request.
+                if (!ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+                        .getBoolean(Prefs.KEY_DEBUG_LOG, false)) return Bundle.EMPTY
+                val message = arg?.takeIf { it.length in 1..512 && '\n' !in it && '\r' !in it }
+                    ?: return Bundle.EMPTY
+                writeLine(ctx, LogManager.gridLine(message))
+            }
             METHOD_WRITE -> {
                 val line = arg ?: extras?.getString(EXTRA_LINE) ?: return null
                 writeLine(ctx, line)

@@ -22,6 +22,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlin.math.min
 
 /**
@@ -134,10 +136,30 @@ object LogManager {
         }
     }
 
-    fun recordingStarted(context: Context, message: String) {
+    fun recordAppEvent(context: Context, message: String, failed: Boolean = false) {
         val app = context.applicationContext
-        val line = "[${stamp(System.currentTimeMillis())}] [I] [HonorDuoX-App] $message\n"
+        val level = if (failed) "E" else "I"
+        val line = "[${stamp(System.currentTimeMillis())}] [$level] [HonorDuoX-App] $message\n"
         executor.execute { writeBatch(app, line) }
+    }
+
+    /** Wait for preceding writes on the same FIFO without blocking the UI thread. */
+    internal suspend fun awaitAppEvents() = suspendCoroutine<Unit> { continuation ->
+        executor.execute { continuation.resume(Unit) }
+    }
+
+    internal fun gridLine(message: String) =
+        "[${stamp(System.currentTimeMillis())}] [I] [HonorDuoXLauncher] $message"
+
+    /** Never block launcher startup on another process or disk I/O. */
+    internal fun sendGridEvent(context: Context, message: String) = sendGridEvent(context) { message }
+
+    internal fun sendGridEvent(context: Context, message: () -> String) {
+        executor.execute {
+            runCatching {
+                context.contentResolver.call(AppLogProvider.CONTENT_URI, AppLogProvider.METHOD_GRID, message().take(512), null)
+            }.onFailure { Log.w("HonorDuoXLauncher", "App log unavailable", it) }
+        }
     }
 
     private val pending = StringBuilder()
