@@ -69,6 +69,8 @@ class DecorSettingsTest {
         assertEquals(StatusIconPalette.presetColor(Prefs.ICON_COLOR_GREEN), tint(ChargeMode.Normal))
         assertEquals(StatusIconPalette.presetColor(Prefs.ICON_COLOR_SKY_BLUE), tint(ChargeMode.Fast))
         assertEquals(StatusIconPalette.presetColor(Prefs.ICON_COLOR_ORANGE), tint(ChargeMode.Super))
+        assertEquals(StatusIconPalette.presetColor(Prefs.ICON_COLOR_RED), tint(ChargeMode.Ultra))
+        assertNull(tint(ChargeMode.Ultra, low = true))
         assertNull(tint(ChargeMode.Off))
         assertNull(tint(ChargeMode.Super, saving = true))
         assertNull(tint(ChargeMode.Fast, low = true))
@@ -118,5 +120,16 @@ class DecorSettingsTest {
         val fit = requireNotNull(NotificationGrid.fit(339, 88, 44, 2.65f, defaults, 5))
         assertEquals(1, fit.rows)
         assertEquals(5, fit.capacity)
+    }
+    @Test fun chargingPowerUsesStrictBoundaries() {
+        val mode = ChargeMode.Super
+        assertEquals(ChargeMode.Off, ChargeMode.Off.forPower(80f))
+        assertEquals(mode, mode.forPower(Float.NaN))
+        assertEquals(ChargeMode.Normal, mode.forPower(18f))
+        assertEquals(ChargeMode.Fast, mode.forPower(18.01f))
+        assertEquals(ChargeMode.Fast, mode.forPower(40f))
+        assertEquals(ChargeMode.Super, ChargeMode.Normal.forPower(40.01f))
+        assertEquals(ChargeMode.Super, mode.forPower(60f))
+        assertEquals(ChargeMode.Ultra, mode.forPower(60.01f))
     }
 }

@@ -11,6 +11,7 @@
 
 package io.github.odomu.honorduo.ui.view
 
+import io.github.odomu.honorduo.model.ChargeMode
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -63,7 +64,7 @@ class StatusPreviewView @JvmOverloads constructor(
     private var level = 72
     private var charging = false
     private var quickCharging = false
-    private var superCharging = false
+    private var chargeMode = ChargeMode.Off
     private var powerSave = false
     private var low = false
     private var wifiLevel = PREVIEW_WIFI_LEVEL
@@ -135,7 +136,7 @@ class StatusPreviewView @JvmOverloads constructor(
         mobileLevel: Int,
     ) = setState(level, charging, false, powerSave, low, wifiLevel, mobileLevel, null, null)
 
-    fun setState(
+    internal fun setState(
         level: Int,
         charging: Boolean,
         quickCharging: Boolean,
@@ -145,12 +146,12 @@ class StatusPreviewView @JvmOverloads constructor(
         mobileLevel: Int,
         slotLevels: IntArray?,
         mobileType: String?,
-        superCharging: Boolean = false,
+        chargeMode: ChargeMode = ChargeMode.of(charging, quickCharging, false),
     ) {
         this.level = level
         this.charging = charging
         this.quickCharging = quickCharging
-        this.superCharging = superCharging
+        this.chargeMode = chargeMode
         this.powerSave = powerSave
         this.low = low
         this.wifiLevel = wifiLevel
@@ -214,6 +215,12 @@ class StatusPreviewView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        StatusState.sChargePowerW = when (chargeMode) {
+            ChargeMode.Ultra -> 66f
+            ChargeMode.Super -> 50f
+            ChargeMode.Fast -> 20f
+            else -> PREVIEW_POWER_W
+        }
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
@@ -260,7 +267,7 @@ class StatusPreviewView @JvmOverloads constructor(
                         IconRenderer.drawInto(
                             canvas, innerW, innerH, level, charging, quickCharging, powerSave, low,
                             wifiLevel, mobileLevel, slotLevels, mobileType, foreground, settings, false,
-                            superCharging = superCharging,
+                            chargeMode = chargeMode,
                         )
                     }
                 }

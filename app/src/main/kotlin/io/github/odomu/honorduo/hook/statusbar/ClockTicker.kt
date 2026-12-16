@@ -11,7 +11,12 @@
 
 package io.github.odomu.honorduo.hook.statusbar
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.provider.Settings
 import android.icu.util.ChineseCalendar
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +34,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import android.text.format.DateFormat as AndroidDateFormat
 
 /**
@@ -57,9 +63,6 @@ internal object ClockTicker {
 
     private var timeFormat: DateFormat? = null
 
-    private var dateFormat: DateFormat? = null
-
-    private var weekdayFormat: SimpleDateFormat? = null
     private var is24Hour = true
 
     private val ZH_DAYS = arrayOf("日", "一", "二", "三", "四", "五", "六")
@@ -93,12 +96,33 @@ internal object ClockTicker {
         if (started) return
         started = true
         val app = context.applicationContext ?: context
-        timeFormat = AndroidDateFormat.getTimeFormat(app)
-        val locales = app.resources.configuration.locales
-        val locale = if (locales.size() > 0) locales[0] else Locale.getDefault()
-        dateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
-        weekdayFormat = SimpleDateFormat("EEEE", locale)
-        is24Hour = AndroidDateFormat.is24HourFormat(app)
+        reloadTimeFormat(app)
+        // SystemUI can outlive changes to the system clock and user preferences.
+        fun resync() {
+            reloadTimeFormat(app)
+            main.removeCallbacks(tickRunnable)
+            if (isScreenOn) {
+                main.post(tickRunnable)
+                runCatching { BarClockManager.sync() }
+            }
+        }
+        runCatching {
+            app.registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = resync()
+            }, IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_LOCALE_CHANGED)
+            })
+        }
+        runCatching {
+            app.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.TIME_12_24), false,
+                object : ContentObserver(main) {
+                    override fun onChange(selfChange: Boolean) = resync()
+                },
+            )
+        }
         addListener { screenOn ->
             main.post {
                 if (screenOn) {
@@ -118,6 +142,16 @@ internal object ClockTicker {
         main.post(tickRunnable)
     }
 
+    internal fun reloadTimeFormat(context: Context) {
+        timeFormat = AndroidDateFormat.getTimeFormat(context)
+        is24Hour = AndroidDateFormat.is24HourFormat(context)
+    }
+
+    private fun DateFormat.localText(now: Date): String = synchronized(this) {
+        timeZone = TimeZone.getDefault()
+        format(now)
+    }
+
     fun formatDate(now: Date, format: Int, custom: String = ""): String {
         ClockPattern.format(custom, now)?.let { return it }
         refreshDateFormats()
@@ -127,7 +161,7 @@ internal object ClockTicker {
             Prefs.CLOCK_DATE_ZH_YMD -> FMT_ZH_YMD
             else -> FMT_DEF_MD
         }
-        return synchronized(fmt) { fmt.format(now) }
+        return fmt.localText(now)
     }
 
     fun formatWeekday(now: Date, format: Int): String {
@@ -137,8 +171,8 @@ internal object ClockTicker {
         return when (format) {
             Prefs.CLOCK_WEEKDAY_ZH_SHORT -> "周" + ZH_DAYS[idx]
             Prefs.CLOCK_WEEKDAY_ZH_FULL -> "星期" + ZH_DAYS[idx]
-            Prefs.CLOCK_WEEKDAY_EN_SHORT -> synchronized(FMT_EN_SHORT) { FMT_EN_SHORT.format(now) }
-            Prefs.CLOCK_WEEKDAY_EN_FULL -> synchronized(FMT_EN_FULL) { FMT_EN_FULL.format(now) }
+            Prefs.CLOCK_WEEKDAY_EN_SHORT -> FMT_EN_SHORT.localText(now)
+            Prefs.CLOCK_WEEKDAY_EN_FULL -> FMT_EN_FULL.localText(now)
             else -> "周" + ZH_DAYS[idx]
         }
     }
@@ -236,7 +270,7 @@ internal object ClockTicker {
     private fun format(now: Date, a: StatusAppearance): String {
         ClockPattern.format(a.clockTimePattern, now)?.let { return it }
         if (!a.clockSeconds) {
-            return timeFormat?.format(now).orEmpty()
+            return timeFormat?.localText(now).orEmpty()
         }
         // A separate pattern rather than a flag on the locale formatter: the system
         // format is "the time without seconds", and there is no portable way to ask it
@@ -261,7 +295,7 @@ internal object ClockTicker {
         StatusState.sClockLunar = formatLunar(now)
         if (timeFormat == null) return
         val format = timeFormat ?: return
-        val time = ClockPattern.format(a.clockTimePattern, now) ?: format.format(now)
+        val time = ClockPattern.format(a.clockTimePattern, now) ?: format.localText(now)
         StatusState.sClockText = time
         SystemUiHook.invalidateHosts()
     }

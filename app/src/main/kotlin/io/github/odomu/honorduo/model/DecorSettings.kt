@@ -12,6 +12,7 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     Normal("normal", Prefs.ICON_COLOR_GREEN, 0..Prefs.ICON_COLOR_RED),
     Fast("fast", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_RED),
     Super("super", Prefs.ICON_COLOR_ORANGE, 0..Prefs.ICON_COLOR_RED),
+    Ultra("ultra", Prefs.ICON_COLOR_RED, 0..Prefs.ICON_COLOR_RED),
     TwoRows("twoRows"), Columns("columns", 4, 2..8), Size("size", 90, 30..100),
     GapX("gapX", 1, 0..6), GapY("gapY", 1, 0..4), VerticalFirst("verticalFirst"),
     OverflowDot("overflowDot", 1), Colored("colored"),
@@ -46,7 +47,15 @@ internal data class DecorSettings private constructor(private val values: Map<De
 }
 
 internal enum class ChargeMode(val color: Decor?) {
-    Off(null), Normal(Decor.Normal), Fast(Decor.Fast), Super(Decor.Super);
+    Off(null), Normal(Decor.Normal), Fast(Decor.Fast), Super(Decor.Super), Ultra(Decor.Ultra);
+
+    fun forPower(watts: Float): ChargeMode = when {
+        this == Off || !watts.isFinite() || watts < 0f -> this
+        watts > 60f -> Ultra
+        watts > 40f -> Super
+        watts > 18f -> Fast
+        else -> Normal
+    }
 
     companion object {
         fun of(charging: Boolean, fast: Boolean, superFast: Boolean) = when {

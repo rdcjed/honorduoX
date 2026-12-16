@@ -303,12 +303,13 @@
     <string name="clock_digit_color_clear_all">全部恢复</string>
 
 
-    <string name="color_role_title">状态颜色</string>
+    <string name="color_role_title">电池状态配色</string>
+    <string name="color_role_summary">按电池状态设置颜色，深色和浅色背景可分别配置。</string>
     <string name="color_role_temp_title">高温告警颜色</string>
     <string name="color_role_temp_summary">电池温度达到设定阈值时，使用专属颜色突出显示</string>
 
     <string name="color_low_title">低电量颜色</string>
-    <string name="color_charging_title">充电颜色</string>
+    <string name="color_charging_title">常规充电颜色</string>
     <string name="color_critical_title">危险电量颜色</string>
     <string name="color_field_summary">点按选择颜色</string>
     <string name="color_on_dark">深色背景</string>
@@ -758,10 +759,12 @@
     <string name="decor_middle">中心向两侧</string>
     <string name="decor_bar_color">电量条常规颜色</string>
     <string name="decor_only">仅充电时显示</string>
-    <string name="decor_charge">充电状态配色</string>
-    <string name="decor_charge_detail">电池和电量条共用，Turbo 归入超级快充。低电量和省电提示优先。</string>
-    <string name="decor_normal">普通充电颜色</string>
-    <string name="decor_fast">快速充电颜色</string>
-    <string name="decor_super">超级快充颜色</string>
+    <string name="decor_charge">充电功率配色</string>
+    <string name="decor_charge_detail">电池和电量条按实时充电功率变色，优先于常规充电颜色。低电量和省电提示仍优先。</string>
+    <string name="decor_normal">普通充电颜色（≤18 W）</string>
+    <string name="decor_fast">快速充电颜色（＞18 W 至 40 W）</string>
+    <string name="decor_super">超级快充颜色（＞40 W 至 60 W）</string>
     <string name="drawing_scene_super">超级快充</string>
+    <string name="decor_ultra">极速快充颜色（＞60 W）</string>
+    <string name="drawing_scene_ultra">极速快充</string>
 </resources>

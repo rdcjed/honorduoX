@@ -262,12 +262,13 @@
     <string name="clock_digit_color_clear_all">Clear all</string>
 
 
-    <string name="color_role_title">State colors</string>
+    <string name="color_role_title">Battery status colors</string>
+    <string name="color_role_summary">Choose colors for each battery state separately for light and dark backgrounds.</string>
     <string name="color_role_temp_title">High temperature warning color</string>
     <string name="color_role_temp_summary">Apply a dedicated warning color when battery temperature reaches the threshold</string>
 
     <string name="color_low_title">Low battery color</string>
-    <string name="color_charging_title">Charging color</string>
+    <string name="color_charging_title">Default charging color</string>
     <string name="color_critical_title">Critical battery color</string>
     <string name="color_field_summary">Tap to pick a color</string>
     <string name="color_on_dark">Dark background</string>
@@ -762,10 +763,12 @@
     <string name="decor_middle">From center</string>
     <string name="decor_bar_color">Battery bar color</string>
     <string name="decor_only">Show only while charging</string>
-    <string name="decor_charge">Charging colors</string>
-    <string name="decor_charge_detail">Use the same colors for the battery and bar. Turbo uses supercharge colors. Low battery and power saving take priority.</string>
-    <string name="decor_normal">Normal charging</string>
-    <string name="decor_fast">Fast charging</string>
-    <string name="decor_super">Supercharging</string>
+    <string name="decor_charge">Charging power colors</string>
+    <string name="decor_charge_detail">Color the battery and battery bar by charging power. This overrides the default charging color. Low battery and power saving still take priority.</string>
+    <string name="decor_normal">Normal (≤18 W)</string>
+    <string name="decor_fast">Fast (>18 W to 40 W)</string>
+    <string name="decor_super">Super (>40 W to 60 W)</string>
     <string name="drawing_scene_super">Supercharge</string>
+    <string name="decor_ultra">Ultra (>60 W)</string>
+    <string name="drawing_scene_ultra">Ultra charge</string>
 </resources>

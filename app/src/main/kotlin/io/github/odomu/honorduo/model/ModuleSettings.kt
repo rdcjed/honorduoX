@@ -1949,6 +1949,7 @@ class ModuleSettings {
             Prefs.KEY_PERF_FPS -> perfFps = src.perfFps
             Prefs.KEY_PERF_CURRENT -> perfCurrent = src.perfCurrent
             Prefs.KEY_PERF_VOLTAGE -> perfVoltage = src.perfVoltage
+            Prefs.KEY_CURRENT_UNIT -> currentUnit = src.currentUnit
             Prefs.KEY_CURRENT_POSITIVE -> currentPositive = src.currentPositive
             Prefs.KEY_PERF_SCALE -> perfScale = src.perfScale
             Prefs.KEY_PERF_WEIGHT -> perfWeight = src.perfWeight
@@ -2130,6 +2131,7 @@ class ModuleSettings {
         putBoolean(Prefs.KEY_PERF_FPS, perfFps)
         putBoolean(Prefs.KEY_PERF_CURRENT, perfCurrent)
         putBoolean(Prefs.KEY_PERF_VOLTAGE, perfVoltage)
+        putInt(Prefs.KEY_CURRENT_UNIT, currentUnit)
         putBoolean(Prefs.KEY_CURRENT_POSITIVE, currentPositive)
         putInt(Prefs.KEY_PERF_SCALE, perfScale)
         putInt(Prefs.KEY_PERF_WEIGHT, perfWeight)

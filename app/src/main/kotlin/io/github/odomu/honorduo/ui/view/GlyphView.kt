@@ -259,7 +259,7 @@ internal class GlyphView(context: Context) : View(context) {
             if (state.wifiPresent) state.wifiLevel else -1,
             state.mobileLevel, state.slotLevels, state.mobileType,
             state.foreground(), ModuleConfig.get(), false,
-            superCharging = state.chargeMode == io.github.odomu.honorduo.model.ChargeMode.Super,
+            chargeMode = state.chargeMode,
             // Never ask the ink to be larger than the box that actually exists: the box
             // is capped by the bar, and scaling past it is exactly what overflowed the
             // bar and crowded the components beside the glyph.

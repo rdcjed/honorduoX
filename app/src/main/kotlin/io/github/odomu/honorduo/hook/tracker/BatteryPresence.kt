@@ -22,6 +22,8 @@ import android.os.Looper
 import android.os.PowerManager
 import io.github.odomu.honorduo.hook.core.SystemUiHook
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
+import io.github.odomu.honorduo.model.ChargeMode
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusState
@@ -49,6 +51,7 @@ internal object BatteryPresence {
 
     private data class Readouts(
         val power: Boolean,
+        val colorOnly: Boolean,
         val temperature: Boolean,
         val thermalAlert: Boolean,
         val current: Boolean,
@@ -61,6 +64,7 @@ internal object BatteryPresence {
     private var appContext: Context? = null
     private var batteryManager: BatteryManager? = null
     private var powerManager: PowerManager? = null
+    private var plugged = false
     private var readouts: Readouts? = null
     private var intervalMs = 0L
     private val watchdogTick = object : Runnable {
@@ -81,9 +85,12 @@ internal object BatteryPresence {
         val a = ModuleConfig.appearance()
         val needed = if (barVisible() && a.enabled) {
             val temperature = a.perfTemp || a.hasRingPart(Prefs.PART_TEMP)
+            val showPower = a.perfPower || a.perfRunning ||
+                a.hasRingPart(Prefs.PART_POWER) || a.hasRingPart(Prefs.PART_RUNNING)
+            val colorOnly = !showPower && plugged && a.decor.on(Decor.ChargeColors)
             Readouts(
-                power = a.perfPower || a.perfRunning ||
-                    a.hasRingPart(Prefs.PART_POWER) || a.hasRingPart(Prefs.PART_RUNNING),
+                power = showPower || colorOnly,
+                colorOnly = colorOnly,
                 temperature = temperature,
                 thermalAlert = temperature && a.roleColorsTemp,
                 current = a.perfCurrent || a.hasRingPart(Prefs.PART_CURRENT),
@@ -132,6 +139,12 @@ internal object BatteryPresence {
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ignored: Context?, intent: Intent?) {
+                val attached = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+                if (plugged != (attached != 0)) {
+                    plugged = attached != 0
+                    if (!plugged) StatusState.sChargePowerW = StatusState.POWER_UNKNOWN
+                    updateWatchdog()
+                }
                 val needed = readouts ?: return
                 if (barVisible()) refresh(app, needed, intent)
             }
@@ -253,8 +266,13 @@ internal object BatteryPresence {
         StatusState.sVoltageMv = voltageMv
         val hotMoved = StatusState.updateBatteryHot(ModuleConfig.appearance().tempThreshold)
 
+        // A color-only sample only needs a repaint when it crosses a threshold.
+        val powerChanged = if (readouts?.colorOnly == true) {
+            beforeWatts.isNaN() != watts.isNaN() ||
+                ChargeMode.Normal.forPower(beforeWatts) != ChargeMode.Normal.forPower(watts)
+        } else beforeWatts.compareTo(watts) != 0
         val moved = beforeAttached != attached ||
-            beforeWatts.compareTo(watts) != 0 ||
+            powerChanged ||
             beforeTemperature != temperature ||
             beforeCurrent != currentUa ||
             beforeVoltage != voltageMv

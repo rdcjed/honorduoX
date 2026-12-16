@@ -93,6 +93,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             Color(Decor.Normal, R.string.decor_normal)
             Color(Decor.Fast, R.string.decor_fast)
             Color(Decor.Super, R.string.decor_super)
+            Color(Decor.Ultra, R.string.decor_ultra)
         }
     }
 }

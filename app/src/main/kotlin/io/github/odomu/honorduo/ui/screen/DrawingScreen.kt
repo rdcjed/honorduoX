@@ -159,6 +159,7 @@ internal enum class PreviewScene(
     Charging(R.string.drawing_scene_charging, 88, charging = true),
     QuickCharging(R.string.drawing_scene_quick, 88, charging = true, quickCharging = true),
     SuperCharging(R.string.drawing_scene_super, 88, charging = true, quickCharging = true),
+    UltraCharging(R.string.drawing_scene_ultra, 88, charging = true, quickCharging = true),
     Low(R.string.drawing_scene_low, 24, powerSave = true, low = true),
     Critical(R.string.drawing_scene_critical, 12, low = true),
     NoWifi(R.string.drawing_scene_no_wifi, 79, wifiLevel = NO_WIFI_LEVEL),
@@ -183,6 +184,10 @@ private const val MOBILE_LEVEL = 4
 private val PREVIEW_SLOTS = intArrayOf(2, 4)
 
 /** The same synthetic SIM readings feed the renderer and the placement solver. */
+private val PreviewScene.chargeMode: ChargeMode
+    get() = if (this == PreviewScene.UltraCharging) ChargeMode.Ultra
+        else ChargeMode.of(charging, quickCharging, this == PreviewScene.SuperCharging)
+
 private val PreviewScene.previewSlots: IntArray
     get() = slotLevels ?: PREVIEW_SLOTS
 
@@ -681,7 +686,7 @@ private fun DrawingSmallPreview(
         view.setPreviewBackground(if (dark) 0xFF1C1B1F.toInt() else 0xFFF2F2F7.toInt())
         view.setForeground(if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt())
         view.setState(scene.level, scene.charging, scene.quickCharging, scene.powerSave,
-            scene.low, scene.wifiLevel, MOBILE_LEVEL, scene.previewSlots, PREVIEW_TYPE, scene == PreviewScene.SuperCharging)
+            scene.low, scene.wifiLevel, MOBILE_LEVEL, scene.previewSlots, PREVIEW_TYPE, scene.chargeMode)
     })
 }
 
@@ -699,7 +704,7 @@ internal fun DrawingSettingsPreview(
 ) {
     val a = StatusAppearance.of(settings)
     val shape = RoundedCornerShape(12.dp)
-    val mode = ChargeMode.of(scene.charging, scene.quickCharging, scene == PreviewScene.SuperCharging)
+    val mode = scene.chargeMode
     val low = scene.low || scene.level <= a.lowThreshold
     val d = a.decor
     val sampleModifier = Modifier.fillMaxWidth().height(64.dp).clip(shape).drawWithContent {
@@ -1102,7 +1107,7 @@ private fun DrawingGlyph(
                     scene.level, scene.charging, scene.quickCharging, scene.powerSave,
                     scene.low, scene.wifiLevel, MOBILE_LEVEL,
                     scene.previewSlots, PREVIEW_TYPE,
-                    superCharging = scene == PreviewScene.SuperCharging,
+                    chargeMode = scene.chargeMode,
                 )
             },
         )

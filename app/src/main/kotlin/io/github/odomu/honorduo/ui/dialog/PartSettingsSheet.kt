@@ -214,6 +214,7 @@ internal fun PartSettingsSheet(
                         SwitchPreference(
                             checked = a.roleColors,
                             title = stringResource(R.string.color_role_title),
+                            summary = stringResource(R.string.color_role_summary),
                             insideMargin = SettingsItemMargin,
                             onCheckedChange = { value -> update { it.setRoleColors(value) } },
                         )

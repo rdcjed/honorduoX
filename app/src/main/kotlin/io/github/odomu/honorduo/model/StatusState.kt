@@ -76,8 +76,9 @@ internal class StatusState(val host: View) {
 
     @JvmField
     var quickCharging = false
-    internal var chargeMode = ChargeMode.Off
-        private set
+    private var protocolMode = ChargeMode.Off
+    internal val chargeMode: ChargeMode
+        get() = if (sChargingAttached) protocolMode.forPower(sChargePowerW) else protocolMode
 
     @JvmField
     var low = false
@@ -127,7 +128,7 @@ internal class StatusState(val host: View) {
             level = Refl.getInt(mgrLevel, manager, level)
             charging = Refl.getBool(mgrCharging, manager, charging)
             powerSave = Refl.getBool(mgrPowerSave, manager, powerSave)
-            chargeMode = ChargeMode.of(charging,
+            protocolMode = ChargeMode.of(charging,
                 Refl.getBool(mgrQuick, manager, false) || Refl.getBool(mgrWireless, manager, false),
                 Refl.getBool(mgrSuperQuick, manager, false) || Refl.getBool(mgrTurbo, manager, false) ||
                     Refl.getBool(mgrSuperWireless, manager, false),
@@ -136,9 +137,9 @@ internal class StatusState(val host: View) {
             level = Refl.getInt(hostLevel, host, level)
             charging = Refl.getBool(hostCharging, host, charging)
             powerSave = Refl.getBool(hostPowerSave, host, powerSave)
-            chargeMode = ChargeMode.of(charging, false, false)
+            protocolMode = ChargeMode.of(charging, false, false)
         }
-        quickCharging = chargeMode == ChargeMode.Fast || chargeMode == ChargeMode.Super
+        quickCharging = protocolMode == ChargeMode.Fast || protocolMode == ChargeMode.Super
         low = level >= 0 && level <= ModuleConfig.appearance().lowThreshold
     }
 

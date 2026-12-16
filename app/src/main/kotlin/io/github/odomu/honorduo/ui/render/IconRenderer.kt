@@ -130,7 +130,7 @@ internal object IconRenderer {
         drawInto(
             canvas, w, h, s.level, s.charging, s.quickCharging, s.powerSave, s.low,
             if (s.wifiPresent) s.wifiLevel else -1, s.mobileLevel, s.slotLevels, s.mobileType,
-            s.foreground(), cfg, true, superCharging = s.chargeMode == ChargeMode.Super,
+            s.foreground(), cfg, true, chargeMode = s.chargeMode,
         )
     }
 
@@ -168,7 +168,7 @@ internal object IconRenderer {
         wifiLevel: Int, mobileLevel: Int, slotLevels: IntArray?, mobileType: String?,
         fg: Int, cfg: ModuleSettings?, clearWhenDone: Boolean,
         fitOverride: Float = -1f,
-        superCharging: Boolean = false,
+        chargeMode: ChargeMode = ChargeMode.of(charging, quickCharging, false),
     ): Float {
         if (w <= 0 || h <= 0 || cfg == null) {
             return w.toFloat()
@@ -231,7 +231,7 @@ internal object IconRenderer {
         }
 
         chargeTint = StatusIconPalette.chargeColor(
-            appearance, ChargeMode.of(charging, quickCharging, superCharging), level, low, powerSave,
+            appearance, chargeMode, level, low, powerSave,
         )
         val role = chargeTint ?: roleColor(appearance, level, charging, powerSave, low, fg)
 
