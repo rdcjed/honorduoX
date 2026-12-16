@@ -4,11 +4,13 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import io.github.odomu.honorduo.hook.statusbar.SpeedAnchor
+import io.github.odomu.honorduo.hook.statusbar.speedCutoutTop
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.ui.render.IconRenderer
@@ -29,6 +31,35 @@ class NetworkSpeedAlignmentTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
     private fun Bitmap.hasInk(x: Int) = (0 until height).any { Color.alpha(getPixel(x, it)) > 30 }
+
+    @Test fun centerFollowsWindowAcrossResizeAndAsymmetricHostTransforms() {
+        val window = FrameLayout(context)
+        val host = FrameLayout(context)
+        window.addView(host)
+        val anchor = SpeedAnchor()
+        for (width in listOf(1080, 1272, 1441, 2800)) {
+            window.layout(0, 0, width, 144)
+            host.layout(37, 0, width - 89, 144)
+            host.pivotX = 0f
+            for (scale in listOf(1f, 0.85f, 1.1f)) {
+                host.scaleX = scale
+                host.translationX = 3f
+                assertEquals(width / 2f, 40f + scale * anchor.centerX(host), 0.01f)
+            }
+        }
+    }
+
+    @Test fun centerUsesClearBandAboveCameraWithoutChangingOtherPlacements() {
+        val center = Prefs.NETWORK_SPEED_CENTER
+        val reserved = Rect(601, 0, 672, 135)
+        assertEquals(32, speedCutoutTop(reserved, center, 636f))
+        assertEquals(22, speedCutoutTop(Rect(516, 0, 564, 92), center, 540f))
+        assertEquals(0, speedCutoutTop(reserved, Prefs.NETWORK_SPEED_LEFT_TOP, 636f))
+        assertEquals(0, speedCutoutTop(reserved, Prefs.NETWORK_SPEED_RIGHT_TOP, 636f))
+        assertEquals(0, speedCutoutTop(reserved, center, 1400f))
+        assertEquals(0, speedCutoutTop(Rect(420, 0, 660, 96), center, 540f))
+        assertEquals(25, speedCutoutTop(Rect(510, 25, 570, 130), center, 540f))
+    }
 
     @Test fun leftTracksTheOutermostVisibleRowIncludingLunarBeforeTime() {
         val clock = BarClockView(context)

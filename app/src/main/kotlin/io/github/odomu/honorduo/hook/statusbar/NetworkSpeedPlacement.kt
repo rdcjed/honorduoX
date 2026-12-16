@@ -24,6 +24,9 @@ internal class SpeedAnchor {
     private val point = FloatArray(2)
     private val bounds = Rect()
 
+    // The overlay can be inset or scaled independently of the status bar window.
+    fun centerX(host: View): Float = edgeX(host, host.rootView, Prefs.NETWORK_SPEED_CENTER)
+
     fun edgeX(host: View, anchor: View, position: Int): Float {
         val x = when (position) {
             Prefs.NETWORK_SPEED_LEFT_TOP -> if (anchor is TextView) {
@@ -44,6 +47,16 @@ internal class SpeedAnchor {
         transform.mapPoints(point)
         return point[0]
     }
+}
+
+/** Some ROMs describe a centered circular camera as a narrow, full-height reserved column. */
+internal fun speedCutoutTop(cutout: Rect, position: Int, windowCenter: Float): Int {
+    if (position != Prefs.NETWORK_SPEED_CENTER || cutout.top != 0 ||
+        cutout.left >= windowCenter || cutout.right <= windowCenter ||
+        cutout.width() <= 0 || cutout.height() <= cutout.width()
+    ) return cutout.top
+    // Estimate the clear band from the diameter and equal space above and below the lens.
+    return (cutout.height() - cutout.width()) / 2
 }
 
 /** Draws the current native reading in the top band while its producer stays attached. */
@@ -125,7 +138,6 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         if (value.isEmpty()) return false
         host.getLocationInWindow(hostLocation)
         val cutouts = host.rootWindowInsets?.displayCutout?.boundingRects.orEmpty()
-        val camera = cutouts.firstOrNull { it.top < hostLocation[1] + host.height && it.bottom > hostLocation[1] }
         val battery = host.findViewById<View>(StatusBarIconManager.batteryId)
         val rightRow = battery?.let(StatusBarRowManager::rowOfBattery)
         val batteryAnchor = rightRow?.verticalBattery?.takeIf { it.isShown }
@@ -137,55 +149,41 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
             Prefs.NETWORK_SPEED_CENTER -> capsuleAnchor(host)
             else -> return false
         }
-        if ((anchor == null || anchor.width <= 0) && position != Prefs.NETWORK_SPEED_CENTER) return false
+        val centered = position == Prefs.NETWORK_SPEED_CENTER
+        val reference = if (centered) {
+            anchor ?: clock ?: batteryAnchor ?: return false
+        } else {
+            anchor?.takeIf { it.width > 0 } ?: return false
+        }
         val alignment = when (position) {
             Prefs.NETWORK_SPEED_LEFT_TOP -> 0f
             Prefs.NETWORK_SPEED_RIGHT_TOP -> 1f
             else -> 0.5f
         }
-        var anchorX: Float
-        val anchorTop: Int
-        if (anchor != null && anchor.width > 0) {
-            anchor.getLocationInWindow(anchorLocation)
-            anchorX = speedAnchor.edgeX(host, anchor, position)
-            anchorTop = anchorLocation[1] - hostLocation[1]
-        } else {
-            anchorX = camera?.let { it.exactCenterX() - hostLocation[0] } ?: (host.width / 2f)
-            val reference = clock ?: batteryAnchor ?: return false
-            reference.getLocationInWindow(anchorLocation)
-            anchorTop = anchorLocation[1] - hostLocation[1]
-        }
+        // An animated capsule only limits vertical space. Its horizontal position can drift.
+        val anchorX = if (centered) speedAnchor.centerX(host) else speedAnchor.edgeX(host, reference, position)
+        reference.getLocationInWindow(anchorLocation)
+        val anchorTop = anchorLocation[1] - hostLocation[1]
         val density = host.resources.displayMetrics.density
         val edgePadding = density.coerceAtLeast(1f)
-        val anchorGap = if (position == Prefs.NETWORK_SPEED_CENTER) edgePadding else 2f * density
+        val anchorGap = if (centered) edgePadding else 2f * density
         paint.set(text.paint)
         paint.textAlign = Paint.Align.LEFT
         paint.color = StatusBarIconManager.foreground(anchor ?: text, text.currentTextColor)
         paint.getTextBounds(value, 0, value.length, ink)
         if (ink.isEmpty) return false
-        if (position == Prefs.NETWORK_SPEED_CENTER && camera != null &&
-            camera.top - hostLocation[1] < 5f * density + 2f * edgePadding
-        ) {
-            // Some ROMs reserve the camera column up to the screen edge. Use its nearest
-            // upper shoulder so the speed remains in the middle without covering the camera.
-            val leftSpace = camera.left - hostLocation[0]
-            val rightEdge = camera.right - hostLocation[0]
-            val rightSpace = host.width - rightEdge
-            if (maxOf(leftSpace, rightSpace) < ink.width() + 2f * edgePadding) return false
-            anchorX = if (leftSpace >= rightSpace) leftSpace - edgePadding - ink.width() / 2f
-                else rightEdge + edgePadding + ink.width() / 2f
-        }
+        val windowCenter = if (centered) host.rootView.width / 2f else 0f
         val windowAnchor = hostLocation[0] + anchorX
         val requestedLeft = windowAnchor - ink.width() * alignment
         var cutoutTop = host.height
         for (cutout in cutouts) {
             if (cutout.left < requestedLeft + ink.width() && cutout.right > requestedLeft && cutout.bottom > hostLocation[1]) {
-                cutoutTop = minOf(cutoutTop, cutout.top - hostLocation[1])
+                cutoutTop = minOf(cutoutTop, speedCutoutTop(cutout, position, windowCenter) - hostLocation[1])
             }
         }
         val bottom = minOf(anchorTop - anchorGap, cutoutTop - edgePadding, host.height - edgePadding)
         val room = bottom - edgePadding
-        if (room < 5f * density) return false
+        if (room < minOf(5f * density, ink.height().toFloat())) return false
         if (ink.height() > room) {
             paint.textSize *= room / ink.height()
             paint.getTextBounds(value, 0, value.length, ink)
@@ -199,7 +197,7 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         val left = hostLocation[0] + inkLeft
         val top = hostLocation[1] + baseline + ink.top
         if (cutouts.any { it.left < left + inkWidth && it.right > left &&
-                it.top < hostLocation[1] + bottom && it.bottom > top
+                speedCutoutTop(it, position, windowCenter) < hostLocation[1] + bottom && it.bottom > top
             }) return false
 
         val params = row.layoutParams ?: return false
