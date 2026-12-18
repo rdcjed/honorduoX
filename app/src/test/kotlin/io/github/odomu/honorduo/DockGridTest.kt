@@ -7,6 +7,45 @@ import org.junit.Test
 class DockGridTest {
     private val base = DecorSettings.Default.change(Decor.Dock, 1)
 
+    @Test fun searchDefaultsAndOverridesAreIndependentForEachRowCount() {
+        val two = DecorSettings.read("dock=1;dockRows=2;dockAutoHeight=0")
+        assertTrue(two.on(two.dockSearchOption))
+        assertFalse(base.on(base.dockSearchOption))
+        val visible = two.change(two.dockSearchOption, 0).change(Decor.DockHideSearch, 1)
+        val restored = DecorSettings.read(visible.encode())
+        assertFalse(restored.on(restored.dockSearchOption))
+        val one = restored.change(Decor.DockRows, 1)
+        assertTrue(one.on(one.dockSearchOption))
+        assertFalse(restored.change(Decor.DockRows, 2).on(Decor.DockDoubleHideSearch))
+        val reselected = one.change(Decor.DockHideSearch, 0).change(Decor.DockRows, 2)
+        assertTrue(reselected.on(reselected.dockSearchOption))
+        assertFalse(reselected.change(Decor.DockRows, 1).on(Decor.DockHideSearch))
+    }
+
+    @Test fun insertionUsesTheNewRowLengthsBeforeLayout() {
+        for (rtl in listOf(false, true)) for (n in 1..15) {
+            val old = DockGrid(n, 2, 830f, 230f, 8f, 12f, rtl)
+            val drop = old.withCount(n + 1)
+            val laidOut = DockGrid(n + 1, 2, 830f, 230f, 8f, 12f, rtl)
+            assertSame(old, old.withCount(n))
+            for (rank in 0..n) {
+                assertEquals(laidOut.x(rank), drop.x(rank), 0.001f)
+                assertEquals(laidOut.y(rank), drop.y(rank), 0.001f)
+                assertEquals(rank, laidOut.nearest(drop.x(rank), drop.y(rank)))
+            }
+        }
+    }
+
+    @Test fun dropFollowsScaledIconCenterInBothRows() {
+        val grid = DockGrid(8, 2, 500f, 120f, 0f, 0f)
+        val scale = grid.iconScale(80f)
+        assertEquals(0.75f, scale, 0.001f)
+        assertEquals(24f, grid.iconCenterY(0, 100, 12, 60, scale), 0.001f)
+        assertEquals(84f, grid.iconCenterY(4, 100, 12, 60, scale), 0.001f)
+        assertEquals(90f, grid.iconCenterY(4, 100, 12, null, scale), 0.001f)
+        assertEquals(1f, grid.iconScale(52f), 0.001f)
+    }
+
     @Test fun droppingAtEachVisualSlotMapsToItsNativeRankWithoutCrossingNeighbors() {
         for (n in 2..16) for (rtl in listOf(false, true)) {
             val grid = DockGrid(n, 2, 1200f, 360f, 0f, 0f, rtl)
@@ -27,10 +66,34 @@ class DockGridTest {
         assertEquals(5, base.dockCapacity(5, 0))
         for (cols in 3..8) for (rows in 1..2) {
             val d = base.change(Decor.DockColumns, cols - 2).change(Decor.DockRows, rows)
-            assertEquals(rows * cols, d.dockCapacity(5, 0))
+            assertEquals(if (rows == 1) cols.coerceIn(4, 6) else rows * cols, d.dockCapacity(5, 0))
             assertEquals(16, d.dockCapacity(5, 16))
             assertEquals(5, d.change(Decor.Dock, 0).dockCapacity(5, 3))
             assertEquals(d, DecorSettings.read(d.encode()))
+        }
+    }
+
+    @Test fun onlyExperimentalDoubleRowOverridesNativeIconGrid() {
+        val experimental = base.change(Decor.DockRows, 2)
+            .change(Decor.DockWidth, 70).change(Decor.DockIcons, 75).change(Decor.DockGapX, 18)
+        assertTrue(experimental.usesExperimentalDockGrid())
+        val single = experimental.change(Decor.DockRows, 1).change(Decor.DockSingleColumns, 2)
+        assertFalse(single.usesExperimentalDockGrid())
+        assertEquals(5, single.dockCapacity(5, 0))
+        assertEquals(75, single.change(Decor.DockRows, 2)[Decor.DockIcons])
+        assertFalse(experimental.change(Decor.Dock, 0).usesExperimentalDockGrid())
+    }
+
+    @Test fun singleRowLimitDoesNotChangeDoubleRowPresetOrRemoveExistingIcons() {
+        val previous = base.change(Decor.DockColumns, 6)
+        assertEquals(6, previous.dockCapacity(5, 0))
+        for (limit in 4..6) {
+            val one = DecorSettings.read(previous.change(Decor.DockSingleColumns, limit - 3).encode())
+            assertEquals(limit, one.dockCapacity(5, 0))
+            assertEquals(8, one.dockCapacity(5, 8))
+            val two = one.change(Decor.DockRows, 2)
+            assertEquals(16, two.dockCapacity(5, 0))
+            assertEquals(limit, two.change(Decor.DockRows, 1).dockCapacity(5, 0))
         }
     }
 

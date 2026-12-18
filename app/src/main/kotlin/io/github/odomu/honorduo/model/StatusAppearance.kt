@@ -11,6 +11,8 @@
 
 package io.github.odomu.honorduo.model
 
+import io.github.odomu.honorduo.ui.render.BatteryIconShape
+
 import io.github.odomu.honorduo.ui.render.IconRenderer
 import io.github.odomu.honorduo.ui.render.IconZones
 import io.github.odomu.honorduo.ui.render.geometry.CapsuleGeometry
@@ -62,8 +64,11 @@ class StatusAppearance(c: ModuleSettings) {
     @JvmField val batteryGreenAbove20: Boolean = enabled && c.batteryGreenAbove20
     @JvmField val batteryIconColor: Int = if (enabled) c.batteryIconColor else Prefs.ICON_COLOR_SYSTEM
 
-    fun drawsVerticalBattery(): Boolean = enabled && !glyph && showBatteryIndicator && batteryIconVertical
-    fun drawsCustomBattery(): Boolean = drawsVerticalBattery()
+    fun drawsVerticalBattery(): Boolean = enabled && !glyph && showBatteryIndicator && batteryIconVertical &&
+        decor[Decor.BatteryShape] != BatteryIconShape.SYSTEM_DEFAULT
+    fun drawsCustomBattery(): Boolean = enabled && !glyph && showBatteryIndicator &&
+        decor[Decor.BatteryShape] != BatteryIconShape.SYSTEM_DEFAULT &&
+        (batteryIconVertical || decor[Decor.BatteryShape] != 0)
     @JvmField val showWifiIndicator: Boolean = c.showWifiIndicator
     @JvmField val showMobileIndicator: Boolean = c.showMobileIndicator
 
@@ -93,7 +98,7 @@ class StatusAppearance(c: ModuleSettings) {
     /** Wi-Fi arcs' size, in percent; see [Prefs.KEY_WIFI_SCALE]. */
     @JvmField val wifiScale: Int = c.wifiScale
     @JvmField val wifiStyleSwitch: Boolean = c.wifiStyleSwitch
-    @JvmField val wifiIconStyle: Int = c.wifiIconStyle
+    @JvmField val wifiIconStyle: Int = Prefs.displayedWifiStyle(c.wifiIconStyle)
     @JvmField val wifiIconColor: Int = c.wifiIconColor
     @JvmField val bluetoothIconColor: Int = c.bluetoothIconColor
     @JvmField val bluetoothDeviceIconColor: Int = c.bluetoothDeviceIconColor

@@ -455,16 +455,29 @@ class DecorViewTest {
         style.apply(owner, dock, cells, hidden)
         assertEquals(View.INVISIBLE, button.visibility)
         assertEquals(1f, owner.scaleY, 0f)
-        val two = hidden.change(Decor.DockRows, 2)
+        val two = DecorSettings.Default.change(Decor.DockRows, 2)
         repeat(3) { style.apply(owner, dock, cells, two) }
         val expanded = dock.height
         assertTrue(expanded > 60)
+        for (visibility in listOf(View.INVISIBLE, View.VISIBLE, View.VISIBLE)) {
+            button.visibility = DockHook.searchVisibility(button, visibility)
+            style.apply(owner, dock, cells, two)
+            assertEquals(View.INVISIBLE, button.visibility)
+            assertEquals(expanded, dock.height)
+        }
         assertEquals(1f, owner.scaleY, 0f)
         assertEquals(1f, dock.scaleY, 0f)
         assertEquals(90, dock.bottom)
-        style.apply(owner, dock, cells, two.change(Decor.DockHideSearch, 0))
+        val visible = two.change(Decor.DockDoubleHideSearch, 0)
+        style.apply(owner, dock, cells, visible)
         assertEquals(View.VISIBLE, button.visibility)
+        assertEquals(View.VISIBLE, DockHook.searchVisibility(button, View.VISIBLE))
         assertTrue(expanded > dock.height)
+        val reserved = dock.height
+        button.visibility = View.INVISIBLE
+        style.apply(owner, dock, cells, visible)
+        assertEquals(reserved, dock.height)
+        button.visibility = View.VISIBLE
         style.apply(owner, dock, cells, two)
         style.restore(owner, dock, cells)
         assertEquals(View.VISIBLE, button.visibility)
@@ -611,6 +624,34 @@ class DecorViewTest {
         assertEquals(0xfffafafa.toInt(), bitmap.getPixel(70, 45))
     }
 
+    @Test fun switchingToSingleKeepsThePaintedPlateButRestoresNativeIconScaleAndBounds() {
+        val app = RuntimeEnvironment.getApplication()
+        val owner = FrameLayout(app).apply { layout(0, 0, 400, 240) }
+        val dock = FrameLayout(app).apply { setBackgroundColor(Color.RED) }
+        val cells = FrameLayout(app).apply { scaleX = 0.94f; scaleY = 0.96f }
+        owner.addView(dock)
+        dock.addView(cells)
+        dock.layout(0, 140, 400, 240)
+        cells.layout(0, 0, 400, 100)
+        val style = DockHook.Style(owner, cells, 0)
+        val one = DecorSettings.Default.change(Decor.Dock, 1).change(Decor.DockWidth, 74)
+            .change(Decor.DockHeight, 60).change(Decor.DockIcons, 60)
+            .change(Decor.DockTransparency, 0).change(Decor.DockFill, Prefs.ICON_COLOR_SKY_BLUE)
+        val two = one.change(Decor.DockRows, 2)
+        style.apply(owner, dock, cells, two)
+        assertTrue(cells.scaleX < 0.94f)
+        style.apply(owner, dock, cells, one)
+        assertEquals(0.94f, cells.scaleX, 0.001f)
+        assertEquals(0.96f, cells.scaleY, 0.001f)
+        assertEquals(140, dock.top)
+        assertEquals(100, cells.bottom)
+        assertEquals(0, dock.background.alpha)
+        val bitmap = Bitmap.createBitmap(400, 230, Bitmap.Config.ARGB_8888)
+        style.draw(Canvas(bitmap))
+        assertTrue(Color.alpha(bitmap.getPixel(200, 50)) > 0)
+        assertEquals(0, Color.alpha(bitmap.getPixel(0, 50)))
+    }
+
     @Test fun dockDoesNotAccumulateTransformsAndRestoresOriginalValues() {
         val app = RuntimeEnvironment.getApplication()
         val owner = FrameLayout(app).apply { layout(0, 0, 400, 100); translationY = 10f }
@@ -620,9 +661,9 @@ class DecorViewTest {
         val options = DecorSettings.Default.change(Decor.DockOffset, 12).change(Decor.DockWidth, 70)
         repeat(3) { style.apply(owner, dock, cells, options) }
         assertEquals(0, dock.background.alpha)
-        assertEquals(0.63f, cells.scaleX, 0.001f)
+        assertEquals(0.9f, cells.scaleX, 0.001f)
         repeat(3) { style.apply(owner, dock, cells, options.change(Decor.DockIcons, 80)) }
-        assertEquals(0.504f, cells.scaleX, 0.001f)
+        assertEquals(0.9f, cells.scaleX, 0.001f)
         assertEquals(10f - 12f * app.resources.displayMetrics.density, owner.translationY, 0.001f)
         style.restore(owner, dock, cells)
         assertEquals(255, dock.background.alpha)

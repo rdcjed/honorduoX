@@ -2,11 +2,13 @@ package io.github.odomu.honorduo.model
 
 /** Fixed keys keep older backups readable when new appearance controls are added. */
 internal enum class Decor(val key: String, val default: Int = 0, val range: IntRange = 0..1) {
-    BtShape("btShape", 0, 0..3), BtSize("btSize", 100, 50..100),
+    BtShape("btShape", 0, 0..11), BtSize("btSize", 100, 50..100),
+    BtDeviceShape("btDeviceShape", 0, 0..7),
     BtDeviceSize("btDeviceSize", 100, 50..100), BtConnected("btConnected"),
     BtConnectedColor("btConnectedColor", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_MAX),
     BtAlert("btAlert"), BtThreshold("btThreshold", 20, 1..50),
     BtAlertColor("btAlertColor", Prefs.ICON_COLOR_RED, 0..Prefs.ICON_COLOR_MAX),
+    WifiThemeColors("wifiThemeColors", 1),
     SpeedMode("speedMode", 0, 0..5), DownloadFirst("downloadFirst"), Arrow("arrow", 0, 0..2),
     SpeedUnit("speedUnit", 0, 0..2), ShortUnit("shortUnit", 1), Decimals("decimals", 0, 0..3),
     UnitSize("unitSize", 80, 50..120), SpeedWeight("speedWeight", 400, 100..900), LineGap("lineGap", 1, 0..6),
@@ -18,13 +20,16 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     Dock("dock"), DockHeight("dockHeight", 64, 40..100), DockWidth("dockWidth", 94, 70..100),
     DockRadius("dockRadius", 30, 0..50), DockTransparency("dockTransparency", 68, 0..100),
     DockColumns("dockColumns", 0, 0..6), DockRows("dockRows", 1, 1..2),
+    DockSingleColumns("dockSingleColumns", 0, 0..3),
     DockDoubleHeight("dockDoubleHeight", 136, 112..144),
-    DockHideSearch("dockHideSearch"), DockAutoHeight("dockAutoHeight", 1), DockGapX("dockGapX", 0, 0..24), DockGapY("dockGapY", 0, 0..24),
+    DockHideSearch("dockHideSearch"), DockDoubleHideSearch("dockDoubleHideSearch", 1),
+    DockAutoHeight("dockAutoHeight", 1), DockGapX("dockGapX", 0, 0..24), DockGapY("dockGapY", 0, 0..24),
     DockOffset("dockOffset", 0, 0..48), DockIcons("dockIcons", 100, 75..100),
     DockFill("dockFill", 0, 0..Prefs.ICON_COLOR_MAX), DockGradient("dockGradient", 0, 0..3),
     DockEnd("dockEnd", Prefs.ICON_COLOR_PURPLE, 0..Prefs.ICON_COLOR_MAX),
     DockOutline("dockOutline", 0, 0..4), DockEdge("dockEdge", 0, 0..Prefs.ICON_COLOR_MAX),
     DockEdgeAlpha("dockEdgeAlpha", 55, 0..100),
+    BatteryShape("batteryShape", 0, 0..13), BatteryFollowSystem("batteryFollowSystem"),
     Bar("bar"), Thickness("thickness", 3, 1..8), Opacity("opacity", 100, 10..100),
     Bottom("bottom"), Direction("direction", 0, 0..2), ChargingOnly("chargingOnly"),
     BarColor("barColor", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_MAX),
@@ -45,6 +50,11 @@ internal data class DecorSettings private constructor(private val values: Map<De
     fun on(option: Decor) = get(option) == 1
     fun change(option: Decor, value: Int): DecorSettings {
         val next = value.coerceIn(option.range)
+        // Apply both options in one preferences update. Reading a backup or
+        // editing an already active two-row layout keeps a manual override.
+        if (option == Decor.DockRows && next == 2 && this[option] != 2) {
+            return DecorSettings((values - Decor.DockDoubleHideSearch) + (option to next))
+        }
         return DecorSettings(if (next == option.default) values - option else values + (option to next))
     }
 

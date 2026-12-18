@@ -380,21 +380,20 @@ private fun ContentControlBody(
             dependencies = emptyList(),
         ) { value -> update { it.setShowMobileIndicator(value) } }
         ContentControl.Wifi -> WifiPositionControl(settings, ringSettings, update)
-        ContentControl.WifiIconStyle -> ContentChoice(
-            selected = settings.wifiIconStyle,
-            title = R.string.wifi_icon_style_title,
-            summaryRes = null,
-            options = listOf(R.string.wifi_style_round, R.string.wifi_style_loop,
-                R.string.wifi_style_fan, R.string.wifi_style_original),
-            dependencies = emptyList(),
-        ) { index ->
-            update { it.setWifiStyleOptions(index, settings.wifiStyleSwitch && index != Prefs.WIFI_STYLE_ORIGINAL) }
-        }
-        ContentControl.WifiIconColor ->
+        ContentControl.WifiIconStyle -> io.github.odomu.honorduo.ui.component.WifiStylePicker(
+            settings, select = { index ->
+                update { it.setWifiStyleOptions(index, settings.wifiStyleSwitch && index != Prefs.WIFI_STYLE_ORIGINAL) }
+            }, setThemeColors = { value ->
+                update { it.setDecor(io.github.odomu.honorduo.model.Decor.WifiThemeColors, if (value) 1 else 0) }
+            },
+        )
+        ContentControl.WifiIconColor -> {
             IconColorChoice(settings.wifiIconColor, R.string.wifi_icon_color_title, R.string.wifi_icon_color_summary) {
                 value -> update { it.setWifiIconColor(value) }
             }
-        ContentControl.WifiStyleSwitch -> ContentToggle(
+        }
+        ContentControl.WifiStyleSwitch -> if (!Prefs.usesWifiTheme(Prefs.displayedWifiStyle(settings.wifiIconStyle)) &&
+            Prefs.displayedWifiStyle(settings.wifiIconStyle) != Prefs.WIFI_STYLE_SYSTEM) ContentToggle(
             checked = settings.wifiStyleSwitch,
             title = R.string.wifi_style_switch_title,
             summaryRes = R.string.wifi_style_switch_summary,

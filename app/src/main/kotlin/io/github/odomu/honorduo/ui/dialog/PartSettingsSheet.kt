@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.DpSize
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
@@ -45,6 +46,7 @@ import io.github.odomu.honorduo.ui.component.BackgroundChip
 import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.IntSlider
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
+import io.github.odomu.honorduo.ui.component.BatteryStylePicker
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
 import io.github.odomu.honorduo.ui.component.LocalCompactSettings
@@ -185,6 +187,12 @@ internal fun PartSettingsSheet(
                         title?.let { SettingsGroupTitle(it) }
                         controls.forEach { control ->
                             ContentControlRow(control, settings, update, ringSettings)
+                            if (control == ContentControl.BatteryIconVertical) {
+                                BatteryStylePicker(settings,
+                                    select = { shape -> update { it.setDecor(Decor.BatteryShape, shape) } },
+                                    followSystem = { follow -> update { it.setDecor(Decor.BatteryFollowSystem, if (follow) 1 else 0) } },
+                                )
+                            }
                             if (control == ContentControl.HideBluetoothIcon) {
                                 DecorControls(settings, update).BluetoothIcons()
                             }

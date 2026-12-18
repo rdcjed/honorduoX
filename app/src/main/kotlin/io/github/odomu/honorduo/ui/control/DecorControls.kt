@@ -2,9 +2,7 @@ package io.github.odomu.honorduo.ui.control
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import io.github.odomu.honorduo.ui.render.BluetoothMark
-import io.github.odomu.honorduo.ui.render.StatusIconPalette
-import io.github.odomu.honorduo.model.StatusAppearance
+import io.github.odomu.honorduo.ui.component.BluetoothStylePicker
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.geometry.CornerRadius
@@ -31,6 +29,7 @@ import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DockGrid
 import io.github.odomu.honorduo.model.dockColumns
 import io.github.odomu.honorduo.model.dockHeight
+import io.github.odomu.honorduo.model.dockSearchOption
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.ui.component.DependentSettings
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
@@ -81,23 +80,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     @Composable
     fun BluetoothIcons() {
         if (source.hideBluetoothIcon) return
-        Choice(Decor.BtShape, R.string.duo_bt_shape, R.string.duo_bt_original,
-            R.string.duo_bt_thin, R.string.duo_bt_round, R.string.duo_bt_frame)
-        if (values[Decor.BtShape] != 0) {
-            SettingsGroupTitle(R.string.duo_bt_preview)
-            val mark = remember { BluetoothMark() }
-            val appearance = StatusAppearance.of(source)
-            val fg = MiuixTheme.colorScheme.onSurface.toArgb()
-            Canvas(Modifier.fillMaxWidth().height(56.dp)) {
-                for (index in 0..1) {
-                    val connected = index == 1
-                    val preset = StatusIconPalette.bluetoothPreset(appearance, false, connected)
-                    mark.paint.color = StatusIconPalette.color(preset, appearance, fg) ?: fg
-                    mark.draw(drawContext.canvas.nativeCanvas, center.x + (2 * index - 1) * 36.dp.toPx(),
-                        center.y, 32.dp.toPx() * values[Decor.BtSize] / 100f, values[Decor.BtShape], connected)
-                }
-            }
-        }
+        BluetoothStylePicker(source, ::write)
         Slider(Decor.BtSize, R.string.duo_bt_size, "%")
         Slider(Decor.BtDeviceSize, R.string.duo_bt_device_size, "%")
         Toggle(Decor.BtConnected, R.string.duo_bt_connected, R.string.duo_bt_connected_note)
@@ -172,13 +155,19 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             surface.draw(drawContext.canvas.nativeCanvas, center.x - width / 2, top)
             val rows = values[Decor.DockRows]
             val count = rows * values.dockColumns(5)
-            val grid = DockGrid(count, rows, width, height, values[Decor.DockGapX] * unit,
-                values[Decor.DockGapY] * unit)
-            val factor = values[Decor.DockIcons] / 100f
+            val double = rows == 2
+            val iconWidth = if (double) width else size.width * 0.9f
+            val iconHeight = if (double) height else 64 * unit
+            val iconY = if (double) top + height / 2
+                else size.height - unit * (38 + values[Decor.DockOffset])
+            val grid = DockGrid(count, rows, iconWidth, iconHeight,
+                if (double) values[Decor.DockGapX] * unit else 0f,
+                if (double) values[Decor.DockGapY] * unit else 0f)
+            val factor = if (double) values[Decor.DockIcons] / 100f else 1f
             val side = minOf(44 * unit, grid.cell * 0.8f) * factor
             repeat(count) { index ->
-                val x = center.x + (grid.x(index) - width / 2) * factor
-                val y = top + height / 2 + (grid.y(index) - height / 2) * factor
+                val x = center.x + (grid.x(index) - iconWidth / 2) * factor
+                val y = iconY + (grid.y(index) - iconHeight / 2) * factor
                 drawRoundRect(androidx.compose.ui.graphics.Color(icons[index % icons.size]),
                     Offset(x - side / 2, y - side / 2), Size(side, side), CornerRadius(side * 0.28f))
             }
@@ -189,13 +178,18 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     fun Dock() {
         Toggle(Decor.Dock, R.string.decor_dock, R.string.decor_dock_detail)
         if (values.on(Decor.Dock)) DependentSettings {
+            val double = values[Decor.DockRows] == 2
             DockPreview()
-            Toggle(Decor.DockHideSearch, R.string.dock_hide_search, R.string.dock_hide_search_detail)
+            Toggle(values.dockSearchOption, R.string.dock_hide_search, R.string.dock_hide_search_detail)
             GlassDropdownPreference(
-                items = listOf(stringResource(R.string.dock_grid_default)) + (3..8).map { it.toString() },
-                selectedIndex = values[Decor.DockColumns], title = stringResource(R.string.dock_grid_columns),
+                items = if (double) listOf(stringResource(R.string.dock_grid_default)) +
+                    (3..8).map { it.toString() } else (4..6).map { it.toString() },
+                selectedIndex = if (double) values[Decor.DockColumns] else values.dockColumns(5) - 4,
+                title = stringResource(R.string.dock_grid_columns),
                 summary = null, insideMargin = SettingsItemMargin, enabled = true,
-                onSelectedIndexChange = { write(Decor.DockColumns, it) },
+                onSelectedIndexChange = {
+                    if (double) write(Decor.DockColumns, it) else write(Decor.DockSingleColumns, it + 1)
+                },
             )
             GlassDropdownPreference(
                 items = listOf(stringResource(R.string.dock_row_single), stringResource(R.string.dock_row_double)),
@@ -203,17 +197,18 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
                 summary = null, insideMargin = SettingsItemMargin, enabled = true,
                 onSelectedIndexChange = { write(Decor.DockRows, it + 1) },
             )
-            val double = values[Decor.DockRows] == 2
-            if (double) Toggle(Decor.DockAutoHeight, R.string.dock_grid_auto)
-            if (!double) Slider(Decor.DockHeight, R.string.decor_height)
-            else if (!values.on(Decor.DockAutoHeight)) Slider(Decor.DockDoubleHeight, R.string.dock_double_height)
-            Slider(Decor.DockGapX, R.string.dock_grid_gap_x)
-            if (double) Slider(Decor.DockGapY, R.string.dock_grid_gap_y)
-            Text(stringResource(R.string.dock_grid_note), Modifier.padding(horizontal = 12.dp),
+            if (double) {
+                Toggle(Decor.DockAutoHeight, R.string.dock_grid_auto)
+                if (!values.on(Decor.DockAutoHeight)) Slider(Decor.DockDoubleHeight, R.string.dock_double_height)
+                Slider(Decor.DockGapX, R.string.dock_grid_gap_x)
+                Slider(Decor.DockGapY, R.string.dock_grid_gap_y)
+            } else Slider(Decor.DockHeight, R.string.decor_height)
+            Text(stringResource(if (double) R.string.dock_grid_note else R.string.dock_grid_single_note),
+                Modifier.padding(horizontal = 12.dp),
                 style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             Slider(Decor.DockWidth, R.string.decor_width, "%")
             Slider(Decor.DockOffset, R.string.decor_offset)
-            Slider(Decor.DockIcons, R.string.duo_dock_icons, "%")
+            if (double) Slider(Decor.DockIcons, R.string.duo_dock_icons, "%")
             SettingsGroupTitle(R.string.duo_dock_background)
             Slider(Decor.DockRadius, R.string.decor_radius)
             Slider(Decor.DockTransparency, R.string.decor_transparency, "%")

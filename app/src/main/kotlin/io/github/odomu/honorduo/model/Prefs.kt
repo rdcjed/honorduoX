@@ -55,6 +55,7 @@ object Prefs {
      * so an explicit package keeps the intent away from every other process.
      */
     const val SYSTEMUI_PACKAGE = "com.android.systemui"
+    const val ACTION_RELOAD_DOCK = "io.github.rdcjed.honorduox.action.RELOAD_DOCK"
 
     /** Application package name. */
     const val PACKAGE_NAME = "io.github.rdcjed.honorduox"
@@ -209,6 +210,31 @@ object Prefs {
     const val KEY_WIFI_ICON_STYLE = "wifi_icon_style"
     const val DEF_WIFI_ICON_STYLE = 0
     const val WIFI_STYLE_ORIGINAL = 3
+    const val WIFI_STYLE_CHEVRON = 4
+    const val WIFI_STYLE_BARS = 5
+    const val WIFI_STYLE_SPLIT = 6
+    const val WIFI_STYLE_DOTS = 7
+    const val WIFI_STYLE_THEME_FIRST = 8
+    const val WIFI_STYLE_THEME_LAST = 15
+    const val WIFI_STYLE_SYSTEM = 16
+    const val WIFI_STYLE_MAX = WIFI_STYLE_SYSTEM
+
+    fun themedWifiIndex(style: Int): Int = when (style) {
+        WIFI_STYLE_BARS -> 1 // Upgrade the experimental signal bars to W03.
+        in WIFI_STYLE_THEME_FIRST..WIFI_STYLE_THEME_LAST -> style - WIFI_STYLE_THEME_FIRST
+        else -> -1
+    }
+
+    fun usesWifiTheme(style: Int): Boolean = themedWifiIndex(style) >= 0
+
+    /** Map retired menu entries without reusing or rewriting saved IDs. */
+    fun displayedWifiStyle(style: Int): Int = when (style) {
+        1 -> 0 // Rounded loop -> rounded arcs.
+        WIFI_STYLE_BARS, 9 -> 8 // Retired signal bars and W03 -> neon arcs.
+        14 -> WIFI_STYLE_DOTS // Classic double arcs -> dot matrix.
+        15 -> WIFI_STYLE_SYSTEM // Glass fan -> native shape.
+        else -> style
+    }
     const val KEY_WIFI_ICON_COLOR = "wifi_icon_color"
     const val KEY_BLUETOOTH_ICON_COLOR = "bluetooth_icon_color"
     const val KEY_BLUETOOTH_DEVICE_ICON_COLOR = "bluetooth_device_icon_color"

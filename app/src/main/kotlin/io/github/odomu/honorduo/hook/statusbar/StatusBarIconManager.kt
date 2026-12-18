@@ -44,6 +44,8 @@ internal object StatusBarIconManager {
         private set
     @Volatile var mobileSignalId = 0
         private set
+    private var batteryContainerId = 0
+    private var batteryBorderId = 0
     private var batteryInsidePercentId = 0
     private var batteryOutsidePercentId = 0
     private var nativeTypeId = 0
@@ -152,6 +154,8 @@ internal object StatusBarIconManager {
         wifiId = id(res, "wifi_combo")
         mobileId = id(res, "mobile_combo")
         batteryId = id(res, "battery")
+        batteryContainerId = id(res, "battery_container")
+        batteryBorderId = id(res, "battery_border")
         batteryInsidePercentId = id(res, "battery_inside_percent")
         batteryOutsidePercentId = id(res, "battery_outside_percent")
         clockId = id(res, "clock")
@@ -195,7 +199,13 @@ internal object StatusBarIconManager {
                 it.parent != null && it.parent === view.parent && it.visibility == View.VISIBLE
             } == true)
 
-    fun batteryShowsNumber(battery: View): Boolean {
+    /** The native icon's own box, excluding any outside number or charging badge. */
+    fun nativeBatteryBody(battery: View): View? =
+        batteryContainerId.takeIf { it != 0 }?.let { battery.findViewById<View>(it) }
+            ?: batteryBorderId.takeIf { it != 0 }?.let { battery.findViewById<View>(it) }
+
+    fun batteryShowsNumber(battery: View, useSystemPreference: Boolean = false): Boolean {
+        if (useSystemPreference) BatteryPercentVisibility.read(battery.context)?.let { return it }
         val inside = battery.findViewById<View>(batteryInsidePercentId)
         val outside = battery.findViewById<View>(batteryOutsidePercentId)
         return (inside == null && outside == null) || inside?.visibility == View.VISIBLE ||

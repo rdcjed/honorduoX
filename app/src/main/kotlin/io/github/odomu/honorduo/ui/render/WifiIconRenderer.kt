@@ -36,7 +36,13 @@ internal object WifiIconRenderer {
         inactiveAlpha: Int,
         stroke: Int,
         paint: Paint,
+        originalThemeColors: Boolean = false,
     ) {
+        val theme = Prefs.themedWifiIndex(style)
+        if (theme >= 0) {
+            ThemeWifiMark.draw(canvas, box, theme, level, color, inactiveAlpha, stroke, originalThemeColors, paint)
+            return
+        }
         val scale = minOf(box.width() / 48f, box.height() / 36f)
         if (scale <= 0f) return
         val saved = canvas.save()
@@ -63,6 +69,30 @@ internal object WifiIconRenderer {
             val r = radii[i]
             when (style) {
                 1 -> canvas.drawPath(loopPaths[i], paint)
+                Prefs.WIFI_STYLE_CHEVRON -> {
+                    val dx = r * 0.74f
+                    val y = cy - r
+                    val wingY = y + r * 0.44f
+                    paint.strokeCap = Paint.Cap.SQUARE
+                    canvas.drawLine(24f - dx, wingY, 24f, y, paint)
+                    canvas.drawLine(24f, y, 24f + dx, wingY, paint)
+                }
+                Prefs.WIFI_STYLE_SPLIT -> {
+                    canvas.drawArc(24f - r, cy - r, 24f + r, cy + r, 224f, 36f, false, paint)
+                    canvas.drawArc(24f - r, cy - r, 24f + r, cy + r, 280f, 36f, false, paint)
+                }
+                Prefs.WIFI_STYLE_DOTS -> {
+                    paint.style = Paint.Style.FILL
+                    val dotRadius = paint.strokeWidth * 0.66f
+                    val points = if (i == 0) 3 else if (i == 1) 5 else 7
+                    for (dot in 0 until points) {
+                        val slot = dot.toFloat() / (points - 1) - 0.5f
+                        val x = r * 1.34f * slot
+                        val y = cy - r + r * slot * slot * 1.05f
+                        canvas.drawCircle(24f + x, y, dotRadius, paint)
+                    }
+                    paint.style = Paint.Style.STROKE
+                }
                 else -> canvas.drawArc(24f - r, cy - r, 24f + r, cy + r, 224f, 92f, false, paint)
             }
         }

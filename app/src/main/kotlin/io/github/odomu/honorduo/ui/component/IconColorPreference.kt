@@ -2,13 +2,12 @@ package io.github.odomu.honorduo.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -16,6 +15,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.ui.render.StatusIconPalette
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -67,21 +68,27 @@ internal fun IconColorPreference(color: Int, title: Int, summary: Int? = null, o
     val selectionName = stringResource(selection.second)
     val expandState = stringResource(if (expanded) R.string.icon_colors_expanded else R.string.icon_colors_collapsed)
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .semantics { stateDescription = "$selectionName, $expandState" }
-            .clickable(role = Role.Button) { expanded = !expanded }.padding(SettingsItemMargin),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(title), style = MiuixTheme.textStyles.body1)
-                if (summary != null) Text(stringResource(summary), style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            }
-            Box(Modifier.size(24.dp).swatch(selectionColor))
-            Icon(ImageVector.vectorResource(R.drawable.ic_lucide_chevron_down), null,
-                Modifier.size(20.dp).rotate(if (expanded) 180f else 0f),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        }
+        BasicComponent(
+            modifier = Modifier.fillMaxWidth().semantics {
+                stateDescription = "$selectionName, $expandState"
+            },
+            interactionSource = remember { MutableInteractionSource() },
+            title = stringResource(title),
+            summary = summary?.let { stringResource(it) },
+            endActions = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(24.dp).swatch(selectionColor))
+                    Icon(ImageVector.vectorResource(R.drawable.ic_lucide_chevron_down), null,
+                        Modifier.size(20.dp).rotate(if (expanded) 180f else 0f),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                }
+            },
+            onClick = { expanded = !expanded },
+            role = Role.Button,
+            holdDownState = false,
+            insideMargin = SettingsItemMargin,
+        )
         if (expanded) {
             Column(Modifier.padding(SettingsItemMargin).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconColors.chunked(5).forEach { colors ->

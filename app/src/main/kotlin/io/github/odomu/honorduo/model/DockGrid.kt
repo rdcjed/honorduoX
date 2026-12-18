@@ -2,8 +2,15 @@ package io.github.odomu.honorduo.model
 
 import kotlin.math.abs
 
-internal fun DecorSettings.dockColumns(native: Int): Int =
-    if (this[Decor.DockColumns] == 0) native else this[Decor.DockColumns] + 2
+/** The custom plate is independent from the experimental icon layout. */
+internal fun DecorSettings.usesExperimentalDockGrid() = on(Decor.Dock) && this[Decor.DockRows] == 2
+
+internal fun DecorSettings.dockColumns(native: Int): Int {
+    val previous = if (this[Decor.DockColumns] == 0) native else this[Decor.DockColumns] + 2
+    if (this[Decor.DockRows] == 2) return previous
+    val single = this[Decor.DockSingleColumns]
+    return if (single > 0) single + 3 else previous.coerceIn(4, 6)
+}
 
 internal fun DecorSettings.dockCapacity(native: Int, occupied: Int): Int {
     val requested = if (on(Decor.Dock)) dockColumns(native) * this[Decor.DockRows] else native
@@ -15,6 +22,10 @@ internal fun DecorSettings.dockHeight(): Int {
     return if (on(Decor.DockAutoHeight)) minOf(144, 136 + this[Decor.DockGapY])
         else this[Decor.DockDoubleHeight]
 }
+
+// Keep the single-row preference intact when switching between Dock layouts.
+internal val DecorSettings.dockSearchOption: Decor
+    get() = if (this[Decor.DockRows] == 2) Decor.DockDoubleHideSearch else Decor.DockHideSearch
 
 /** One rank per drag. Release never reselects using the moving layout. */
 internal class DockDropPlan(initialRank: Int) {
@@ -70,8 +81,8 @@ internal fun dockRankMoves(
 
 /** Keep the launcher's linear ranks. A shorter last row is centred independently. */
 internal class DockGrid(
-    val count: Int, rows: Int, width: Float, height: Float,
-    gapX: Float, gapY: Float, private val rtl: Boolean = false,
+    val count: Int, private val rows: Int, private val width: Float, private val height: Float,
+    private val gapX: Float, private val gapY: Float, private val rtl: Boolean = false,
 ) {
     val lines = rows.coerceIn(1, count.coerceAtLeast(1))
     private val columns = (count + lines - 1) / lines
@@ -83,6 +94,18 @@ internal class DockGrid(
     private val stepY = if (gapY == 0f) height / lines else cell + dy
     private val cx = width / 2
     private val cy = height / 2
+
+    // Inserting a child can change both row lengths before the next onLayout.
+    fun withCount(size: Int) = if (size == count) this
+        else DockGrid(size, rows, width, height, gapX, gapY, rtl)
+
+    fun iconScale(iconSide: Float) = if (iconSide > 0f) minOf(1f, cell / iconSide) else 1f
+
+    // BubbleTextView draws the icon below its top padding, but scales about the view centre.
+    fun iconCenterY(rank: Int, height: Int, paddingTop: Int, iconSize: Int?, scale: Float): Float {
+        if (iconSize == null || height <= 0) return y(rank)
+        return y(rank) + (paddingTop + (iconSize - height) / 2f) * scale
+    }
 
     fun x(rank: Int): Float {
         val n = minOf(columns, count - rank / columns * columns)

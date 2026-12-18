@@ -53,6 +53,7 @@ import io.github.odomu.honorduo.ui.render.geometry.IconGeometry
 import io.github.odomu.honorduo.ui.view.GlyphView
 import io.github.odomu.honorduo.ui.view.OutSignalView
 import io.github.odomu.honorduo.ui.view.OutTypeLabel
+import io.github.odomu.honorduo.ui.render.BatteryIconShape
 import io.github.odomu.honorduo.ui.view.StandaloneBatteryView
 import io.github.odomu.honorduo.ui.view.PerfLabel
 import java.lang.reflect.Field
@@ -908,6 +909,8 @@ internal object StatusBarRowManager {
     }
 
     private fun syncBatteryIcon(row: Row, a: StatusAppearance) {
+        // Save the unscaled, native body size before settle() hides the native icon.
+        rememberNativeBatteryBox(row)
         if (a.drawsCustomBattery() && row.state.level < 0) row.state.refresh()
         val customBattery = a.drawsCustomBattery() && row.state.level in 0..100
         val nativeTint = if (a.enabled && !a.glyph && a.showBatteryIndicator && !customBattery) {
@@ -937,15 +940,26 @@ internal object StatusBarRowManager {
             row.verticalBattery = it
             row.outOrderApplied = null
         }
-        view.vertical = a.batteryIconVertical
+        view.iconShape = a.decor[Decor.BatteryShape]
+        view.vertical = BatteryIconShape.vertical(view.iconShape, a.batteryIconVertical)
+        view.followSystemColors = a.decor.on(Decor.BatteryFollowSystem)
         view.greenAbove20 = a.batteryGreenAbove20
         view.iconColor = a.batteryIconColor
-        val baseHeight = StandaloneBatteryView.VERTICAL_HEIGHT_DP * 0.8f * 0.9f
-        val desiredHeight = baseHeight * density * factor
+        val heightScale = if (view.vertical) 0.8f else 1f
+        val baseHeight = if (view.vertical) StandaloneBatteryView.VERTICAL_HEIGHT_DP * 0.9f
+            else StandaloneBatteryView.HORIZONTAL_HEIGHT_DP.toFloat()
+        val baseWidth = BatteryIconShape.width(view.vertical, view.iconShape)
+        val desiredHeight = baseHeight * heightScale * density * factor
         val rowHeight = row.container.height.takeIf { it > 0 } ?: barHeight
         val ceiling = if (barHeight > 0 && rowHeight > 0) min(barHeight, rowHeight) else maxOf(barHeight, rowHeight)
-        val h = if (ceiling > 0) min(desiredHeight, ceiling.toFloat()) else desiredHeight
-        val w = h * StandaloneBatteryView.VERTICAL_WIDTH_DP / (StandaloneBatteryView.VERTICAL_HEIGHT_DP * 0.9f)
+        val h = if (view.iconShape == 0) {
+            // Preserve the previous size for the legacy vertical mode.
+            if (ceiling > 0) min(desiredHeight, ceiling.toFloat()) else desiredHeight
+        } else BatteryIconSize.fitHeight(
+            desiredHeight, baseWidth.toFloat(), baseHeight, density, factor,
+            row.nativeBatteryWidth, row.nativeBatteryHeight, ceiling,
+        )
+        val w = h * baseWidth / baseHeight
         val params = view.layoutParams as? LinearLayout.LayoutParams
         val width = w.roundToInt()
         val height = h.roundToInt()
@@ -957,6 +971,21 @@ internal object StatusBarRowManager {
             }
         }
         view.visibility = View.VISIBLE
+    }
+
+    private fun rememberNativeBatteryBox(row: Row) {
+        val visual = row.nativeBatteryBody ?: StatusBarIconManager.nativeBatteryBody(row.battery)?.also {
+            row.nativeBatteryBody = it
+        } ?: return
+        val params = visual.layoutParams
+        // While the native icon is GONE, its fixed XML slot is valid even at first boot or after rotation.
+        val measured = row.battery.visibility != View.GONE
+        val w = if (measured && visual.measuredWidth > 0) visual.measuredWidth else params?.width ?: 0
+        val h = if (measured && visual.measuredHeight > 0) visual.measuredHeight else params?.height ?: 0
+        if (w > 0 && h > 0) {
+            row.nativeBatteryWidth = (w - visual.paddingLeft - visual.paddingRight).coerceAtLeast(1)
+            row.nativeBatteryHeight = (h - visual.paddingTop - visual.paddingBottom).coerceAtLeast(1)
+        }
     }
 
     private fun removeVerticalBattery(row: Row) {
@@ -1288,7 +1317,7 @@ internal object StatusBarRowManager {
             it.charging = row.state.charging
             it.powerSave = row.state.powerSave
             it.low = row.state.low
-            it.showNumber = StatusBarIconManager.batteryShowsNumber(row.battery)
+            it.showNumber = StatusBarIconManager.batteryShowsNumber(row.battery, it.iconShape != 0)
             it.foreground = StatusBarIconManager.foreground(it, row.state.foreground())
             it.contentDescription = row.battery.contentDescription
             it.invalidate()
@@ -1327,6 +1356,9 @@ internal object StatusBarRowManager {
     ) {
         var glyph: GlyphView? = null
         var verticalBattery: StandaloneBatteryView? = null
+        var nativeBatteryBody: View? = null
+        var nativeBatteryWidth = 0
+        var nativeBatteryHeight = 0
         var nativeBatteryTint = 0
         var bar: BatteryBar? = null
         var signal: OutSignalView? = null

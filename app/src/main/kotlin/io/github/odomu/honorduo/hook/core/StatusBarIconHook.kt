@@ -207,7 +207,8 @@ internal object StatusBarIconHook {
                     val source = if (sStatusEnabled && bluetooth) {
                         getIcon(ASSET_STATUS_PREFIX, entry, sStatusCache)?.toDrawable(resources) ?: original
                     } else original
-                    return track(StatusBluetoothDrawable(source, device, entry == "stat_sys_data_bluetooth_connected"))
+                    return track(StatusBluetoothDrawable(source, device, entry == "stat_sys_data_bluetooth_connected",
+                        device && StatusBluetoothDrawable.hasDeviceAndBattery(entry)))
                 }
             }
         }
@@ -218,7 +219,7 @@ internal object StatusBarIconHook {
                 val source = if (sWifiEnabled) {
                     getIcon(ASSET_WIFI_PREFIX, entry, sWifiCache)?.toDrawable(resources) ?: original
                 } else original
-                return track(StatusWifiDrawable(source, level))
+                return track(StatusWifiDrawable(source, level, original))
             }
         }
 

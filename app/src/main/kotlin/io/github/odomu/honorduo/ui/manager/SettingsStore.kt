@@ -10,10 +10,12 @@
  */
 
 package io.github.odomu.honorduo.ui.manager
+import android.app.BroadcastOptions
 import android.content.Context
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
 import io.github.libxposed.service.XposedService
@@ -1079,7 +1081,28 @@ class SettingsStore(val context: Context) {
      * Delivery is asynchronous, so no ordering against [push] is needed; both
      * carry the same values.
      */
+    private var lastDockSnapshot: Pair<Boolean, String>? = null
+
+    private fun notifyDock() {
+        if (Build.VERSION.SDK_INT < 34) return
+        runCatching {
+            val prefs = preferences()
+            val enabled = prefs.getBoolean(Prefs.KEY_ENABLED, Prefs.DEF_ENABLED)
+            val decor = prefs.getString(DecorSettings.KEY, null).orEmpty()
+            val snapshot = enabled to decor
+            if (snapshot == lastDockSnapshot) return
+            val intent = Intent(Prefs.ACTION_RELOAD_DOCK)
+                .setPackage(LauncherGridSettings.PACKAGE)
+                .putExtra(Prefs.KEY_ENABLED, enabled)
+                .putExtra(DecorSettings.KEY, decor)
+            val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
+            appContext.sendBroadcast(intent, null, options)
+            lastDockSnapshot = snapshot
+        }.onFailure { Log.w(Prefs.TAG, "cannot notify the launcher", it) }
+    }
+
     private fun notifyModule() {
+        notifyDock()
         runCatching {
             val intent = Intent(Prefs.ACTION_RELOAD)
                 .setPackage(Prefs.SYSTEMUI_PACKAGE)

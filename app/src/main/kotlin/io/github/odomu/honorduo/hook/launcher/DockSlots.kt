@@ -13,8 +13,9 @@ import kotlin.math.roundToInt
 internal object DockSlots {
     private const val DOCK_PROBE = false
     @Volatile private var occupied = 0
-    @Volatile private var nativeLimit = 0
+
     private val loading = ThreadLocal<Boolean>()
+    private val validatingCount = ThreadLocal<Int>()
     private val layouts = WeakHashMap<View, Placement>()
     private var container: java.lang.reflect.Method? = null
     private var countX: java.lang.reflect.Method? = null
@@ -42,8 +43,6 @@ internal object DockSlots {
         activePlan = ActivePlan(host, DockDropPlan(candidate))
         return candidate
     }
-    private class DropContext(val workspace: Any, val dragView: View)
-    private val dropContext = ThreadLocal<DropContext>()
 
     private class Placement(val grid: DockGrid, val left: Float, val top: Float) {
         fun x(rank: Int) = left + grid.x(rank)
@@ -136,6 +135,7 @@ internal object DockSlots {
         val maximum = Refl.method(app, "getDockMaxIconNum") ?: return
         val load = Refl.method(task, "calculateWorkspaceSize", ContentResolver::class.java) ?: return
         val count = Refl.method(task, "loadHotseatCellCountX", ContentResolver::class.java) ?: return
+        val confirmOrder = Refl.method(task, "confirmHotseatIconOrder", List::class.java)
         val workspace = Refl.cls(pkg + ".Workspace", loader) ?: return
         val hotseat = Refl.cls(pkg + ".Hotseat", loader) ?: return
         val getCells = Refl.method(hotseat, "getLayout") ?: return
@@ -153,6 +153,23 @@ internal object DockSlots {
         usePortraitRank = Refl.field(params, "usePortCoords")
         temporary = Refl.field(params, "useTmpCoords") ?: return
 
+        // ART can inline the native five-icon maximum in the cold-start loader,
+        // independently of the drag methods that accept larger hotseats.
+        val coldStartChecks = setOf("calculateWorkspaceSize", "confirmHotseatIconOrder",
+            "confirmHotseatIconSize", "loadWorkspaceElements")
+        task.declaredMethods.filter { it.name in coldStartChecks }.forEach { method ->
+            runCatching { module.deoptimize(method) }
+        }
+        if (confirmOrder?.returnType == Void.TYPE) {
+            module.launcherHook(confirmOrder).setId("honorduox-dock-validate-saved").intercept { chain ->
+                val saved = (chain.getArg(0) as? List<*>)?.size ?: return@intercept chain.proceed()
+                val previous = validatingCount.get()
+                validatingCount.set(saved)
+                try { chain.proceed() } finally {
+                    if (previous == null) validatingCount.remove() else validatingCount.set(previous)
+                }
+            }
+        }
         // The occupancy arrays are allocated before the database count is read. Reserve
         // space for the largest supported grid only on that loader thread, then protect
         // all existing ranks even when a smaller preset is selected.
@@ -266,10 +283,6 @@ internal object DockSlots {
                 }
             }
         }
-        val target = Refl.field(workspace, "mDropToLayout")
-        val dragViewField = Refl.field(dragClass, "dragView")
-        val pending = Refl.field(workspace, "mIsInsertIconToDock")
-        val nativeMax = Refl.field(app, "sDockMaxIconNum")
         if (dragClass != null && itemClass != null) {
             Refl.method(workspace, "preprocessDragInsertToDock", dragClass, itemClass)?.let {
                 module.launcherHook(it).setId("honorduox-drag-check").intercept { chain ->
@@ -278,25 +291,7 @@ internal object DockSlots {
                     val drag = chain.getArg(0)
                     if (DOCK_PROBE) recordProbe(1, "DOCK " + px?.get(drag) + "," + py?.get(drag) +
                         " hit=" + (result != null))
-                    android.util.Log.i("DuoDrag","check " + px?.get(drag) + "," + py?.get(drag) +
-                        " dock=" + (result != null) + " insert=" + pending?.get(chain.thisObject) +
-                        " max=" + nativeMax?.get(null) + "/" + maximum.invoke(null))
                     result
-                }
-            }
-            Refl.method(workspace, "onDrop", dragClass)?.let {
-                module.launcherHook(it).setId("honorduox-drag-drop").intercept { chain ->
-                    val drag = chain.getArg(0)
-                    android.util.Log.i("DuoDrag","drop " + px?.get(drag) + "," + py?.get(drag) +
-                        " destination=" + target?.get(chain.thisObject)?.javaClass?.simpleName)
-                    val ws = chain.thisObject
-                    val view = drag?.let { dragViewField?.get(it) } as? View
-                    if (ws == null || view == null) return@intercept chain.proceed()
-                    val parent = dropContext.get()
-                    dropContext.set(DropContext(ws, view))
-                    try { chain.proceed() } finally {
-                        if (parent == null) dropContext.remove() else dropContext.set(parent)
-                    }
                 }
             }
         }
@@ -341,7 +336,6 @@ internal object DockSlots {
             val pitch = kotlin.math.abs(neighbor[0] - centerPx[0]).coerceAtLeast(1)
             p.grid.mapDrag(local[0] - p.left, local[1] - p.top, rank, centerPx, pitch, point)
             if (p.grid.lines == 2 && dropPhase.get() == true) point[0] = centerPx[0].toFloat()
-            if (rank != previous) android.util.Log.d("DuoDrag", "rank=" + rank + "/" + countNow)
             result
         }
         module.launcherHook(exact).setId("honorduox-dock-hit").intercept { chain ->
@@ -370,14 +364,14 @@ internal object DockSlots {
         module.launcherHook(maximum).setId("honorduox-dock-capacity").intercept { chain ->
             val original = chain.proceed() as Int
             if (original !in 1..8) return@intercept original
-            nativeLimit = original
+
             if (loading.get() == true) maxOf(16, occupied)
-            else settings().dockCapacity(original, occupied)
+            else settings().dockCapacity(original, maxOf(occupied, validatingCount.get() ?: 0))
         }
         ready = true
         runCatching { installNativePlan(module, cells, nativeCenter) }
             .onFailure { android.util.Log.w("HonorDuoXLauncher", "Dock move plan unavailable", it) }
-        runCatching { installDropAlignment(module, loader, pkg, workspace, cells, params, group) }
+        runCatching { installDropAlignment(module, loader, pkg, workspace, cells) }
             .onFailure { android.util.Log.w("HonorDuoXLauncher", "Dock drop alignment unavailable", it) }
     }
 
@@ -452,9 +446,6 @@ internal object DockSlots {
             if (mode in 0..2 && result is IntArray && result.size >= 2 && result[1] == 0 &&
                 plan.nativeResult(result[0], capacity)) {
                 highlight(host, plan.rank)
-                if (mode == 1 || mode == 2) {
-                    android.util.Log.i("DuoDrag", "plan committed: requested=" + rank + " actual=" + plan.rank)
-                }
             }
             result
         }
@@ -546,14 +537,10 @@ internal object DockSlots {
         return field?.getInt(lp)
     }
 
-    private class DropMeasure(val child: View, val children: ViewGroup, val placement: Placement) {
-        var original: IntArray? = null
-        var applied: IntArray? = null
-    }
 
     private fun installDropAlignment(
         module: XposedModule, loader: ClassLoader, pkg: String,
-        workspace: Class<*>, cells: Class<*>, params: Class<*>, group: Class<*>,
+        workspace: Class<*>, cells: Class<*>,
     ) {
         val int = Int::class.javaPrimitiveType!!
         val nearest = Refl.method(workspace, "findNearestArea", int, int, int, int, cells)
@@ -578,98 +565,81 @@ internal object DockSlots {
             }
         }
 
-        // DragLayer reads LayoutParams.x/y immediately after measureChild().
-        // Override only that measurement, then restore the stock bookkeeping.
+        // Honor uses Launcher3's DragView on some releases. Read the actual type
+        // from DragLayer rather than assuming it lives in the launcher package.
         val layer = Refl.cls("$pkg.DragLayer", loader) ?: return
-        val drag = Refl.cls("$pkg.DragView", loader) ?: return
-        val measure = Refl.method(group, "measureChild", View::class.java) ?: return
-        val animate = Refl.method(layer, "animateViewIntoPosition", drag, View::class.java, int,
-            Runnable::class.java, android.view.ViewParent::class.java, android.graphics.Rect::class.java,
-            Boolean::class.javaPrimitiveType!!, int) ?: return
-        val lpX = Refl.field(params, "x") ?: return
-        val lpY = Refl.field(params, "y") ?: return
-        val activeMeasure = ThreadLocal<DropMeasure>()
-        installDropAnimatorEndpoint(module, loader, pkg, workspace, layer, activeMeasure)
-        module.launcherHook(measure).setId("honorduox-dock-drop-measure").intercept { chain ->
-            val result = chain.proceed()
-            val m = activeMeasure.get()
-            if (m != null && chain.thisObject === m.children && chain.getArg(0) === m.child) {
-                val lp = m.child.layoutParams
-                val rank = rankOf(lp, false)
-                if (rank != null && rank in 0 until m.placement.grid.count) {
-                    val x = (m.placement.x(rank) - m.children.left - m.child.measuredWidth / 2f).roundToInt()
-                    val y = (m.placement.y(rank) - m.children.top - m.child.measuredHeight / 2f).roundToInt()
-                    m.original = intArrayOf(lpX.getInt(lp), lpY.getInt(lp))
-                    m.applied = intArrayOf(x, y)
-                    lpX.setInt(lp, x)
-                    lpY.setInt(lp, y)
-                }
-            }
-            result
-        }
-        module.launcherHook(animate).setId("honorduox-dock-drop-anim").intercept { chain ->
-            val child = chain.getArg(1) as? View ?: return@intercept chain.proceed()
-            val children = (child.parent ?: chain.getArg(4)) as? ViewGroup
-                ?: return@intercept chain.proceed()
-            val host = children.parent as? View ?: return@intercept chain.proceed()
-            val p = layouts[host] ?: return@intercept chain.proceed()
-            if (p.grid.lines != 2 || activeMeasure.get() != null) return@intercept chain.proceed()
-            val m = DropMeasure(child, children, p)
-            activeMeasure.set(m)
-            try { chain.proceed() } finally {
-                activeMeasure.remove()
-                val applied = m.applied
-                val original = m.original
-                if (applied != null && original != null) {
-                    val lp = child.layoutParams
-                    if (lpX.getInt(lp) == applied[0] && lpY.getInt(lp) == applied[1]) {
-                        lpX.setInt(lp, original[0])
-                        lpY.setInt(lp, original[1])
-                    }
-                }
-            }
-        }
-    }
-
-    private fun installDropAnimatorEndpoint(
-        module: XposedModule, loader: ClassLoader, pkg: String, workspace: Class<*>,
-        layer: Class<*>, measure: ThreadLocal<DropMeasure>,
-    ) {
         val rect = android.graphics.Rect::class.java
         val animate = layer.declaredMethods.singleOrNull { method ->
             method.name == "animateView" && method.parameterCount == 12 &&
-                method.parameterTypes[1] == rect && method.parameterTypes[2] == rect
+                method.parameterTypes[1] == rect && method.parameterTypes[2] == rect &&
+                method.parameterTypes[4] == Float::class.javaPrimitiveType
         } ?: return
-        val entity = animate.parameterTypes[0]
-        val animatedView = Refl.field(entity, "mDropView") ?: return
-        val dropLayout = Refl.field(workspace, "mDropToLayout") ?: return
-        val targetCell = Refl.field(workspace, "mTargetCell") ?: return
+        val animatedView = Refl.field(animate.parameterTypes[0], "mDropView") ?: return
+        val signature = arrayOf(animatedView.type, View::class.java, int, Runnable::class.java,
+            android.view.ViewParent::class.java, rect, Boolean::class.javaPrimitiveType!!)
+        val into = Refl.method(layer, "animateViewIntoPosition", *signature, int)
+            ?: Refl.method(layer, "animateViewIntoPosition", *signature) ?: return
         val base = Refl.cls("$pkg.views.BaseDragLayer", loader) ?: return
         val toLayer = Refl.method(base, "getDescendantCoordRelativeToSelf", View::class.java,
-            IntArray::class.java, Int::class.javaPrimitiveType!!) ?: return
+            IntArray::class.java, int) ?: return
+
+        // Keep the stock measurement, ripple and completion callback. Only the
+        // matching animation gets a different endpoint, before its first frame.
+        class Drop(val drag: View, val child: View, val host: View, val direction: Int)
+        val current = ThreadLocal<Drop>()
+        layer.declaredMethods.filter { it.name == "animateViewIntoPosition" }.forEach {
+            runCatching { module.deoptimize(it) }
+        }
+        module.launcherHook(into).setId("honorduox-dock-drop-anim").intercept { chain ->
+            val child = chain.getArg(1) as? View ?: return@intercept chain.proceed()
+            val children = (child.parent ?: chain.getArg(4)) as? ViewGroup ?: return@intercept chain.proceed()
+            val host = children.parent as? View ?: return@intercept chain.proceed()
+            if (layouts[host]?.grid?.lines != 2) return@intercept chain.proceed()
+            val drag = chain.getArg(0) as? View ?: return@intercept chain.proceed()
+            val previous = current.get()
+            val direction = if (into.parameterCount == 8) chain.getArg(7) as Int else -1
+            current.set(Drop(drag, child, host, direction))
+            try { chain.proceed() } finally {
+                if (previous == null) current.remove() else current.set(previous)
+            }
+        }
         module.launcherHook(animate).setId("honorduox-dock-final-frame").intercept { chain ->
-            val context = dropContext.get() ?: return@intercept chain.proceed()
-            val animator = chain.getArg(0) ?: return@intercept chain.proceed()
-            if (animatedView.get(animator) !== context.dragView) return@intercept chain.proceed()
-            val host = dropLayout.get(context.workspace) as? View ?: return@intercept chain.proceed()
+            val drop = current.get() ?: return@intercept chain.proceed()
+            if (animatedView.get(chain.getArg(0)) !== drop.drag) return@intercept chain.proceed()
+            val host = drop.host
             val p = layouts[host] ?: return@intercept chain.proceed()
-            if (p.grid.lines != 2) return@intercept chain.proceed()
-            val cell = (targetCell.get(context.workspace) as? IntArray)?.getOrNull(0)
-            val child = measure.get()?.takeIf { it.placement === p }?.child
-            val rank = child?.layoutParams?.let { rankOf(it, false) } ?:
-                activePlan?.takeIf { it.host === host }?.plan?.rank ?: cell
-                ?: return@intercept chain.proceed()
-            if (rank !in 0 until p.grid.count) return@intercept chain.proceed()
+            val child = drop.child
+            val rank = rankOf(child.layoutParams, false) ?: return@intercept chain.proceed()
+            val count = countX?.invoke(host) as? Int ?: return@intercept chain.proceed()
+            if (count !in 2..16 || rank !in 0 until count) return@intercept chain.proceed()
+            val grid = p.grid.withCount(count)
             val end = chain.getArg(2) as? android.graphics.Rect ?: return@intercept chain.proceed()
             if (end.isEmpty) return@intercept chain.proceed()
-            val xy = intArrayOf(p.x(rank).roundToInt(), p.y(rank).roundToInt())
-            toLayer.invoke(chain.thisObject, host, xy, -1)
+            val icon = iconPixels(child, grid)
+            val scale = fitScale(child, grid, icon, child.measuredWidth, child.measuredHeight)
+            val y = grid.iconCenterY(rank, child.measuredHeight, child.paddingTop, icon, scale)
+            val xy = intArrayOf((p.left + grid.x(rank)).roundToInt(), (p.top + y).roundToInt())
+            toLayer.invoke(chain.thisObject, host, xy, drop.direction)
             val dx = xy[0] - end.centerX()
             val dy = xy[1] - end.centerY()
-            android.util.Log.i("DuoDrag", "final animation rank=" + rank + " correction=" + dx + "," + dy)
-            end.offset(dx, dy)
-            chain.proceed()
+            val args = chain.args.toTypedArray()
+            args[2] = android.graphics.Rect(end).apply { offset(dx, dy) }
+            args[4] = (chain.getArg(4) as Float) * scale
+            android.util.Log.d("DuoDrag", "dock drop rank=$rank/$count correction=$dx,$dy scale=$scale")
+            chain.proceed(args)
         }
+    }
+
+    private fun iconPixels(child: View, grid: DockGrid): Int? {
+        val method = iconSize ?: return null
+        if (grid.lines != 2 || !method.declaringClass.isInstance(child)) return null
+        return (method.invoke(child) as? Int)?.takeIf { it > 0 }
+    }
+
+    private fun fitScale(child: View, grid: DockGrid, icon: Int?, width: Int, height: Int): Float {
+        val side = if (icon != null) icon + 10f * child.resources.displayMetrics.density
+            else maxOf(width, height).toFloat()
+        return grid.iconScale(side)
     }
 
     private class Transform(val x: Float, val y: Float) {
@@ -714,23 +684,23 @@ internal object DockSlots {
         for (i in 0 until children.childCount) restoreChild(children.getChildAt(i))
     }
 
+    fun observeNativeCount(host: View) {
+        // Native single-row drawing must never depend on optional launcher hooks.
+        val method = container?.takeIf { it.declaringClass.isInstance(host) } ?: return
+        val children = runCatching { method.invoke(host) as? ViewGroup }.getOrNull() ?: return
+        if (children.childCount > 0) occupied = children.childCount
+    }
+
     fun apply(host: View, d: DecorSettings, width: Float, height: Float) {
+        if (!d.usesExperimentalDockGrid()) return restore(host)
         if (!ready || host.width <= 0 || host.height <= 0) return
         val children = container?.invoke(host) as? ViewGroup ?: return
         val count = maxOf(children.childCount, countX?.invoke(host) as? Int ?: 0)
         if (children.childCount > 0) occupied = children.childCount
-        if (count <= 0 || children.width <= 0 || children.height <= 0 ||
-            (d[Decor.DockRows] == 1 && d[Decor.DockColumns] == 0 && d[Decor.DockGapX] == 0 &&
-                count <= nativeLimit)) return restore(host)
-        if (d[Decor.DockRows] == 2) {
-            if (host is ViewGroup) allowOverflow(host)
-            allowOverflow(children)
-            edges.getOrPut(children) { DockEdge() }.set(children, false, host.height - host.paddingBottom)
-        } else {
-            if (host is ViewGroup) restoreClip(host)
-            restoreClip(children)
-            edges.remove(children)?.restore(children, false)
-        }
+        if (count <= 0 || children.width <= 0 || children.height <= 0) return restore(host)
+        if (host is ViewGroup) allowOverflow(host)
+        allowOverflow(children)
+        edges.getOrPut(children) { DockEdge() }.set(children, false, host.height - host.paddingBottom)
         val density = host.resources.displayMetrics.density
         val w = minOf(width, children.width.toFloat(), host.width.toFloat())
         val h = minOf(height, children.height.toFloat(), host.height.toFloat())
@@ -754,12 +724,7 @@ internal object DockSlots {
             }
             // A BubbleTextView includes a wide transparent touch target. Fit the
             // actual icon plus badge clearance, preserving its native size when possible.
-            val method = iconSize
-            val nativeSide = if (p.grid.lines == 2 && method != null && method.declaringClass.isInstance(child))
-                (method.invoke(child) as? Int)?.takeIf { it > 0 } else null
-            val side = if (nativeSide != null) nativeSide + 10f * child.resources.displayMetrics.density
-                else maxOf(child.width, child.height).toFloat()
-            val scale = minOf(1f, p.grid.cell / side)
+            val scale = fitScale(child, p.grid, iconPixels(child, p.grid), child.width, child.height)
             child.scaleX = base.x * scale
             child.scaleY = base.y * scale
             val x = (p.left + p.grid.x(rank) - children.left - child.width / 2f).roundToInt()

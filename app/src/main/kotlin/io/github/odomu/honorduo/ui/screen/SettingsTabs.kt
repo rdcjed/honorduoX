@@ -461,6 +461,7 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         SearchSetting("dockOutline", R.string.duo_dock_outline, R.string.duo_dock_edge, SettingsPart.Dock),
         SearchSetting("dockIcons", R.string.duo_dock_icons, R.string.card_dock_title, SettingsPart.Dock),
         SearchSetting("btShape", R.string.duo_bt_shape, R.string.duo_bt_size, SettingsPart.Bluetooth),
+        SearchSetting("btDeviceShape", R.string.duo_bt_device_shape, R.string.duo_bt_device_size, SettingsPart.Bluetooth),
         SearchSetting("btConnected", R.string.duo_bt_connected, R.string.duo_bt_connected_note, SettingsPart.Bluetooth),
         SearchSetting("btAlert", R.string.duo_bt_alert, R.string.duo_bt_alert_note, SettingsPart.Bluetooth),
         SearchSetting("speedMode", R.string.duo_speed_mode, R.string.card_speed_summary, SettingsPart.NetworkSpeed),

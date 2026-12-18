@@ -954,14 +954,19 @@ internal object RingRenderer {
     private val WIFI_STYLE_PAINT = Paint(Paint.ANTI_ALIAS_FLAG)
 
     internal fun drawWifiArcs(c: Canvas, level: Int, foreground: Int, a: StatusAppearance) {
-        val fg = StatusIconPalette.color(a.wifiIconColor, a, foreground) ?: foreground
-        if (a.wifiStyleSwitch || a.wifiIconStyle != Prefs.WIFI_STYLE_ORIGINAL) {
+        val system = a.wifiIconStyle == Prefs.WIFI_STYLE_SYSTEM
+        val fixed = StatusIconPalette.color(a.wifiIconColor, a, foreground)
+        val fg = fixed ?: foreground
+        if (!system && (a.wifiStyleSwitch || a.wifiIconStyle != Prefs.WIFI_STYLE_ORIGINAL)) {
             val halfWidth = IconGeometry.W_INK_W / 2f
             val halfHeight = IconGeometry.W_INK_H / 2f
             ARC.set(IconGeometry.W_CX - halfWidth, IconGeometry.W_INK_CY - halfHeight,
                 IconGeometry.W_CX + halfWidth, IconGeometry.W_INK_CY + halfHeight)
-            WifiIconRenderer.draw(c, ARC, a.wifiIconStyle, a.wifiStyleSwitch,
-                if (level >= 3) 4 else level, fg, a.trackAlpha, a.arcStroke, WIFI_STYLE_PAINT)
+            val themed = Prefs.usesWifiTheme(a.wifiIconStyle)
+            WifiIconRenderer.draw(c, ARC, a.wifiIconStyle, a.wifiStyleSwitch && !themed,
+                if (level >= 3) 4 else level, fg,
+                a.trackAlpha, a.arcStroke, WIFI_STYLE_PAINT,
+                fixed == null && a.decor.on(io.github.odomu.honorduo.model.Decor.WifiThemeColors))
             return
         }
         val strokeWidth = min(a.arcStroke.toFloat(), IconGeometry.W_MAX_STROKE)

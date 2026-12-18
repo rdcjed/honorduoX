@@ -1,10 +1,15 @@
 package io.github.odomu.honorduo.hook.launcher
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Canvas
 import io.github.odomu.honorduo.ui.render.DockSurface
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -13,6 +18,8 @@ import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.dockHeight
+import io.github.odomu.honorduo.model.dockSearchOption
+import io.github.odomu.honorduo.model.usesExperimentalDockGrid
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.Prefs
@@ -22,8 +29,11 @@ import java.util.WeakHashMap
 /** Phone Dock only. Leave the workspace grid, launcher database and drag targets native. */
 internal object DockHook {
     private val main = Handler(Looper.getMainLooper())
-    private val hosts = WeakHashMap<ViewGroup, Unit>()
+    private class Host(val dock: WeakReference<ViewGroup>, val icons: WeakReference<View>)
+    private val hosts = WeakHashMap<ViewGroup, Host>()
+    private var receiverInstalled = false
     private val active = WeakHashMap<ViewGroup, Style>()
+    private val hiddenButtons = WeakHashMap<View, Int>()
     @Volatile private var options = DecorSettings.Default
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == null || key == DecorSettings.KEY || key == Prefs.KEY_ENABLED) {
@@ -37,17 +47,58 @@ internal object DockHook {
                 DecorSettings.read(prefs.getString(DecorSettings.KEY, null))
             else DecorSettings.Default
         }.getOrDefault(DecorSettings.Default)
+        publish(next)
+    }
+
+    private fun registerReceiver(context: Context) {
+        if (receiverInstalled || Build.VERSION.SDK_INT < 34) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Prefs.ACTION_RELOAD_DOCK || sentFromPackage != Prefs.PACKAGE_NAME ||
+                    sentFromUid < 0) return
+                val raw = intent.getStringExtra(DecorSettings.KEY) ?: return
+                if (raw.length > 2048 || !intent.hasExtra(Prefs.KEY_ENABLED)) return
+                val next = if (intent.getBooleanExtra(Prefs.KEY_ENABLED, false))
+                    DecorSettings.read(raw) else DecorSettings.Default
+                publish(next)
+            }
+        }
+        runCatching {
+            (context.applicationContext ?: context).registerReceiver(receiver,
+                IntentFilter(Prefs.ACTION_RELOAD_DOCK), null, main, Context.RECEIVER_EXPORTED)
+        }.onSuccess { receiverInstalled = true }
+            .onFailure { android.util.Log.w("HonorDuoXLauncher", "Dock live refresh unavailable", it) }
+    }
+
+    private fun publish(next: DecorSettings) {
         if (next == options) return
         val update = options.on(Decor.Dock) != next.on(Decor.Dock) ||
             next.on(Decor.Dock) && dockOptions.any { options[it] != next[it] }
         options = next
-        if (update) hosts.keys.toList().forEach { it.requestLayout() }
+        if (update) hosts.toList().forEach { (owner, refs) ->
+            val dock = refs.dock.get()
+            val icons = refs.icons.get()
+            if (dock != null && icons != null && dock.parent === owner && icons.parent === dock) {
+                active[dock]?.let { style ->
+                    if (next.on(Decor.Dock) && LauncherRotation.ready(dock) &&
+                        dock.width > 0 && dock.height > 0) {
+                        runCatching { style.apply(owner, dock, icons, next) }.onFailure {
+                            active.remove(dock)?.restore(owner, dock, icons)
+                        }
+                    } else active.remove(dock)?.restore(owner, dock, icons)
+                }
+                icons.forceLayout()
+                dock.forceLayout()
+            }
+            owner.requestLayout()
+        }
     }
 
     private val dockOptions = listOf(Decor.DockWidth, Decor.DockHeight, Decor.DockRadius,
         Decor.DockTransparency, Decor.DockOffset, Decor.DockIcons, Decor.DockFill, Decor.DockGradient,
         Decor.DockEnd, Decor.DockOutline, Decor.DockEdge, Decor.DockEdgeAlpha,
-        Decor.DockColumns, Decor.DockRows, Decor.DockDoubleHeight, Decor.DockHideSearch, Decor.DockAutoHeight, Decor.DockGapX, Decor.DockGapY)
+        Decor.DockColumns, Decor.DockRows, Decor.DockSingleColumns, Decor.DockDoubleHeight, Decor.DockHideSearch,
+        Decor.DockDoubleHideSearch, Decor.DockAutoHeight, Decor.DockGapX, Decor.DockGapY)
 
     fun install(module: XposedModule, loader: ClassLoader, prefs: SharedPreferences) {
         refresh(prefs)
@@ -60,6 +111,18 @@ internal object DockHook {
         if (layout.returnType != Void.TYPE || draw.returnType != Void.TYPE) return
         val field = Refl.field(phone, "mContentContainer") ?: return
         val cells = Refl.field(phone, "mContent") ?: return
+        // The launcher brings search back after a drag or unlock without necessarily
+        // laying out the hotseat. Handle that event, not every desktop frame.
+        runCatching {
+            val entry = Refl.cls("$pkg.UserSearchEnter", loader) ?: return@runCatching
+            val visibility = Refl.method(entry, "setVisibility", int) ?: return@runCatching
+            module.launcherHook(visibility).setId("honorduox-dock-search").intercept { chain ->
+                val button = chain.thisObject as? View ?: return@intercept chain.proceed()
+                val requested = chain.getArg(0) as Int
+                val actual = searchVisibility(button, requested)
+                if (requested == actual) chain.proceed() else chain.proceed(arrayOf<Any>(actual))
+            }
+        }.onFailure { android.util.Log.w("HonorDuoXLauncher", "Dock search visibility unavailable", it) }
         runCatching { DockSlots.install(module, loader) { options } }
             .onFailure { android.util.Log.w("HonorDuoXLauncher", "Dock layout unavailable", it) }
         val binding = runCatching { DockBinding.install(module, phone, main) }.getOrNull()
@@ -79,10 +142,15 @@ internal object DockHook {
             val dock = Refl.get(field, chain.thisObject) as? ViewGroup ?: return@intercept result
             val owner = dock.parent as? ViewGroup ?: return@intercept result
             val icons = Refl.get(cells, chain.thisObject) as? View ?: return@intercept result
-            hosts[owner] = Unit
+            registerReceiver(owner.context)
+            val tracked = hosts[owner]
+            if (tracked?.dock?.get() !== dock || tracked.icons.get() !== icons) {
+                hosts[owner] = Host(WeakReference(dock), WeakReference(icons))
+            }
             if (!options.on(Decor.Dock) || !LauncherRotation.ready(dock) ||
                 dock.width <= 0 || dock.height <= 0 || icons.parent !== dock) {
                 active.remove(dock)?.restore(owner, dock, icons)
+                if (icons.parent === dock) DockSlots.observeNativeCount(icons)
             } else {
                 val style = active.getOrPut(dock) {
                     Style(owner, icons, binding = binding?.forDock(chain.thisObject, dock))
@@ -94,8 +162,14 @@ internal object DockHook {
             result
         }
         DockUnlock.install(module, loader) { dock ->
-            options.on(Decor.Dock) && active.containsKey(dock) && LauncherRotation.ready(dock)
+            options.usesExperimentalDockGrid() && active.containsKey(dock) && LauncherRotation.ready(dock)
         }
+    }
+
+    internal fun searchVisibility(button: View, requested: Int): Int {
+        if (!hiddenButtons.containsKey(button)) return requested
+        hiddenButtons[button] = requested
+        return if (requested == View.VISIBLE) View.INVISIBLE else requested
     }
 
     internal class Style(owner: ViewGroup, icons: View, private val searchId: Int = Refl.resId(
@@ -115,17 +189,12 @@ internal object DockHook {
         private val hotseat = WeakReference(owner)
         private var search: WeakReference<View>? = null
         private var hiddenSearch: WeakReference<View>? = null
-        private var hiddenVisibility = View.VISIBLE
-        private val hideSearch = android.view.ViewTreeObserver.OnPreDrawListener {
-            hiddenSearch?.get()?.let { if (it.visibility == View.VISIBLE) it.visibility = View.INVISIBLE }
-            true
-        }
 
         private fun restoreSearch() {
             val button = hiddenSearch?.get() ?: return
             hiddenSearch = null
-            button.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(hideSearch)
-            if (button.visibility == View.INVISIBLE) button.visibility = hiddenVisibility
+            val requested = hiddenButtons.remove(button) ?: return
+            if (button.visibility == View.INVISIBLE) button.visibility = requested
         }
 
         private val searchLayout = View.OnLayoutChangeListener { _, _, t, _, b, _, oldTop, _, oldBottom ->
@@ -147,13 +216,15 @@ internal object DockHook {
                 button.addOnLayoutChangeListener(searchLayout)
                 search = WeakReference(button)
             }
-            if (hide && hiddenSearch?.get() !== button) {
-                hiddenVisibility = button.visibility
+            if (hide && (hiddenSearch?.get() !== button || button.visibility == View.VISIBLE)) {
+                val requested = button.visibility
                 hiddenSearch = WeakReference(button)
-                button.viewTreeObserver.addOnPreDrawListener(hideSearch)
-                if (button.visibility == View.VISIBLE) button.visibility = View.INVISIBLE
+                if (requested == View.VISIBLE) button.visibility = View.INVISIBLE
+                hiddenButtons[button] = requested
             } else if (!hide) restoreSearch()
-            if ((!hide && button.visibility != View.VISIBLE) || button.height == 0) return Float.POSITIVE_INFINITY
+            // Dragging temporarily makes the search entry INVISIBLE. Its layout space
+            // remains occupied, and the launcher can show it again without a layout.
+            if ((!hide && button.visibility == View.GONE) || button.height == 0) return Float.POSITIVE_INFINITY
             // Both views are siblings in drag_layer. Never use the translated hotseat Y here.
             val nativeBottom = owner.top + y + dock.bottom
             val limit = if (hide) button.top else button.bottom
@@ -174,7 +245,7 @@ internal object DockHook {
             owner.clipChildren = false
             val w = owner.width * d[Decor.DockWidth] / 100f
             val double = d[Decor.DockRows] == 2
-            val hide = d.on(Decor.DockHideSearch)
+            val hide = d.on(d.dockSearchOption)
             val searchSpace = availableHeight(owner, dock, density, hide)
             // Keep the expanded container inside the hotseat hit area. A hidden search
             // button no longer reserves its former position.
@@ -196,10 +267,19 @@ internal object DockHook {
             val lift = minOf(d[Decor.DockOffset] * density, space - h - maxOf(top, 0f))
             val targetY = y + minOf(top, 0f) - lift.coerceAtLeast(0f)
             if (owner.translationY != targetY) owner.translationY = targetY
-            val scale = minOf(1f, w / dock.width, h / dock.height) * (d[Decor.DockIcons] / 100f)
-            if (icons.scaleX != sx * scale) icons.scaleX = sx * scale
-            if (icons.scaleY != sy * scale) icons.scaleY = sy * scale
-            DockSlots.apply(icons, d, w / scale, h / scale)
+            if (double) {
+                val scale = minOf(1f, w / dock.width, h / dock.height) * (d[Decor.DockIcons] / 100f)
+                if (icons.scaleX != sx * scale) icons.scaleX = sx * scale
+                if (icons.scaleY != sy * scale) icons.scaleY = sy * scale
+                DockSlots.apply(icons, d, w / scale, h / scale)
+            } else {
+                // The plate still follows the user's size and background. The
+                // native hotseat owns icon size, spacing, and drop targets.
+                DockSlots.restore(icons)
+                if (icons.scaleX != sx) icons.scaleX = sx
+                if (icons.scaleY != sy) icons.scaleY = sy
+                DockSlots.observeNativeCount(icons)
+            }
             dock.invalidate()
         }
 

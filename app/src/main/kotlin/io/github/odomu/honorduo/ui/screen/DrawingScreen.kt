@@ -87,6 +87,7 @@ import io.github.odomu.honorduo.ui.drawing.SceneSelector
 import io.github.odomu.honorduo.ui.drawing.SignalOutOfRingNotice
 import io.github.odomu.honorduo.ui.manager.SettingsStore
 import io.github.odomu.honorduo.ui.render.IconZones
+import io.github.odomu.honorduo.ui.render.BatteryIconShape
 import io.github.odomu.honorduo.ui.view.StandaloneBatteryView
 import io.github.odomu.honorduo.ui.view.StatusPreviewView
 import top.yukonga.miuix.kmp.basic.Button
@@ -728,10 +729,11 @@ internal fun DrawingSettingsPreview(
         }
     }
     if (part == SettingsPart.Battery && !a.glyph) {
-        val vertical = a.batteryIconVertical
+        val style = a.decor[Decor.BatteryShape]
+        val vertical = BatteryIconShape.vertical(style, a.batteryIconVertical)
         val scale = a.batteryIconScale / 100f * 2f * if (vertical) 0.8f else 1f
-        val width = if (vertical) StandaloneBatteryView.VERTICAL_WIDTH_DP else 30
-        val height = if (vertical) StandaloneBatteryView.VERTICAL_HEIGHT_DP * 0.9f else 17f
+        val width = BatteryIconShape.width(vertical, style)
+        val height = BatteryIconShape.height(vertical) * if (vertical) 0.9f else 1f
         Box(
             modifier = sampleModifier
                 .background(MiuixTheme.colorScheme.surfaceContainerHigh),
@@ -742,6 +744,8 @@ internal fun DrawingSettingsPreview(
                 factory = { StandaloneBatteryView(it) },
                 update = { view ->
                     view.vertical = vertical
+                    view.iconShape = style
+                    view.followSystemColors = a.decor.on(Decor.BatteryFollowSystem)
                     view.level = scene.level
                     view.charging = scene.charging
                     view.powerSave = scene.powerSave
