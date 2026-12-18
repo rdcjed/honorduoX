@@ -1,6 +1,10 @@
 package io.github.odomu.honorduo
 
 import android.app.Application
+import io.github.odomu.honorduo.model.Speed
+import io.github.odomu.honorduo.model.SpeedMode
+import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.ui.render.SpeedLayout
 import android.app.Activity
 import android.app.Notification
 import android.graphics.Bitmap
@@ -40,6 +44,50 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DecorViewTest {
+    @Test fun bluetoothMarksRespectBoundsAndShowConnectionDots() {
+        val mark = io.github.odomu.honorduo.ui.render.BluetoothMark()
+        for (shape in 1..3) {
+            fun pixels(connected: Boolean): Int {
+                val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                mark.draw(Canvas(bitmap), 48f, 48f, 72f, shape, connected)
+                var count = 0
+                for (x in 0..95) for (y in 0..95) if (Color.alpha(bitmap.getPixel(x, y)) > 0) {
+                    assertTrue(x in 12..83 && y in 12..83)
+                    count++
+                }
+                return count
+            }
+            val idle = pixels(false)
+            assertTrue(idle > 0)
+            assertTrue(pixels(true) > idle)
+        }
+    }
+
+    @Test fun speedRowsKeepTheirColorsAndCollapseIntoOneLine() {
+        val options = DecorSettings.Default.change(Decor.SpeedMode, SpeedMode.Stack.ordinal)
+            .change(Decor.UpColor, Prefs.ICON_COLOR_RED)
+            .change(Decor.DownColor, Prefs.ICON_COLOR_SKY_BLUE)
+            .change(Decor.Arrow, 2)
+        fun label(up: Double, compact: Boolean) =
+            SpeedLayout(Speed(up, 1280.0), options, 1f, 24f, Color.WHITE, compact)
+        val rows = label(320.0, false)
+        val inline = label(320.0, true)
+        assertTrue(rows.height > inline.height)
+        assertTrue(rows.width < inline.width)
+        assertEquals(rows.reservedWidth, label(0.0, false).reservedWidth, 0.01f)
+        val bitmap = Bitmap.createBitmap(400, 120, Bitmap.Config.ARGB_8888)
+        rows.draw(Canvas(bitmap), 0f, 0f, 1f)
+        fun hasInk(range: IntRange, red: Boolean) = range.any { y ->
+            (0 until bitmap.width).any { x ->
+                val pixel = bitmap.getPixel(x, y)
+                Color.alpha(pixel) > 100 && (Color.red(pixel) > Color.blue(pixel)) == red
+            }
+        }
+        val middle = (rows.height / 2).toInt()
+        assertTrue(hasInk(0 until middle, true))
+        assertTrue(hasInk(middle until bitmap.height, false))
+    }
+
     private class Launcher(@JvmField var loading: Boolean)
     private class Phone(@JvmField val launcher: Launcher?)
 
@@ -388,6 +436,67 @@ class DecorViewTest {
         assertEquals(Color.WHITE, pixel(source))
     }
 
+    @Test fun dockHideSearchIsIndependentAndRestoresTouchArea() {
+        val app = RuntimeEnvironment.getApplication()
+        val parent = FrameLayout(app)
+        val owner = FrameLayout(app)
+        val dock = FrameLayout(app)
+        val cells = View(app)
+        val button = View(app).apply { id = View.generateViewId() }
+        parent.addView(owner)
+        parent.addView(button)
+        owner.addView(dock)
+        dock.addView(cells)
+        button.layout(0, 100, 400, 140)
+        owner.layout(0, 130, 400, 220)
+        dock.layout(0, 30, 400, 90)
+        val style = DockHook.Style(owner, cells, button.id)
+        val hidden = DecorSettings.Default.change(Decor.DockHideSearch, 1)
+        style.apply(owner, dock, cells, hidden)
+        assertEquals(View.INVISIBLE, button.visibility)
+        assertEquals(1f, owner.scaleY, 0f)
+        val two = hidden.change(Decor.DockRows, 2)
+        repeat(3) { style.apply(owner, dock, cells, two) }
+        val expanded = dock.height
+        assertTrue(expanded > 60)
+        assertEquals(1f, owner.scaleY, 0f)
+        assertEquals(1f, dock.scaleY, 0f)
+        assertEquals(90, dock.bottom)
+        style.apply(owner, dock, cells, two.change(Decor.DockHideSearch, 0))
+        assertEquals(View.VISIBLE, button.visibility)
+        assertTrue(expanded > dock.height)
+        style.apply(owner, dock, cells, two)
+        style.restore(owner, dock, cells)
+        assertEquals(View.VISIBLE, button.visibility)
+        assertEquals(1f, owner.scaleY, 0f)
+        assertEquals(0f, owner.translationY, 0f)
+    }
+
+    @Test fun manualAndAutomaticDockStayAnchoredWhenHomePivotChanges() {
+        val app = RuntimeEnvironment.getApplication()
+        val owner = FrameLayout(app)
+        val dock = FrameLayout(app)
+        val cells = View(app)
+        owner.addView(dock)
+        dock.addView(cells)
+        owner.layout(0, 2387, 1272, 2773)
+        dock.layout(27, 187, 1245, 386)
+        val style = DockHook.Style(owner, cells, 0)
+        for (auto in listOf(0, 1)) for (pivot in listOf(0f, 193f, 386f)) {
+            owner.pivotY = pivot
+            style.apply(owner, dock, cells, DecorSettings.Default.change(Decor.DockRows, 2)
+                .change(Decor.DockHeight, 40).change(Decor.DockAutoHeight, auto))
+            assertEquals(1f, owner.scaleY, 0f)
+            assertEquals(0f, owner.translationY, 0f)
+            assertEquals(1f, dock.scaleY, 0f)
+            assertTrue(dock.y + dock.pivotY * (1 - dock.scaleY) >= -0.01f)
+            assertTrue(dock.y + dock.pivotY + (dock.height - dock.pivotY) * dock.scaleY <= owner.height + 0.01f)
+        }
+        style.restore(owner, dock, cells)
+        assertEquals(1f, dock.scaleY, 0f)
+        assertEquals(0f, dock.translationY, 0f)
+    }
+
     @Test fun dockStaysBelowSearchAtBothHeightAndOffsetLimits() {
         val app = RuntimeEnvironment.getApplication()
         val parent = FrameLayout(app)
@@ -476,6 +585,32 @@ class DecorViewTest {
         style.restore(owner, dock, cells)
     }
 
+    @Test fun dockGradientAndInsetBorderRestoreToThemeDefaults() {
+        val surface = io.github.odomu.honorduo.ui.render.DockSurface()
+        val bitmap = Bitmap.createBitmap(140, 90, Bitmap.Config.ARGB_8888)
+        val base = DecorSettings.Default.change(Decor.DockTransparency, 0)
+        fun render(d: DecorSettings, dark: Boolean = false) {
+            bitmap.eraseColor(Color.TRANSPARENT)
+            surface.update(d, 120f, 70f, 1f, dark)
+            surface.draw(Canvas(bitmap), 10f, 10f)
+        }
+        val gradient = base.change(Decor.DockFill, Prefs.ICON_COLOR_RED)
+            .change(Decor.DockEnd, Prefs.ICON_COLOR_SKY_BLUE)
+        render(gradient.change(Decor.DockGradient, 1))
+        assertTrue(Color.red(bitmap.getPixel(20, 45)) > Color.red(bitmap.getPixel(120, 45)))
+        render(gradient.change(Decor.DockGradient, 2))
+        assertTrue(Color.blue(bitmap.getPixel(70, 65)) > Color.blue(bitmap.getPixel(70, 25)))
+        render(gradient.change(Decor.DockTransparency, 100).change(Decor.DockOutline, 4)
+            .change(Decor.DockEdgeAlpha, 100).change(Decor.DockEdge, Prefs.ICON_COLOR_BLACK))
+        assertEquals(Color.BLACK, bitmap.getPixel(70, 12))
+        assertEquals(0, bitmap.getPixel(70, 9))
+        assertEquals(0, bitmap.getPixel(70, 45))
+        render(base, true)
+        assertEquals(0xff26272b.toInt(), bitmap.getPixel(70, 45))
+        render(base)
+        assertEquals(0xfffafafa.toInt(), bitmap.getPixel(70, 45))
+    }
+
     @Test fun dockDoesNotAccumulateTransformsAndRestoresOriginalValues() {
         val app = RuntimeEnvironment.getApplication()
         val owner = FrameLayout(app).apply { layout(0, 0, 400, 100); translationY = 10f }
@@ -486,6 +621,8 @@ class DecorViewTest {
         repeat(3) { style.apply(owner, dock, cells, options) }
         assertEquals(0, dock.background.alpha)
         assertEquals(0.63f, cells.scaleX, 0.001f)
+        repeat(3) { style.apply(owner, dock, cells, options.change(Decor.DockIcons, 80)) }
+        assertEquals(0.504f, cells.scaleX, 0.001f)
         assertEquals(10f - 12f * app.resources.displayMetrics.density, owner.translationY, 0.001f)
         style.restore(owner, dock, cells)
         assertEquals(255, dock.background.alpha)

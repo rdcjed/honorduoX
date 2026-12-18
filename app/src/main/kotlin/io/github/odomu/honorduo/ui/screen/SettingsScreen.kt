@@ -615,8 +615,7 @@ fun SettingsScreen(repository: SettingsStore) {
 
             if (launcherGridOpen) {
                 LauncherGridSheet(
-                    repository, serviceState.value, settingsState.value, smallestWidth,
-                    update = { block -> update(block) },
+                    repository, serviceState.value, settingsState.value.enabled, smallestWidth,
                 ) { launcherGridOpen = false }
             }
 
@@ -646,7 +645,9 @@ fun SettingsScreen(repository: SettingsStore) {
                             selectTab(SettingsTab.Layout)
                         }
                     } else null,
-                    preview = if (activePart == SettingsPart.Shade) null else {
+                    preview = if (activePart == SettingsPart.Shade || activePart == SettingsPart.Dock ||
+                        activePart == SettingsPart.NetworkSpeed || activePart == SettingsPart.Bluetooth
+                    ) null else {
                         {
                             Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                                 DrawingSettingsPreview(activePart, settingsState.value, previewScene, isDark)

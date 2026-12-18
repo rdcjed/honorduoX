@@ -4,6 +4,8 @@ import android.app.Application
 import android.os.Bundle
 import io.github.odomu.honorduo.hook.statusbar.BatteryBar
 import io.github.odomu.honorduo.hook.statusbar.NotificationGrid
+import android.os.BatteryManager
+import io.github.odomu.honorduo.hook.tracker.BatteryPresence
 import io.github.odomu.honorduo.model.ChargeMode
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
@@ -20,6 +22,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class DecorSettingsTest {
+    @Test fun connectedColorNeverOverridesDeviceAndUnknownBatteryDoesNotAlert() {
+        val settings = ModuleSettings.defaults().apply {
+            enabled = true
+            bluetoothIconColor = Prefs.ICON_COLOR_GREEN
+            bluetoothDeviceIconColor = Prefs.ICON_COLOR_PURPLE
+        }
+        val original = StatusAppearance.of(settings)
+        assertNull(StatusIconPalette.headsetAlert(original, 10))
+        assertEquals(Prefs.ICON_COLOR_GREEN, StatusIconPalette.bluetoothPreset(original, false, true))
+        settings.decor = settings.decor.change(Decor.BtConnected, 1).change(Decor.BtAlert, 1)
+        val a = StatusAppearance.of(settings)
+        assertEquals(Prefs.ICON_COLOR_GREEN, StatusIconPalette.bluetoothPreset(a, false, false))
+        assertEquals(Prefs.ICON_COLOR_SKY_BLUE, StatusIconPalette.bluetoothPreset(a, false, true))
+        assertEquals(Prefs.ICON_COLOR_PURPLE, StatusIconPalette.bluetoothPreset(a, true, true))
+        assertNull(StatusIconPalette.headsetAlert(a, -1))
+        assertNull(StatusIconPalette.headsetAlert(a, 21))
+        for (level in listOf(0, 20)) assertEquals(0xfff44336.toInt(), StatusIconPalette.headsetAlert(a, level))
+    }
+
     private val defaults = DecorSettings.Default
     private val toggles = listOf(Decor.Dock, Decor.Bar, Decor.TwoRows, Decor.Colored, Decor.ChargeColors)
 
@@ -60,6 +81,21 @@ class DecorSettingsTest {
         assertEquals(ChargeMode.Normal, ChargeMode.of(true, false, false))
     }
 
+    @Test fun bypassNeedsTheSystemSwitchAndAWiredSource() {
+        val ac = BatteryManager.BATTERY_PLUGGED_AC
+        val usb = BatteryManager.BATTERY_PLUGGED_USB
+        for (source in listOf(ac, usb, ac or usb)) {
+            assertEquals(true, BatteryPresence.wiredBypass(true, source))
+            assertEquals(false, BatteryPresence.wiredBypass(false, source))
+        }
+        for (source in listOf(0, BatteryManager.BATTERY_PLUGGED_WIRELESS, BatteryManager.BATTERY_PLUGGED_DOCK)) {
+            assertEquals(false, BatteryPresence.wiredBypass(true, source))
+        }
+        assertEquals(ChargeMode.Bypass, ChargeMode.Bypass.forPower(66f))
+        val custom = defaults.change(Decor.Bypass, Prefs.ICON_COLOR_BLACK)
+        assertEquals(Prefs.ICON_COLOR_BLACK, DecorSettings.read(custom.encode())[Decor.Bypass])
+    }
+
     @Test fun chargingPresetsYieldToLowAndSaver() {
         val a = StatusAppearance.of(ModuleSettings.defaults().apply {
             decor = defaults.change(Decor.ChargeColors, 1)
@@ -70,6 +106,9 @@ class DecorSettingsTest {
         assertEquals(StatusIconPalette.presetColor(Prefs.ICON_COLOR_SKY_BLUE), tint(ChargeMode.Fast))
         assertEquals(StatusIconPalette.presetColor(Prefs.ICON_COLOR_ORANGE), tint(ChargeMode.Super))
         assertEquals(StatusIconPalette.presetColor(Prefs.ICON_COLOR_RED), tint(ChargeMode.Ultra))
+        assertEquals(0xff9c5cff.toInt(), tint(ChargeMode.Bypass))
+        assertNull(tint(ChargeMode.Bypass, low = true))
+        assertNull(tint(ChargeMode.Bypass, saving = true))
         assertNull(tint(ChargeMode.Ultra, low = true))
         assertNull(tint(ChargeMode.Off))
         assertNull(tint(ChargeMode.Super, saving = true))

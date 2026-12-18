@@ -1,6 +1,8 @@
 package io.github.odomu.honorduo.hook.core
 
 import android.graphics.Rect
+import io.github.odomu.honorduo.model.SpeedMode
+import io.github.odomu.honorduo.model.speedMode
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
@@ -14,7 +16,7 @@ import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Style the native TextView. SystemUI retains its sampler, labels, and drawing. */
+/** Style the native TextView. Custom modes reuse the same visibility and anchor views. */
 internal object NetworkSpeedHook {
     private data class NativeMetrics(
         val size: Float,
@@ -110,8 +112,8 @@ internal object NetworkSpeedHook {
             row.setPaddingRelative(row.paddingStart, row.paddingTop, end, row.paddingBottom)
         }
         val position = if (a.enabled) a.networkSpeedPosition else Prefs.NETWORK_SPEED_SYSTEM
-        if (position != Prefs.NETWORK_SPEED_SYSTEM || text in placements) {
-            placements.getOrPut(text) { NetworkSpeedPlacement(row, text) }.setPosition(position)
+        if (position != Prefs.NETWORK_SPEED_SYSTEM || a.decor.speedMode != SpeedMode.Native || text in placements) {
+            placements.getOrPut(text) { NetworkSpeedPlacement(row, text) }.setPosition(position, a.decor)
         }
         row.invalidate()
     }

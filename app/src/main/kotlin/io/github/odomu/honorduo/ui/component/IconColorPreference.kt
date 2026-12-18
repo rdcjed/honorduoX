@@ -1,6 +1,7 @@
 package io.github.odomu.honorduo.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,14 +41,21 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val IconColors = listOf(
     Prefs.ICON_COLOR_SYSTEM to R.string.wifi_color_auto,
+    Prefs.ICON_COLOR_BLACK to R.string.icon_color_black,
     Prefs.ICON_COLOR_DEEP_BLUE to R.string.wifi_color_blue,
     Prefs.ICON_COLOR_SKY_BLUE to R.string.wifi_color_sky_blue,
     Prefs.ICON_COLOR_GREEN to R.string.wifi_color_green,
-    Prefs.ICON_COLOR_PINK to R.string.wifi_color_pink,
     Prefs.ICON_COLOR_YELLOW to R.string.icon_color_yellow,
     Prefs.ICON_COLOR_ORANGE to R.string.icon_color_orange,
     Prefs.ICON_COLOR_RED to R.string.icon_color_red,
+    Prefs.ICON_COLOR_PINK to R.string.wifi_color_pink,
+    Prefs.ICON_COLOR_PURPLE to R.string.icon_color_purple,
 )
+
+private fun Modifier.swatch(color: Color): Modifier {
+    val fill = background(color, CircleShape)
+    return if (color == Color.Black) fill.border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape) else fill
+}
 
 /** A shared palette with visible samples, labels and accessible single selection. */
 @Composable
@@ -69,15 +77,15 @@ internal fun IconColorPreference(color: Int, title: Int, summary: Int? = null, o
                 if (summary != null) Text(stringResource(summary), style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
-            Box(Modifier.size(24.dp).background(selectionColor, CircleShape))
+            Box(Modifier.size(24.dp).swatch(selectionColor))
             Icon(ImageVector.vectorResource(R.drawable.ic_lucide_chevron_down), null,
                 Modifier.size(20.dp).rotate(if (expanded) 180f else 0f),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
         if (expanded) {
             Column(Modifier.padding(SettingsItemMargin).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconColors.chunked(4).forEach { colors ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconColors.chunked(5).forEach { colors ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         colors.forEach { (value, label) ->
                             val selected = color == value
                             val swatch = StatusIconPalette.presetColor(value)?.let { Color(it) }
@@ -89,7 +97,7 @@ internal fun IconColorPreference(color: Int, title: Int, summary: Int? = null, o
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Box(Modifier.size(32.dp).background(swatch, CircleShape), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(32.dp).swatch(swatch), contentAlignment = Alignment.Center) {
                                     if (selected) Icon(ImageVector.vectorResource(R.drawable.ic_lucide_check), null,
                                         Modifier.size(20.dp), tint = check)
                                     else if (value == Prefs.ICON_COLOR_SYSTEM) Text("A", color = MiuixTheme.colorScheme.onSurface,

@@ -789,26 +789,30 @@ internal object StatusBarRowManager {
         label.setLineSpacing(a.perfLineGap * density, 1f)
 
         val baseColor = StatusBarIconManager.foreground(label, row.state.foreground())
-        val highTempItem = items.firstOrNull { it.isHighTemp }
-        if (label.text.toString() != text) {
-            if (highTempItem != null) {
-                val highColor = if (GlyphInk.isDarkBackground(baseColor)) a.highTempOnDark else a.highTempOnLight
-                val tempStr = highTempItem.text
-                val idx = text.indexOf(tempStr)
-                if (idx >= 0) {
-                    val span = SpannableStringBuilder(text)
-                    span.setSpan(
-                        ForegroundColorSpan(highColor),
-                        idx, idx + tempStr.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                    label.text = span
-                } else {
-                    label.text = text
+        val hot = if (items.any { it.isHighTemp }) {
+            if (GlyphInk.isDarkBackground(baseColor)) a.highTempOnDark else a.highTempOnLight
+        } else null
+        val headset = if (items.any { it.part == Prefs.PART_BT })
+            StatusIconPalette.headsetAlert(a, StatusState.sBluetoothBatteryLevel) else null
+        if (label.text.toString() != text || label.headsetColor != headset || label.temperatureColor != hot) {
+            label.headsetColor = headset
+            label.temperatureColor = hot
+            if (hot == null && headset == null) label.text = text
+            else {
+                val span = SpannableStringBuilder(text)
+                var start = 0
+                for (item in items) {
+                    val end = start + item.text.length
+                    val color = when {
+                        item.isHighTemp -> hot
+                        item.part == Prefs.PART_BT -> headset
+                        else -> null
+                    }
+                    if (color != null) span.setSpan(ForegroundColorSpan(color), start, end,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    start = end + 1
                 }
-            } else {
-                label.text = text
-                label.setTextColor(baseColor)
+                label.text = span
             }
         }
         label.setTextColor(baseColor)

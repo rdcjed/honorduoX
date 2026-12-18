@@ -6,6 +6,16 @@ import io.github.odomu.honorduo.model.ChargeMode
 import io.github.odomu.honorduo.model.StatusAppearance
 
 internal object StatusIconPalette {
+    fun headsetAlert(a: StatusAppearance, level: Int): Int? =
+        if (a.decor.on(Decor.BtAlert) && level in 0..a.decor[Decor.BtThreshold])
+            presetColor(a.decor[Decor.BtAlertColor]) else null
+
+    fun bluetoothPreset(a: StatusAppearance, device: Boolean, connected: Boolean): Int = when {
+        device -> a.bluetoothDeviceIconColor
+        connected && a.decor.on(Decor.BtConnected) -> a.decor[Decor.BtConnectedColor]
+        else -> a.bluetoothIconColor
+    }
+
     fun barColor(a: StatusAppearance, mode: ChargeMode, level: Int, low: Boolean, saving: Boolean, fg: Int): Int =
         when {
             low -> if (a.roleColors) {
@@ -29,6 +39,8 @@ internal object StatusIconPalette {
         Prefs.ICON_COLOR_YELLOW -> 0xfffff2ab.toInt()
         Prefs.ICON_COLOR_ORANGE -> 0xffee7800.toInt()
         Prefs.ICON_COLOR_RED -> 0xfff44336.toInt()
+        Prefs.ICON_COLOR_BLACK -> 0xff000000.toInt()
+        Prefs.ICON_COLOR_PURPLE -> 0xff9c5cff.toInt()
         else -> null
     }
 

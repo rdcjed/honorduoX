@@ -137,7 +137,7 @@ internal enum class ContentControl(val owner: SettingsPart) {
      */
     Type(SettingsPart.Type),
     ShowOutType(SettingsPart.Type),
-    NetworkSpeedPosition(SettingsPart.Readouts),
+    NetworkSpeedPosition(SettingsPart.NetworkSpeed),
     Power(SettingsPart.Readouts),
     StackLabel(SettingsPart.Type),
     /**
@@ -174,9 +174,9 @@ internal enum class ContentControl(val owner: SettingsPart) {
     CurrentPositive(SettingsPart.Readouts),
     Voltage(SettingsPart.Readouts),
     PerfSignal(SettingsPart.Readouts),
-    BtBatteryMode(SettingsPart.Readouts),
+    BtBatteryMode(SettingsPart.Bluetooth),
     /** Line or digit for the headset reading inside the glyph. */
-    BtBatteryStyle(SettingsPart.Readouts),
+    BtBatteryStyle(SettingsPart.Bluetooth),
     Clock(SettingsPart.Clock),
     HideStatusClock(SettingsPart.Clock),
     ClockLunar(SettingsPart.Clock),
@@ -190,9 +190,9 @@ internal enum class ContentControl(val owner: SettingsPart) {
     ClockWeatherStyle(SettingsPart.Clock),
     ClockStyle(SettingsPart.Clock),
     HideAlarmIcon(SettingsPart.Appearance),
-    HideBluetoothIcon(SettingsPart.Appearance),
-    BluetoothIconColor(SettingsPart.Appearance),
-    BluetoothDeviceIconColor(SettingsPart.Appearance),
+    HideBluetoothIcon(SettingsPart.Bluetooth),
+    BluetoothIconColor(SettingsPart.Bluetooth),
+    BluetoothDeviceIconColor(SettingsPart.Bluetooth),
     /**
      * The green camera/mic privacy dot at the right of the bar.
      *

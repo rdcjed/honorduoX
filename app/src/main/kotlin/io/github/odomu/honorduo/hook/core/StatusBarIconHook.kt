@@ -207,7 +207,7 @@ internal object StatusBarIconHook {
                     val source = if (sStatusEnabled && bluetooth) {
                         getIcon(ASSET_STATUS_PREFIX, entry, sStatusCache)?.toDrawable(resources) ?: original
                     } else original
-                    return track(StatusBluetoothDrawable(source, device))
+                    return track(StatusBluetoothDrawable(source, device, entry == "stat_sys_data_bluetooth_connected"))
                 }
             }
         }

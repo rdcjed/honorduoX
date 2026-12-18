@@ -2,6 +2,7 @@ package io.github.odomu.honorduo.hook.statusbar
 
 import android.graphics.drawable.ColorDrawable
 import android.view.View
+import io.github.odomu.honorduo.model.ChargeMode
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.StatusAppearance
@@ -29,8 +30,9 @@ internal class BatteryBar(private val host: View) {
 
     fun update(a: StatusAppearance, s: StatusState) {
         val d = a.decor
+        val bypass = d.on(Decor.ChargeColors) && s.chargeMode == ChargeMode.Bypass
         if (!d.on(Decor.Bar) || s.level !in 1..100 ||
-            (d.on(Decor.ChargingOnly) && !s.charging)) return remove()
+            (d.on(Decor.ChargingOnly) && !s.charging && !bypass)) return remove()
         options = d
         level = s.level
         val color = StatusIconPalette.barColor(a, s.chargeMode, s.level, s.low, s.powerSave, s.foreground())

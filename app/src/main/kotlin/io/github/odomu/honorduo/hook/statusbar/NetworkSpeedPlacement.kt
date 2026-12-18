@@ -1,6 +1,13 @@
 package io.github.odomu.honorduo.hook.statusbar
 
 import android.graphics.Canvas
+import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.Speed
+import io.github.odomu.honorduo.model.SpeedMode
+import io.github.odomu.honorduo.model.speedMode
+import io.github.odomu.honorduo.ui.render.SpeedLayout
+import io.github.odomu.honorduo.hook.tracker.SpeedSampler
+import kotlin.math.ceil
 import android.graphics.ColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -61,7 +68,7 @@ internal fun speedCutoutTop(cutout: Rect, position: Int, windowCenter: Float): I
 
 /** Draws the current native reading in the top band while its producer stays attached. */
 internal class NetworkSpeedPlacement(row: View, text: TextView) :
-    View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
+    View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener, SpeedSampler.Listener {
 
     private val rowRef = WeakReference(row)
     private val textRef = WeakReference(text)
@@ -78,16 +85,48 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
     private var observer: ViewTreeObserver? = null
     private var watcher: TextWatcher? = null
     private var singleLine: String? = null
-    private var overlayHost: ViewGroup? = null
+    private var overlayHost: View? = null
     private var nativeParams: ViewGroup.LayoutParams? = null
     private var nativeWidth = 0
     private var nativeTextAlpha: Float? = null
 
-    fun setPosition(next: Int) {
-        if (position == next) return
+    private var options = DecorSettings.Default
+    private var subscribed = false
+    private var speed: Speed? = null
+    private var layout: SpeedLayout? = null
+    private var compact: SpeedLayout? = null
+    private var lastSize = 0f
+    private var lastDensity = 0f
+    private var lastColor = 0
+    private val custom get() = options.speedMode != SpeedMode.Native
+
+    override fun onSpeed(value: Speed?) {
+        if (value == speed) return
+        speed = value
+        layout = null
+        compact = null
+        rowRef.get()?.let { row -> (row.parent as? View ?: row).invalidate() }
+    }
+
+    private fun demand(row: View, active: Boolean) {
+        if (active == subscribed) return
+        subscribed = active
+        if (active) SpeedSampler.subscribe(this, row.context, options)
+        else {
+            SpeedSampler.unsubscribe(this)
+            onSpeed(null)
+        }
+    }
+
+    fun setPosition(next: Int, settings: DecorSettings) {
+        if (position == next && options == settings) return
         val row = rowRef.get() ?: return
+        demand(row, false)
+        singleLine = null
+        restore(row)
+        options = settings
         position = next
-        if (next == Prefs.NETWORK_SPEED_SYSTEM) {
+        if (!custom && next == Prefs.NETWORK_SPEED_SYSTEM) {
             row.removeOnAttachStateChangeListener(this)
             detach(row)
         } else {
@@ -106,12 +145,14 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         observer = row.viewTreeObserver.also { it.addOnPreDrawListener(this) }
         val text = textRef.get() ?: return
         if (watcher == null) watcher = text.doAfterTextChanged {
+            if (custom) return@doAfterTextChanged
             singleLine = null
             rowRef.get()?.invalidate()
         }
     }
 
     private fun detach(row: View) {
+        demand(row, false)
         singleLine = null
         observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
         observer = null
@@ -123,19 +164,56 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
     override fun onPreDraw(): Boolean {
         val row = rowRef.get() ?: return true
         val text = textRef.get() ?: return true
-        if (!runCatching { place(row, text) }.getOrDefault(false)) restore(row)
+        val visible = !StatusBarRowManager.suppressed && row.isShown && text.visibility == View.VISIBLE &&
+            row.windowVisibility == View.VISIBLE
+        val placed = runCatching {
+            val host = if (visible) StatusBarIconManager.contentsOf(row) else null
+            val available = host != null && host.height > 0 && host.width > 0 &&
+                !StatusBarIconManager.isKeyguardTree(host)
+            demand(row, available && custom)
+            if (!available) false
+            else if (!custom) place(row, text, host)
+            else {
+                val value = speed
+                if (value == null) {
+                    removeLabel()
+                    reserve(row, text, 0)
+                } else {
+                    val density = row.resources.displayMetrics.density
+                    val color = StatusBarIconManager.foreground(row, text.currentTextColor)
+                    if (layout == null || lastColor != color || lastSize != text.textSize || lastDensity != density) {
+                        lastColor = color
+                        lastSize = text.textSize
+                        lastDensity = density
+                        layout = SpeedLayout(value, options, density, lastSize, color)
+                        compact = null
+                    }
+                    (position != Prefs.NETWORK_SPEED_SYSTEM && place(row, text, host)) ||
+                        inlineLabel(row, text, host, requireNotNull(layout))
+                }
+            }
+        }.getOrDefault(false)
+        if (!placed) restore(row)
         return true
     }
 
-    private fun place(row: View, text: TextView): Boolean {
-        if (StatusBarRowManager.suppressed || !row.isShown || text.visibility != View.VISIBLE) return false
-        val host = StatusBarIconManager.contentsOf(row) ?: return false
-        if (host.height <= 0 || host.width <= 0 || StatusBarIconManager.isKeyguardTree(host)) return false
+    private fun inlineLabel(row: View, text: TextView, host: ViewGroup, content: SpeedLayout): Boolean {
+        val height = row.height.takeIf { it > 0 } ?: host.height
+        val reserved = minOf(content.reservedWidth * minOf(1f, height / content.height), host.width * 0.32f)
+        val scale = minOf(1f, height / content.height, reserved / content.width)
+        val width = ceil(reserved).toInt() + row.paddingLeft + row.paddingRight
+        if (!reserve(row, text, width)) return false
+        showLabel(row)
+        label.updateLayout(content, row.paddingLeft + (reserved - content.width * scale) / 2f, (height - content.height * scale) / 2f, scale)
+        return true
+    }
+
+    private fun place(row: View, text: TextView, host: ViewGroup): Boolean {
         // The system supplies the reading. Reuse the formatted text across
         // animation frames, but measure its position against the live anchors.
-        val value = singleLine ?: text.text.toString().replace('\n', ' ').replace('\r', ' ').trim()
+        val value = if (custom) "" else singleLine ?: text.text.toString().replace('\n', ' ').replace('\r', ' ').trim()
             .also { singleLine = it }
-        if (value.isEmpty()) return false
+        if (!custom && value.isEmpty()) return false
         host.getLocationInWindow(hostLocation)
         val cutouts = host.rootWindowInsets?.displayCutout?.boundingRects.orEmpty()
         val battery = host.findViewById<View>(StatusBarIconManager.batteryId)
@@ -170,7 +248,14 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         paint.set(text.paint)
         paint.textAlign = Paint.Align.LEFT
         paint.color = StatusBarIconManager.foreground(anchor ?: text, text.currentTextColor)
-        paint.getTextBounds(value, 0, value.length, ink)
+        var content = if (custom) layout else null
+        if (content != null && options.speedMode == SpeedMode.Stack &&
+            content.height > anchorTop - anchorGap - edgePadding) {
+            content = compact ?: SpeedLayout(requireNotNull(speed), options, density, lastSize, lastColor, true)
+                .also { compact = it }
+        }
+        if (content == null) paint.getTextBounds(value, 0, value.length, ink)
+        else ink.set(0, -ceil(content.height).toInt(), ceil(content.width).toInt(), 0)
         if (ink.isEmpty) return false
         val windowCenter = if (centered) host.rootView.width / 2f else 0f
         val windowAnchor = hostLocation[0] + anchorX
@@ -184,7 +269,10 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         val bottom = minOf(anchorTop - anchorGap, cutoutTop - edgePadding, host.height - edgePadding)
         val room = bottom - edgePadding
         if (room < minOf(5f * density, ink.height().toFloat())) return false
-        if (ink.height() > room) {
+        val scale = minOf(1f, room / ink.height())
+        if (content != null) {
+            ink.set(0, -ceil(content.height * scale).toInt(), ceil(content.width * scale).toInt(), 0)
+        } else if (ink.height() > room) {
             paint.textSize *= room / ink.height()
             paint.getTextBounds(value, 0, value.length, ink)
         }
@@ -200,21 +288,30 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
                 speedCutoutTop(it, position, windowCenter) < hostLocation[1] + bottom && it.bottom > top
             }) return false
 
-        val params = row.layoutParams ?: return false
+        showLabel(host)
+        if (content == null) label.update(value, x, baseline, paint)
+        else label.updateLayout(content, x, bottom - content.height * scale, scale)
+        return reserve(row, text, 0)
+    }
+
+    private fun showLabel(host: View) {
         if (overlayHost !== host) {
             overlayHost?.overlay?.remove(label)
             host.overlay.add(label)
             overlayHost = host
         }
         label.setBounds(0, 0, host.width, host.height)
-        label.update(value, x, baseline, paint)
-        if (nativeParams !== params || params.width != 0) {
+    }
+
+    private fun reserve(row: View, text: TextView, width: Int): Boolean {
+        val params = row.layoutParams ?: return false
+        if (nativeParams !== params) {
             nativeParams = params
             nativeWidth = params.width
-            if (params.width != 0) {
-                params.width = 0
-                row.layoutParams = params
-            }
+        }
+        if (params.width != width) {
+            params.width = width
+            row.layoutParams = params
         }
         if (nativeTextAlpha == null || text.alpha != 0f) nativeTextAlpha = text.alpha
         if (text.alpha != 0f) text.alpha = 0f
@@ -227,11 +324,15 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         }
     }
 
-    private fun restore(row: View) {
+    private fun removeLabel() {
         overlayHost?.overlay?.remove(label)
         overlayHost = null
+    }
+
+    private fun restore(row: View) {
+        removeLabel()
         val params = nativeParams
-        if (params != null && row.layoutParams === params && params.width == 0 && nativeWidth != 0) {
+        if (params != null && row.layoutParams === params && params.width != nativeWidth) {
             params.width = nativeWidth
             row.layoutParams = params
         }
@@ -248,11 +349,24 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
         private var x = 0f
         private var baseline = 0f
 
+        private var layout: SpeedLayout? = null
+        private var scale = 1f
+
+        fun updateLayout(content: SpeedLayout, left: Float, top: Float, factor: Float) {
+            if (layout === content && x == left && baseline == top && scale == factor) return
+            layout = content
+            x = left
+            baseline = top
+            scale = factor
+            invalidateSelf()
+        }
+
         fun update(text: String, anchorX: Float, anchorBaseline: Float, style: Paint) {
-            if (value == text && x == anchorX && baseline == anchorBaseline &&
+            if (layout == null && value == text && x == anchorX && baseline == anchorBaseline &&
                 paint.color == style.color && paint.textSize == style.textSize &&
                 paint.typeface == style.typeface && paint.textScaleX == style.textScaleX
             ) return
+            layout = null
             value = text
             x = anchorX
             baseline = anchorBaseline
@@ -260,7 +374,9 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
             invalidateSelf()
         }
 
-        override fun draw(canvas: Canvas) = canvas.drawText(value, x, baseline, paint)
+        override fun draw(canvas: Canvas) {
+            layout?.draw(canvas, x, baseline, scale) ?: canvas.drawText(value, x, baseline, paint)
+        }
         override fun setAlpha(alpha: Int) { paint.alpha = alpha }
         override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
         @Deprecated("Required by Drawable")

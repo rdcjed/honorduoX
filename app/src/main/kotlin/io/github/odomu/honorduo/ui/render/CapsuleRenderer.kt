@@ -414,7 +414,7 @@ internal object CapsuleRenderer {
         STROKE.color = withAlpha(fg, a.trackAlpha)
         c.drawLine(cx - half, y, cx + half, y, STROKE)
         if (bt > 0) {
-            STROKE.color = fg
+            STROKE.color = StatusIconPalette.headsetAlert(a, bt) ?: fg
             c.drawLine(cx - half, y, cx - half + 2f * half * (bt / 100f), y, STROKE)
         }
     }
@@ -643,10 +643,11 @@ internal object CapsuleRenderer {
             )
             Prefs.PART_BT -> {
                 val btLevel = StatusState.sBluetoothBatteryLevel
+                val btColor = StatusIconPalette.headsetAlert(a, btLevel) ?: fg
                 if (a.btBatteryMode == Prefs.BT_BATTERY_DIGIT) {
                     drawCapsulePerf(
                         c, stroke, pieceText(part, a, type, level),
-                        fg, a, anchorX, cy, align, heightHint, width,
+                        btColor, a, anchorX, cy, align, heightHint, width,
                     )
                 } else {
                     // The line uses the cell's own width and centre. Drawing it at the raw
@@ -663,7 +664,7 @@ internal object CapsuleRenderer {
                     STROKE.color = withAlpha(fg, a.trackAlpha)
                     c.drawLine(cx - half, cy, cx + half, cy, STROKE)
                     if (btLevel > 0) {
-                        STROKE.color = fg
+                        STROKE.color = btColor
                         c.drawLine(cx - half, cy, cx - half + 2f * half * (btLevel / 100f), cy, STROKE)
                     }
                 }

@@ -48,6 +48,9 @@ internal enum class SettingsPart(val part: IconZones.Part?, val labelRes: Int) {
     Bolt(IconZones.Part.BOLT, R.string.show_bolt_title),
     Type(IconZones.Part.TYPE, R.string.show_mobile_type_title),
     Clock(IconZones.Part.CLOCK, R.string.drawing_occupant_clock),
+    Bluetooth(IconZones.Part.BT, R.string.card_bluetooth_title),
+    NetworkSpeed(null, R.string.card_speed_title),
+    Dock(null, R.string.card_dock_title),
     Shade(null, R.string.drawing_part_shade),
     ;
 
@@ -71,7 +74,7 @@ internal enum class SettingsPart(val part: IconZones.Part?, val labelRes: Int) {
             // ordering list had no settings at all, and a long press did nothing.
             IconZones.Part.POWER, IconZones.Part.RUNNING, IconZones.Part.TEMP,
             IconZones.Part.CURRENT, IconZones.Part.VOLTAGE, IconZones.Part.FPS,
-            IconZones.Part.SIGNAL, IconZones.Part.BT,
+            IconZones.Part.SIGNAL,
             -> Readouts
             else -> entries.firstOrNull { it.part == part }
         }
@@ -101,7 +104,7 @@ internal enum class GeometryGroup(val titleRes: Int) {
  * each of them is three copies of one number. It was `WEIGHT_STEP` beside the old
  * hand-written `geometryTab`, which left it dead the moment the rows moved here.
  */
-private const val WEIGHT_STEP = 100
+internal const val WEIGHT_STEP = 100
 
 /** Animation speed moves in tens: 50, 60, ... 200. Finer than that is unfeelable. */
 private const val SPEED_STEP = 10
@@ -244,7 +247,7 @@ internal fun geometrySliders(): List<SliderSpec> {
             max = Prefs.MAX_NETWORK_SPEED_SCALE,
             step = 5,
             suffix = "%",
-            editorOwner = SettingsPart.Readouts,
+            editorOwner = SettingsPart.NetworkSpeed,
             read = { it.networkSpeedScale },
             write = { r, v -> r.setNetworkSpeedScale(v) },
             titleRes = { R.string.network_speed_scale_title },
@@ -756,7 +759,7 @@ internal fun slidersForPart(part: IconZones.Part): List<SliderSpec> =
 
 internal fun slidersForEditor(part: SettingsPart): List<SliderSpec> = when (part) {
     SettingsPart.Appearance, SettingsPart.Trio,
-    SettingsPart.Battery, SettingsPart.Readouts, SettingsPart.Shade ->
+    SettingsPart.Battery, SettingsPart.Readouts, SettingsPart.NetworkSpeed, SettingsPart.Shade ->
         geometrySliders().filter {
             (it.part == null && it.editorOwner == part) ||
                 (part == SettingsPart.Battery &&

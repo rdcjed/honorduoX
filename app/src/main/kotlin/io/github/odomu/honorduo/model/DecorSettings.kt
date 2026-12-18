@@ -2,17 +2,38 @@ package io.github.odomu.honorduo.model
 
 /** Fixed keys keep older backups readable when new appearance controls are added. */
 internal enum class Decor(val key: String, val default: Int = 0, val range: IntRange = 0..1) {
+    BtShape("btShape", 0, 0..3), BtSize("btSize", 100, 50..100),
+    BtDeviceSize("btDeviceSize", 100, 50..100), BtConnected("btConnected"),
+    BtConnectedColor("btConnectedColor", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_MAX),
+    BtAlert("btAlert"), BtThreshold("btThreshold", 20, 1..50),
+    BtAlertColor("btAlertColor", Prefs.ICON_COLOR_RED, 0..Prefs.ICON_COLOR_MAX),
+    SpeedMode("speedMode", 0, 0..5), DownloadFirst("downloadFirst"), Arrow("arrow", 0, 0..2),
+    SpeedUnit("speedUnit", 0, 0..2), ShortUnit("shortUnit", 1), Decimals("decimals", 0, 0..3),
+    UnitSize("unitSize", 80, 50..120), SpeedWeight("speedWeight", 400, 100..900), LineGap("lineGap", 1, 0..6),
+    UnitGap("unitGap", 0, 0..6), Align("align", 2, 0..2),
+    UpColor("upColor", 0, 0..Prefs.ICON_COLOR_MAX), DownColor("downColor", 0, 0..Prefs.ICON_COLOR_MAX),
+    ArrowColor("arrowColor", 0, 0..Prefs.ICON_COLOR_MAX),
+    Interval("interval", 1, 1..5), HideSlow("hideSlow"), Threshold("threshold", 5, 1..100),
+    Delay("delay", 3, 1..15), Network("network", 0, 0..2),
     Dock("dock"), DockHeight("dockHeight", 64, 40..100), DockWidth("dockWidth", 94, 70..100),
     DockRadius("dockRadius", 30, 0..50), DockTransparency("dockTransparency", 68, 0..100),
-    DockOffset("dockOffset", 0, 0..48),
+    DockColumns("dockColumns", 0, 0..6), DockRows("dockRows", 1, 1..2),
+    DockDoubleHeight("dockDoubleHeight", 136, 112..144),
+    DockHideSearch("dockHideSearch"), DockAutoHeight("dockAutoHeight", 1), DockGapX("dockGapX", 0, 0..24), DockGapY("dockGapY", 0, 0..24),
+    DockOffset("dockOffset", 0, 0..48), DockIcons("dockIcons", 100, 75..100),
+    DockFill("dockFill", 0, 0..Prefs.ICON_COLOR_MAX), DockGradient("dockGradient", 0, 0..3),
+    DockEnd("dockEnd", Prefs.ICON_COLOR_PURPLE, 0..Prefs.ICON_COLOR_MAX),
+    DockOutline("dockOutline", 0, 0..4), DockEdge("dockEdge", 0, 0..Prefs.ICON_COLOR_MAX),
+    DockEdgeAlpha("dockEdgeAlpha", 55, 0..100),
     Bar("bar"), Thickness("thickness", 3, 1..8), Opacity("opacity", 100, 10..100),
     Bottom("bottom"), Direction("direction", 0, 0..2), ChargingOnly("chargingOnly"),
-    BarColor("barColor", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_RED),
+    BarColor("barColor", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_MAX),
     ChargeColors("chargeColors"),
-    Normal("normal", Prefs.ICON_COLOR_GREEN, 0..Prefs.ICON_COLOR_RED),
-    Fast("fast", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_RED),
-    Super("super", Prefs.ICON_COLOR_ORANGE, 0..Prefs.ICON_COLOR_RED),
-    Ultra("ultra", Prefs.ICON_COLOR_RED, 0..Prefs.ICON_COLOR_RED),
+    Normal("normal", Prefs.ICON_COLOR_GREEN, 0..Prefs.ICON_COLOR_MAX),
+    Fast("fast", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_MAX),
+    Super("super", Prefs.ICON_COLOR_ORANGE, 0..Prefs.ICON_COLOR_MAX),
+    Ultra("ultra", Prefs.ICON_COLOR_RED, 0..Prefs.ICON_COLOR_MAX),
+    Bypass("bypass", Prefs.ICON_COLOR_PURPLE, 0..Prefs.ICON_COLOR_MAX),
     TwoRows("twoRows"), Columns("columns", 4, 2..8), Size("size", 90, 30..100),
     GapX("gapX", 1, 0..6), GapY("gapY", 1, 0..4), VerticalFirst("verticalFirst"),
     OverflowDot("overflowDot", 1), Colored("colored"),
@@ -37,20 +58,25 @@ internal data class DecorSettings private constructor(private val values: Map<De
             if (raw.isNullOrEmpty() || raw.length > 2048) return Default
             val result = mutableMapOf<Decor, Int>()
             for (part in raw.split(';')) {
+                // Older backups used a boolean to enable synthetic bold.
+                if (part == "speedBold=1") {
+                    result.putIfAbsent(Decor.SpeedWeight, 700)
+                    continue
+                }
                 val key = keys[part.substringBefore('=')] ?: continue
                 val value = part.substringAfter('=').toIntOrNull() ?: continue
-                if (value in key.range && value != key.default) result[key] = value
+                if (value in key.range) result[key] = value
             }
-            return DecorSettings(result)
+            return DecorSettings(result.filter { (key, value) -> value != key.default })
         }
     }
 }
 
 internal enum class ChargeMode(val color: Decor?) {
-    Off(null), Normal(Decor.Normal), Fast(Decor.Fast), Super(Decor.Super), Ultra(Decor.Ultra);
+    Off(null), Normal(Decor.Normal), Fast(Decor.Fast), Super(Decor.Super), Ultra(Decor.Ultra), Bypass(Decor.Bypass);
 
     fun forPower(watts: Float): ChargeMode = when {
-        this == Off || !watts.isFinite() || watts < 0f -> this
+        this == Off || this == Bypass || !watts.isFinite() || watts < 0f -> this
         watts > 60f -> Ultra
         watts > 40f -> Super
         watts > 18f -> Fast

@@ -97,8 +97,11 @@ internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
             ContentControl.ShowMobileIndicator, ContentControl.SignalColumns, ContentControl.Mobile ->
                 R.string.settings_group_signal
             ContentControl.MobileActivity, ContentControl.DataSim, ContentControl.HideSim2 -> R.string.settings_group_sim
-            ContentControl.NetworkSpeedPosition, ContentControl.Fps, ContentControl.PerfSignal,
-            ContentControl.BtBatteryMode -> R.string.settings_group_readouts
+            ContentControl.NetworkSpeedPosition -> R.string.settings_group_position
+            ContentControl.Fps, ContentControl.PerfSignal -> R.string.settings_group_readouts
+            ContentControl.BtBatteryMode -> R.string.bt_battery_title
+            ContentControl.HideBluetoothIcon, ContentControl.BluetoothIconColor,
+            ContentControl.BluetoothDeviceIconColor -> R.string.settings_group_icon_style
             ContentControl.Power, ContentControl.RunningPower, ContentControl.Temperature,
             ContentControl.Current, ContentControl.Voltage -> R.string.settings_group_power
             ContentControl.Clock, ContentControl.HideStatusClock, ContentControl.ClockSeconds,
@@ -148,7 +151,10 @@ internal fun PartSettingsSheet(
     OverlayBottomSheet(
         show = show,
         modifier = Modifier.layerBackdrop(sheetBackdrop),
-        title = stringResource(R.string.drawing_settings_title, stringResource(part.labelRes)),
+        title = when (part) {
+            SettingsPart.Bluetooth, SettingsPart.NetworkSpeed, SettingsPart.Dock -> stringResource(part.labelRes)
+            else -> stringResource(R.string.drawing_settings_title, stringResource(part.labelRes))
+        },
         insideMargin = DpSize(12.dp, 6.dp),
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
@@ -170,6 +176,7 @@ internal fun PartSettingsSheet(
                         .padding(horizontal = 4.dp),
                 ) {
                     preview?.invoke()
+                    if (part == SettingsPart.NetworkSpeed) DecorControls(settings, update).SpeedControls()
                     if (part == SettingsPart.Shade) {
                         SettingsGroupTitle(R.string.settings_group_panel)
                         rows.forEach { SliderRow(it, settings, update) }
@@ -178,6 +185,9 @@ internal fun PartSettingsSheet(
                         title?.let { SettingsGroupTitle(it) }
                         controls.forEach { control ->
                             ContentControlRow(control, settings, update, ringSettings)
+                            if (control == ContentControl.HideBluetoothIcon) {
+                                DecorControls(settings, update).BluetoothIcons()
+                            }
                             val children = dependentControls[control]
                             if (children != null) {
                                 DependentSettings {
@@ -186,6 +196,9 @@ internal fun PartSettingsSheet(
                                         TemperatureAlertSettings(settings, a.roleColorsTemp, update, onEditColor)
                                     }
                                 }
+                            }
+                            if (control == ContentControl.BtBatteryMode) {
+                                DecorControls(settings, update).HeadsetAlert()
                             }
                         }
                     }
@@ -197,7 +210,9 @@ internal fun PartSettingsSheet(
                             onClick = onOpenTrioLayout,
                         )
                     }
-                    if (rows.isEmpty() && colors.isEmpty() && sections.isEmpty()) {
+                    if (part == SettingsPart.Dock) {
+                        DecorControls(settings, update).Dock()
+                    } else if (rows.isEmpty() && colors.isEmpty() && sections.isEmpty()) {
                         Text(
                             text = stringResource(R.string.drawing_settings_none),
                             style = MiuixTheme.textStyles.footnote1,

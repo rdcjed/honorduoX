@@ -143,6 +143,14 @@ private val STATUS_BAR_ENTRIES = listOf(
         R.string.card_clock_title, R.string.card_clock_summary,
         R.drawable.ic_card_clock, SettingsPart.Clock,
     ),
+    SettingEntry(
+        R.string.card_bluetooth_title, R.string.card_bluetooth_summary,
+        R.drawable.ic_card_bluetooth, SettingsPart.Bluetooth,
+    ),
+    SettingEntry(
+        R.string.card_speed_title, R.string.card_speed_summary,
+        R.drawable.ic_card_speed, SettingsPart.NetworkSpeed,
+    ),
 )
 
 private data class SettingsLink(
@@ -168,6 +176,10 @@ internal fun LazyListScope.settingsTab(
         R.string.launcher_grid_title, R.string.launcher_grid_summary, R.drawable.ic_lucide_home,
         open = onOpenLauncherGrid,
     )
+    val dock = SettingsLink(
+        R.string.card_dock_title, R.string.card_dock_summary, R.drawable.ic_card_dock,
+        color = Color(0xFF735DC2),
+    ) { onOpenPart(SettingsPart.Dock) }
     val backup = listOf(
         SettingsLink(R.string.backup_export_title, R.string.settings_export_summary,
             R.drawable.ic_lucide_share, open = onExportBackup),
@@ -198,7 +210,7 @@ internal fun LazyListScope.settingsTab(
             val desktopLinks = listOf(
                 launcherGrid,
                 launcherGrid.copy(title = R.string.smallest_width_title, summary = R.string.smallest_width_summary),
-                launcherGrid.copy(title = R.string.decor_dock, summary = R.string.decor_dock_detail),
+                dock,
             )
             val links = (listOf(trio) + desktopLinks + backup).filter {
                 settingSearchMatches(needle, context.getString(it.title), context.getString(it.summary))
@@ -247,6 +259,7 @@ internal fun LazyListScope.settingsTab(
             SettingsPart.Mobile -> Color(0xFFDC7541)
             SettingsPart.Clock -> Color(0xFF9953C7)
             SettingsPart.Readouts -> Color(0xFFC4841E)
+            SettingsPart.NetworkSpeed -> Color(0xFF168C9E)
             SettingsPart.Type -> Color(0xFF735DC2)
             SettingsPart.Shade -> Color(0xFF21A28E)
             else -> Color(0xFF3485D4)
@@ -255,7 +268,7 @@ internal fun LazyListScope.settingsTab(
     }
     settingsLinkSection(R.string.settings_group_trio, listOf(trio), columns = 1)
     settingsLinkSection(R.string.settings_group_status_bar, statusBar, columns = 2)
-    settingsLinkSection(R.string.launcher_grid_group, listOf(launcherGrid), columns = 1)
+    settingsLinkSection(R.string.launcher_grid_group, listOf(launcherGrid, dock), columns = 2)
     settingsLinkSection(R.string.settings_group_backup, backup, columns = 2)
 }
 
@@ -406,6 +419,7 @@ private val CONTROL_TITLE_ALIASES = mapOf(
     ContentControl.BatteryIconVertical to "battery_icon_vertical_title",
     ContentControl.BatteryGreenAbove20 to "battery_green_above_20_title",
     ContentControl.Clock to "drawing_occupant_clock",
+    ContentControl.BtBatteryMode to "bt_battery_title",
     ContentControl.NetworkSpeedPosition to "network_speed_position_title",
     ContentControl.ShadeWeatherStyle to "weather_style_title",
     ContentControl.ShadeWeatherClick to "shade_weather_click_title",
@@ -439,6 +453,21 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         )
     }
     val decor = listOf(
+        SearchSetting("dockHideSearch", R.string.dock_hide_search, R.string.dock_hide_search_detail, SettingsPart.Dock),
+        SearchSetting("dockRows", R.string.dock_grid_rows, R.string.dock_grid_columns, SettingsPart.Dock),
+        SearchSetting("dockSpacing", R.string.dock_grid_gap_x, R.string.dock_grid_gap_y, SettingsPart.Dock),
+        SearchSetting("dockFill", R.string.duo_dock_background, R.string.duo_dock_fill, SettingsPart.Dock),
+        SearchSetting("dockGradient", R.string.duo_dock_gradient, R.string.duo_dock_end, SettingsPart.Dock),
+        SearchSetting("dockOutline", R.string.duo_dock_outline, R.string.duo_dock_edge, SettingsPart.Dock),
+        SearchSetting("dockIcons", R.string.duo_dock_icons, R.string.card_dock_title, SettingsPart.Dock),
+        SearchSetting("btShape", R.string.duo_bt_shape, R.string.duo_bt_size, SettingsPart.Bluetooth),
+        SearchSetting("btConnected", R.string.duo_bt_connected, R.string.duo_bt_connected_note, SettingsPart.Bluetooth),
+        SearchSetting("btAlert", R.string.duo_bt_alert, R.string.duo_bt_alert_note, SettingsPart.Bluetooth),
+        SearchSetting("speedMode", R.string.duo_speed_mode, R.string.card_speed_summary, SettingsPart.NetworkSpeed),
+        SearchSetting("speedColors", R.string.duo_speed_colors, R.string.duo_speed_arrow_color, SettingsPart.NetworkSpeed),
+        SearchSetting("speedHide", R.string.duo_speed_hide, R.string.duo_speed_hide_note, SettingsPart.NetworkSpeed),
+        SearchSetting("speedWeight", R.string.duo_speed_weight, R.string.duo_speed_style, SettingsPart.NetworkSpeed),
+        SearchSetting("speedUnit", R.string.duo_speed_unit, R.string.duo_speed_decimals, SettingsPart.NetworkSpeed),
         SearchSetting("twoRows", R.string.decor_two_rows, R.string.decor_two_rows_detail, SettingsPart.Appearance),
         SearchSetting("colored", R.string.decor_colored, R.string.decor_colored_detail, SettingsPart.Appearance),
         SearchSetting("bar", R.string.decor_bar, R.string.decor_bar_detail, SettingsPart.Battery),

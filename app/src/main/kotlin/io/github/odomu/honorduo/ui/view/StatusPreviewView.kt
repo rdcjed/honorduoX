@@ -216,6 +216,7 @@ class StatusPreviewView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         StatusState.sChargePowerW = when (chargeMode) {
+            ChargeMode.Bypass -> StatusState.POWER_UNKNOWN
             ChargeMode.Ultra -> 66f
             ChargeMode.Super -> 50f
             ChargeMode.Fast -> 20f

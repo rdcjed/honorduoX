@@ -3,7 +3,9 @@ package io.github.odomu.honorduo
 import io.github.odomu.honorduo.ui.control.ContentControl
 import io.github.odomu.honorduo.ui.control.SettingsPart
 import io.github.odomu.honorduo.ui.control.contentControlsFor
+import io.github.odomu.honorduo.ui.control.slidersForEditor
 import io.github.odomu.honorduo.ui.dialog.editorSections
+import io.github.odomu.honorduo.ui.render.IconZones
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +25,18 @@ class EditorSectionsTest {
             assertEquals(part.name, original.size, actual.size)
             if (part != SettingsPart.Shade) assertTrue(part.name, null !in sections)
         }
+    }
+
+    @Test fun bluetoothAndSpeedHaveDedicatedEditors() {
+        assertEquals(SettingsPart.Bluetooth, SettingsPart.of(IconZones.Part.BT))
+        assertEquals(
+            setOf(ContentControl.BtBatteryMode, ContentControl.BtBatteryStyle,
+                ContentControl.HideBluetoothIcon, ContentControl.BluetoothIconColor,
+                ContentControl.BluetoothDeviceIconColor),
+            contentControlsFor(SettingsPart.Bluetooth).toSet(),
+        )
+        assertEquals(listOf(ContentControl.NetworkSpeedPosition), contentControlsFor(SettingsPart.NetworkSpeed))
+        assertEquals(1, slidersForEditor(SettingsPart.NetworkSpeed).size)
     }
 
     @Test fun relatedControlsShareTheSameHeading() {

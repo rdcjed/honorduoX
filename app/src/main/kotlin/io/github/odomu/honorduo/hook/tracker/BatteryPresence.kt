@@ -15,6 +15,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
+import android.provider.Settings
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -64,7 +66,45 @@ internal object BatteryPresence {
     private var appContext: Context? = null
     private var batteryManager: BatteryManager? = null
     private var powerManager: PowerManager? = null
-    private var plugged = false
+    // The user-facing all-scenarios preference, not a claim about hardware current flow.
+    private const val BYPASS_KEY = "charge_separation_all_scenarios_switch"
+    private var plugType = 0
+    private var bypassEnabled = false
+    private val plugged get() = plugType != 0
+
+    internal fun wiredBypass(enabled: Boolean, source: Int): Boolean {
+        val wired = BatteryManager.BATTERY_PLUGGED_AC or BatteryManager.BATTERY_PLUGGED_USB
+        return enabled && (source and wired) != 0
+    }
+
+    private fun updateBypass() {
+        val next = wiredBypass(bypassEnabled, plugType)
+        if (next == StatusState.sWiredBypass) return
+        StatusState.sWiredBypass = next
+        updateWatchdog()
+        val a = ModuleConfig.appearance()
+        if (a.enabled && a.decor.on(Decor.ChargeColors)) {
+            // Include the native battery tint, which is set during row synchronization.
+            StatusBarRowManager.syncAll(a)
+            SystemUiHook.invalidateHosts()
+        }
+    }
+
+    private fun observeBypass(context: Context) {
+        val resolver = context.contentResolver
+        fun refreshSetting() {
+            bypassEnabled = runCatching { Settings.Secure.getInt(resolver, BYPASS_KEY, 0) == 1 }
+                .getOrDefault(false)
+            updateBypass()
+        }
+        runCatching {
+            resolver.registerContentObserver(Settings.Secure.getUriFor(BYPASS_KEY), false,
+                object : ContentObserver(main) {
+                    override fun onChange(selfChange: Boolean) = refreshSetting()
+                })
+        }
+        refreshSetting()
+    }
     private var readouts: Readouts? = null
     private var intervalMs = 0L
     private val watchdogTick = object : Runnable {
@@ -87,7 +127,7 @@ internal object BatteryPresence {
             val temperature = a.perfTemp || a.hasRingPart(Prefs.PART_TEMP)
             val showPower = a.perfPower || a.perfRunning ||
                 a.hasRingPart(Prefs.PART_POWER) || a.hasRingPart(Prefs.PART_RUNNING)
-            val colorOnly = !showPower && plugged && a.decor.on(Decor.ChargeColors)
+            val colorOnly = !showPower && plugged && !StatusState.sWiredBypass && a.decor.on(Decor.ChargeColors)
             Readouts(
                 power = showPower || colorOnly,
                 colorOnly = colorOnly,
@@ -137,12 +177,14 @@ internal object BatteryPresence {
         ScreenStateTracker.addListener { onVisibilityChanged() }
         BarVisibility.addListener { onVisibilityChanged() }
 
+        observeBypass(app)
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ignored: Context?, intent: Intent?) {
                 val attached = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-                if (plugged != (attached != 0)) {
-                    plugged = attached != 0
+                if (plugType != attached) {
+                    plugType = attached
                     if (!plugged) StatusState.sChargePowerW = StatusState.POWER_UNKNOWN
+                    updateBypass()
                     updateWatchdog()
                 }
                 val needed = readouts ?: return

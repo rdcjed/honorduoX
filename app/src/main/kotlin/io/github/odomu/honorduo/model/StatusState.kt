@@ -78,7 +78,11 @@ internal class StatusState(val host: View) {
     var quickCharging = false
     private var protocolMode = ChargeMode.Off
     internal val chargeMode: ChargeMode
-        get() = if (sChargingAttached) protocolMode.forPower(sChargePowerW) else protocolMode
+        get() = when {
+            sWiredBypass -> ChargeMode.Bypass
+            sChargingAttached -> protocolMode.forPower(sChargePowerW)
+            else -> protocolMode
+        }
 
     @JvmField
     var low = false
@@ -320,6 +324,9 @@ internal class StatusState(val host: View) {
         @Volatile
         @JvmField
         var sChargingAttached = false
+
+        @Volatile
+        internal var sWiredBypass = false
 
         /**
          * The power going into the battery, in watts, or [POWER_UNKNOWN] until a

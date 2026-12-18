@@ -160,6 +160,7 @@ internal enum class PreviewScene(
     QuickCharging(R.string.drawing_scene_quick, 88, charging = true, quickCharging = true),
     SuperCharging(R.string.drawing_scene_super, 88, charging = true, quickCharging = true),
     UltraCharging(R.string.drawing_scene_ultra, 88, charging = true, quickCharging = true),
+    Bypass(R.string.drawing_scene_bypass, 88, charging = true),
     Low(R.string.drawing_scene_low, 24, powerSave = true, low = true),
     Critical(R.string.drawing_scene_critical, 12, low = true),
     NoWifi(R.string.drawing_scene_no_wifi, 79, wifiLevel = NO_WIFI_LEVEL),
@@ -185,8 +186,11 @@ private val PREVIEW_SLOTS = intArrayOf(2, 4)
 
 /** The same synthetic SIM readings feed the renderer and the placement solver. */
 private val PreviewScene.chargeMode: ChargeMode
-    get() = if (this == PreviewScene.UltraCharging) ChargeMode.Ultra
-        else ChargeMode.of(charging, quickCharging, this == PreviewScene.SuperCharging)
+    get() = when (this) {
+        PreviewScene.Bypass -> ChargeMode.Bypass
+        PreviewScene.UltraCharging -> ChargeMode.Ultra
+        else -> ChargeMode.of(charging, quickCharging, this == PreviewScene.SuperCharging)
+    }
 
 private val PreviewScene.previewSlots: IntArray
     get() = slotLevels ?: PREVIEW_SLOTS

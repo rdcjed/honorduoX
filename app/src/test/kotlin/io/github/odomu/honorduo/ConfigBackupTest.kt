@@ -209,6 +209,32 @@ class ConfigBackupTest {
     }
 
     @Test
+    fun blackAndPurpleSurviveBackupAndConfigDelivery() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        store.setBatteryIconColor(Prefs.ICON_COLOR_BLACK)
+        store.setWifiIconColor(Prefs.ICON_COLOR_PURPLE)
+        store.setBluetoothIconColor(Prefs.ICON_COLOR_BLACK)
+        store.setBluetoothDeviceIconColor(Prefs.ICON_COLOR_PURPLE)
+        val colors = listOf(Decor.Normal, Decor.Fast, Decor.Super, Decor.Ultra, Decor.BarColor)
+        colors.forEach { store.setDecor(it, Prefs.ICON_COLOR_PURPLE) }
+        val backup = ConfigBackupManager.exportToJson(context)
+        colors.forEach { store.setDecor(it, Prefs.ICON_COLOR_SYSTEM) }
+        store.setBatteryIconColor(Prefs.ICON_COLOR_SYSTEM)
+        store.setWifiIconColor(Prefs.ICON_COLOR_SYSTEM)
+        store.setBluetoothIconColor(Prefs.ICON_COLOR_SYSTEM)
+        store.setBluetoothDeviceIconColor(Prefs.ICON_COLOR_SYSTEM)
+        restore(context, backup)
+        val restored = ModuleSettings.fromBundle(store.read().toBundle())
+        assertEquals(0xff000000.toInt(), StatusIconPalette.presetColor(restored.batteryIconColor))
+        assertEquals(0xff9c5cff.toInt(), StatusIconPalette.presetColor(restored.wifiIconColor))
+        assertEquals(Prefs.ICON_COLOR_BLACK, restored.bluetoothIconColor)
+        assertEquals(Prefs.ICON_COLOR_PURPLE, restored.bluetoothDeviceIconColor)
+        colors.forEach { assertEquals(Prefs.ICON_COLOR_PURPLE, restored.decor[it]) }
+        assertEquals(Prefs.ICON_COLOR_RED, DecorSettings.read("normal=8")[Decor.Normal])
+    }
+
+    @Test
     fun restoresNewPaletteForAllStatusIconsAndIncludesBatteryInConfigDelivery() {
         val context = RuntimeEnvironment.getApplication()
         val store = SettingsStore(context)

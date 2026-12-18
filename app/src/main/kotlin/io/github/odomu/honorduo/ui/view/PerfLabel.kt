@@ -7,6 +7,8 @@ import io.github.odomu.honorduo.model.StatusState
 import io.github.odomu.honorduo.ui.render.geometry.IconGeometry
 
 internal class PerfLabel(context: Context) : TextView(context) {
+    var headsetColor: Int? = null
+    var temperatureColor: Int? = null
     var host: StatusState? = null
 
     init {

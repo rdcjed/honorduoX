@@ -221,11 +221,14 @@ object Prefs {
     const val ICON_COLOR_YELLOW = 6
     const val ICON_COLOR_ORANGE = 7
     const val ICON_COLOR_RED = 8
+    const val ICON_COLOR_BLACK = 9
+    const val ICON_COLOR_PURPLE = 10
+    const val ICON_COLOR_MAX = ICON_COLOR_PURPLE
     const val KEY_BATTERY_ICON_COLOR = "battery_icon_color"
     const val DEF_WIFI_ICON_COLOR = ICON_COLOR_SYSTEM
 
     fun normalizeIconColor(value: Int): Int =
-        if (value in ICON_COLOR_DEEP_BLUE..ICON_COLOR_RED) value else ICON_COLOR_SYSTEM
+        if (value in ICON_COLOR_DEEP_BLUE..ICON_COLOR_MAX) value else ICON_COLOR_SYSTEM
 
     const val KEY_NETWORK_SPEED_SCALE = "network_speed_scale"
     const val KEY_NETWORK_SPEED_POSITION = "network_speed_position"

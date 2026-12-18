@@ -213,11 +213,12 @@ internal object RingRenderer {
                     val btActive = a.placed(Prefs.PART_BT) && part == Prefs.PART_BT &&
                         (z == 0 || z == 2) && a.btBatteryMode > 0 && btLevel in 0..100
                     if (btActive) {
+                        val btColor = StatusIconPalette.headsetAlert(a, btLevel) ?: fg
                         if (a.btBatteryMode == Prefs.BT_BATTERY_DIGIT) {
                             TEXT.textSize = 22f
                             TEXT.typeface = Typeface.DEFAULT_BOLD
                             TEXT.textAlign = Paint.Align.CENTER
-                            TEXT.color = fg
+                            TEXT.color = btColor
                             c.drawText(btLevelText(btLevel), 0f, 6f, TEXT)
                         } else {
                             val rho = IconGeometry.B_R
@@ -232,7 +233,7 @@ internal object RingRenderer {
                             val sweepDeg = 50f
                             c.drawArc(ARC, startDeg, sweepDeg, false, STROKE)
                             if (btLevel > 0) {
-                                STROKE.color = fg
+                                STROKE.color = btColor
                                 val progressDeg = sweepDeg * (btLevel / 100f)
                                 c.drawArc(ARC, startDeg + sweepDeg - progressDeg, progressDeg, false, STROKE)
                             }
@@ -570,7 +571,9 @@ internal object RingRenderer {
             )
         } else {
             val tempIsHigh = a.roleColorsTemp && part == Prefs.PART_TEMP && StatusState.sBatteryHot
-            TEXT.color = if (tempIsHigh) {
+            TEXT.color = if (part == Prefs.PART_BT) {
+                StatusIconPalette.headsetAlert(a, StatusState.sBluetoothBatteryLevel) ?: fg
+            } else if (tempIsHigh) {
                 if (isDarkBackground(fg)) a.highTempOnDark else a.highTempOnLight
             } else {
                 fg
