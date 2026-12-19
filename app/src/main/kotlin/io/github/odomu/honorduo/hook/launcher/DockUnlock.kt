@@ -6,12 +6,18 @@ import android.view.View
 import android.view.ViewGroup
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.LauncherGridSettings
 
 /** Let the launcher drive the plate and its icons with one native unlock animation. */
 internal object DockUnlock {
     private const val TAG = "HonorDuoXDock"
     private var reported = false
+
+    // A custom plate also exists over the native single-row icon layout.
+    internal fun shouldGroup(options: DecorSettings, styled: Boolean, rotationReady: Boolean): Boolean =
+        options.on(Decor.Dock) && styled && rotationReady
 
     fun install(module: XposedModule, loader: ClassLoader, styled: (ViewGroup) -> Boolean) {
         val pkg = LauncherGridSettings.PACKAGE + ".unlock."

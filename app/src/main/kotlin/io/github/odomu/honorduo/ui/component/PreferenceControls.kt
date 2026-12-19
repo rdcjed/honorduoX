@@ -35,11 +35,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +56,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -64,9 +71,13 @@ internal val LocalCompactSettings = staticCompositionLocalOf { false }
 
 @Composable
 internal fun SettingsGroupTitle(@StringRes title: Int) {
+    val compact = LocalCompactSettings.current
     SmallTitle(
         text = stringResource(title),
-        insideMargin = PaddingValues(start = 8.dp, top = 7.dp, end = 8.dp, bottom = 2.dp),
+        insideMargin = PaddingValues(
+            start = 8.dp, top = if (compact) 4.dp else 7.dp,
+            end = 8.dp, bottom = if (compact) 1.dp else 2.dp,
+        ),
     )
 }
 
@@ -257,6 +268,10 @@ fun Swatch(color: Int) {
 }
 
 private const val SLIDER_PREVIEW_INTERVAL_MS = 100L
+private val CompactSliderTrackHeight = 6.dp
+private val CompactSliderThumbRadius = 9.dp
+// Match the native 28 dp slider's horizontal gesture endpoints.
+private val CompactSliderEndpointInset = 14.dp
 
 /**
  * Integer slider over a closed range, showing the current value at the end.
@@ -275,6 +290,7 @@ fun IntSlider(
     onReset: (() -> Unit)? = null,
 ) {
     var showResetConfirm by remember { mutableStateOf(false) }
+    val compact = LocalCompactSettings.current
     val hasReset = onReset != null && enabled
     var pending by remember { mutableStateOf<Int?>(null) }
     var lastPublishedAt by remember { mutableLongStateOf(0L) }
@@ -298,55 +314,76 @@ fun IntSlider(
         }
     }
 
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        SliderPreference(
-            value = (pending ?: value).toFloat(),
-            onValueChange = { raw: Float ->
-                val snapped = ((raw / step).roundToInt() * step).coerceIn(min, max)
-                if (snapped != (pending ?: lastPublishedValue)) {
-                    pending = snapped.takeUnless { it == lastPublishedValue }
-                    if (SystemClock.uptimeMillis() - lastPublishedAt >= SLIDER_PREVIEW_INTERVAL_MS) {
-                        publishPending()
+    val sliderValue = (pending ?: value).toFloat()
+    val valueText = (pending ?: value).toString() + (valueTextSuffix ?: "")
+    val range = min.toFloat()..max.toFloat()
+    val steps = ((max - min) / step - 1).coerceAtLeast(0)
+    val changeValue: (Float) -> Unit = { raw ->
+        val snapped = ((raw / step).roundToInt() * step).coerceIn(min, max)
+        if (snapped != (pending ?: lastPublishedValue)) {
+            pending = snapped.takeUnless { it == lastPublishedValue }
+            if (SystemClock.uptimeMillis() - lastPublishedAt >= SLIDER_PREVIEW_INTERVAL_MS) {
+                publishPending()
+            }
+        }
+    }
+
+    if (compact) {
+        // Group the heading with its track, leaving the separation above the heading.
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 2.dp)) {
+            val titleColor = MiuixTheme.colorScheme.onSurface
+            val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            Row(
+                Modifier.fillMaxWidth().padding(end = if (hasReset) 32.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MiuixTheme.textStyles.body1,
+                        color = if (enabled) titleColor else titleColor.copy(alpha = 0.42f))
+                    if (summary.isNotBlank()) {
+                        Text(summary, style = MiuixTheme.textStyles.footnote1, color = secondary)
                     }
                 }
-            },
-            onValueChangeFinished = { publishPending() },
-            title = title,
-            summary = summary,
-            valueText = (pending ?: value).toString() + (valueTextSuffix ?: ""),
-            enabled = enabled,
-            valueRange = min.toFloat()..max.toFloat(),
-            steps = ((max - min) / step - 1).coerceAtLeast(0),
-            insideMargin = PaddingValues(
-                start = 16.dp,
-                top = if (LocalCompactSettings.current) 3.dp else 7.dp,
-                end = if (hasReset) 48.dp else 16.dp,
-                bottom = if (LocalCompactSettings.current) 3.dp else 7.dp,
-            ),
-        )
-
-        if (hasReset) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 9.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color.Transparent),
-                contentAlignment = Alignment.Center,
+                Text(valueText, style = MiuixTheme.textStyles.footnote1, color = secondary)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = { showResetConfirm = true },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_lucide_rotate_ccw),
-                        contentDescription = stringResource(R.string.reset_setting_title),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                CompactSlider(
+                    title = title,
+                    value = sliderValue,
+                    onValueChange = changeValue,
+                    onValueChangeFinished = { publishPending() },
+                    enabled = enabled,
+                    range = range,
+                    steps = steps,
+                    modifier = Modifier.weight(1f),
+                )
+                if (hasReset) SliderResetButton { showResetConfirm = true }
+            }
+        }
+    } else {
+        Box(Modifier.fillMaxWidth()) {
+            SliderPreference(
+                value = sliderValue,
+                onValueChange = changeValue,
+                onValueChangeFinished = { publishPending() },
+                title = title,
+                summary = summary,
+                valueText = valueText,
+                enabled = enabled,
+                valueRange = range,
+                steps = steps,
+                insideMargin = PaddingValues(
+                    start = 16.dp, top = 7.dp, end = if (hasReset) 48.dp else 16.dp, bottom = 7.dp,
+                ),
+            )
+            if (hasReset) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 9.dp)) {
+                    SliderResetButton { showResetConfirm = true }
                 }
             }
         }
@@ -381,5 +418,67 @@ fun IntSlider(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactSlider(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    enabled: Boolean,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    modifier: Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    val ink = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f)
+    var focused by remember { mutableStateOf(false) }
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled,
+        valueRange = range,
+        steps = steps,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = title }
+            .drawWithContent {
+                // Replace only the drawing; native dragging, snapping and semantics remain.
+                val inset = minOf(CompactSliderEndpointInset.toPx(), size.width / 2f)
+                val width = size.width - 2f * inset
+                if (width <= 0f) return@drawWithContent
+                val fraction = if (range.endInclusive > range.start) {
+                    ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+                } else 0f
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val height = CompactSliderTrackHeight.toPx()
+                val y = center.y - height / 2f
+                val corner = CornerRadius(height / 2f)
+                val thumbX = inset + width * if (rtl) 1f - fraction else fraction
+                drawRoundRect(colors.onSurface.copy(alpha = 0.14f), Offset(inset, y),
+                    Size(width, height), corner)
+                val filled = width * fraction
+                if (filled > 0f) {
+                    drawRoundRect(ink, Offset(if (rtl) thumbX else inset, y), Size(filled, height), corner)
+                }
+                val thumb = Offset(thumbX, center.y)
+                if (focused && enabled) drawCircle(ink.copy(alpha = 0.18f), 13.dp.toPx(), thumb)
+                drawCircle(ink, CompactSliderThumbRadius.toPx(), thumb)
+            },
+    )
+}
+
+@Composable
+private fun SliderResetButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(28.dp)) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_lucide_rotate_ccw),
+            contentDescription = stringResource(R.string.reset_setting_title),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }

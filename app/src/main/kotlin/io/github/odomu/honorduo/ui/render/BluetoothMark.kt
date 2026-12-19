@@ -5,6 +5,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import androidx.core.graphics.PathParser
+import io.github.odomu.honorduo.model.BluetoothStyles
 
 /** Shared by the picker and SystemUI. Only the selected shape is built on first draw. */
 internal class BluetoothMark {
@@ -16,10 +17,37 @@ internal class BluetoothMark {
         drawIcon(canvas, x, y, side, paths[index].value)
     }
 
-    fun drawDevice(canvas: Canvas, x: Float, y: Float, side: Float, shape: Int) {
-        val path = devices.getOrNull(shape)?.value ?: return
-        drawIcon(canvas, x, y, side, path)
+    fun drawDevice(canvas: Canvas, x: Float, y: Float, side: Float, shape: Int, useArtworkColors: Boolean = true) {
+        val layers = when (shape) {
+            BluetoothStyles.NEON -> neon.value
+            BluetoothStyles.CANDY -> candy.value
+            else -> null
+        }
+        if (layers == null) {
+            val path = devices.getOrNull(shape)?.value ?: return
+            drawIcon(canvas, x, y, side, path)
+            return
+        }
+        val save = canvas.save()
+        canvas.translate(x - side / 2f, y - side / 2f)
+        canvas.scale(side / 24f, side / 24f)
+        paint.style = Paint.Style.FILL
+        val originalColor = paint.color
+        val originalFilter = paint.colorFilter
+        if (useArtworkColors) paint.colorFilter = null
+        try {
+            for (layer in layers) {
+                if (useArtworkColors) paint.color = (originalColor and -0x1000000) or layer.rgb
+                canvas.drawPath(layer.path, paint)
+            }
+        } finally {
+            paint.color = originalColor
+            paint.colorFilter = originalFilter
+            canvas.restoreToCount(save)
+        }
     }
+
+    private class Layer(val rgb: Int, val path: Path)
 
     private fun drawIcon(canvas: Canvas, x: Float, y: Float, side: Float, icon: Path) {
         val save = canvas.save()
@@ -34,6 +62,23 @@ internal class BluetoothMark {
         private val linked = Array(12) { lazy { symbol(it, true) } }
         private val idle = Array(12) { lazy { symbol(it, false) } }
         private val devices = Array(8) { lazy { device(it) } }
+        private val neon = lazy {
+            listOf(
+                Layer(0x6372F4, outline("M3,14 V11 A9,9 0,0,1 21,11 V14", 3f)),
+                Layer(0x08ABA9, Path().apply { addRoundRect(1.5f, 11.5f, 8f, 21f, 2.7f, 2.7f, Path.Direction.CW) }),
+                Layer(0x9956DC, Path().apply { addRoundRect(16f, 11.5f, 22.5f, 21f, 2.7f, 2.7f, Path.Direction.CW) }),
+                Layer(0xD4FFF8, outline("M4,14.5 V17.5", 1.2f)),
+                Layer(0xF9DEFF, outline("M20,14.5 V17.5", 1.2f)),
+            )
+        }
+        private val candy = lazy {
+            listOf(
+                Layer(0xE95579, PathParser.createPathFromPathData("M2 7C2 4 4.3 2.5 7.4 3l2.1.4A2.9 2.9 0 0 1 9 9.1H7.7v9.3a2.2 2.2 0 0 1-4.4 0V9.8C2.5 9.1 2 8.1 2 7Z")),
+                Layer(0x1189C5, PathParser.createPathFromPathData("M22 7c0-3-2.3-4.5-5.4-4l-2.1.4a2.9 2.9 0 0 0 .5 5.7h1.3v9.3a2.2 2.2 0 0 0 4.4 0V9.8C21.5 9.1 22 8.1 22 7Z")),
+                Layer(0xFFD3D9, outline("M5.6,6.4 H7.8", 1.3f)),
+                Layer(0xBCEAFF, outline("M16.2,6.4 H18.4", 1.3f)),
+            )
+        }
 
         private fun outline(data: String, width: Float, round: Boolean = true): Path {
             val pen = Paint().apply {

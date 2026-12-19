@@ -7,6 +7,13 @@ internal val DecorSettings.speedMode get() = SpeedMode.entries[get(Decor.SpeedMo
 internal data class Speed(val up: Double, val down: Double, val preferUp: Boolean = up > down)
 internal data class Counters(val network: Long, val time: Long, val tx: Long, val rx: Long)
 
+// Styling and other features share the same preferences blob. Only changes to
+// sampling or the quiet period require a fresh counter baseline.
+internal fun DecorSettings.sameSpeedSampling(other: DecorSettings): Boolean =
+    this[Decor.Network] == other[Decor.Network] && this[Decor.Interval] == other[Decor.Interval] &&
+        this[Decor.HideSlow] == other[Decor.HideSlow] && this[Decor.Threshold] == other[Decor.Threshold] &&
+        this[Decor.Delay] == other[Decor.Delay]
+
 internal class SpeedMeter {
     private var last: Counters? = null
     private var quietSince: Long? = null

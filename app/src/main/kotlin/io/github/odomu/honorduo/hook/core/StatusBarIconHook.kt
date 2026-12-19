@@ -71,10 +71,6 @@ internal object StatusBarIconHook {
     @Volatile
     private var sHideAlarm = false
 
-    /** Dynamic switch state for hiding the Bluetooth icon. */
-    @Volatile
-    private var sHideBluetooth = false
-
     /** Path to module's own APK file, captured at install time to open assets zip. */
     @Volatile
     private var sModuleApkPath: String? = null
@@ -103,7 +99,6 @@ internal object StatusBarIconHook {
         sWifiEnabled = a.replaceWifiIcon
         sStatusEnabled = a.replaceStatusIcon
         sHideAlarm = a.hideAlarmIcon
-        sHideBluetooth = a.hideBluetoothIcon
         sModuleApkPath = module.moduleApplicationInfo.sourceDir
 
         var hooked = 0
@@ -167,14 +162,19 @@ internal object StatusBarIconHook {
         replaceWifi: Boolean,
         replaceStatus: Boolean,
         hideAlarm: Boolean,
-        hideBluetooth: Boolean,
     ) {
         sWifiEnabled = replaceWifi
         sStatusEnabled = replaceStatus
         sHideAlarm = hideAlarm
-        sHideBluetooth = hideBluetooth
         val drawables = synchronized(recolorableDrawables) { recolorableDrawables.keys.toList() }
         drawables.forEach { it.invalidateSelf() }
+    }
+
+    fun invalidateBluetoothDevices() {
+        val devices = synchronized(recolorableDrawables) {
+            recolorableDrawables.keys.filter { it is StatusBluetoothDrawable && it.showsHeadsetLevel }
+        }
+        devices.forEach { it.invalidateSelf() }
     }
 
     /**
@@ -182,7 +182,7 @@ internal object StatusBarIconHook {
      */
     private fun lookup(resources: Resources, resId: Int, wifiOnly: Boolean, original: Drawable?): Drawable? {
         if (original is StatusWifiDrawable || original is StatusBluetoothDrawable) return null
-        if (resId ushr 24 != 0x7f && !sWifiEnabled && !sStatusEnabled && !sHideAlarm && !sHideBluetooth) return null
+        if (resId ushr 24 != 0x7f && !sWifiEnabled && !sStatusEnabled && !sHideAlarm) return null
         val cached = RES_ID_ENTRY_CACHE[resId]
         if (cached == EMPTY_ENTRY_SENTINEL) return null
         val entry = cached ?: run {
@@ -193,13 +193,11 @@ internal object StatusBarIconHook {
             RES_ID_ENTRY_CACHE[resId] = resolved ?: EMPTY_ENTRY_SENTINEL
             resolved ?: return null
         }
-        // A hidden icon is handed back as a transparent drawable: the status bar draws
-        // whatever this returns, and one with no intrinsic size collapses the slot
-        // instead of leaving a gap where the icon was.
+        // Keep Bluetooth drawables alive while the slot is hidden. SystemUI can
+        // reuse the same image after visibility is restored without another lookup.
         if (!wifiOnly) {
             val bluetooth = entry in BLUETOOTH_ENTRIES
-            val hide = (sHideAlarm && entry in ALARM_ENTRIES) || (sHideBluetooth && bluetooth)
-            if (hide) return Color.TRANSPARENT.toDrawable()
+            if (sHideAlarm && entry in ALARM_ENTRIES) return Color.TRANSPARENT.toDrawable()
             if (original != null) {
                 val device = (entry.startsWith("ic_hnstatusbar_") || entry.startsWith("stat_sys_data_bluetooth_")) &&
                     BLUETOOTH_DEVICE_PREFIXES.any { entry.startsWith(it) }
@@ -208,7 +206,7 @@ internal object StatusBarIconHook {
                         getIcon(ASSET_STATUS_PREFIX, entry, sStatusCache)?.toDrawable(resources) ?: original
                     } else original
                     return track(StatusBluetoothDrawable(source, device, entry == "stat_sys_data_bluetooth_connected",
-                        device && StatusBluetoothDrawable.hasDeviceAndBattery(entry)))
+                        if (device) StatusBluetoothDrawable.deviceArtwork(entry) else StatusBluetoothDrawable.DeviceArtwork.Original))
                 }
             }
         }

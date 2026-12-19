@@ -157,7 +157,7 @@ internal fun PartSettingsSheet(
             SettingsPart.Bluetooth, SettingsPart.NetworkSpeed, SettingsPart.Dock -> stringResource(part.labelRes)
             else -> stringResource(R.string.drawing_settings_title, stringResource(part.labelRes))
         },
-        insideMargin = DpSize(12.dp, 6.dp),
+        insideMargin = DpSize(12.dp, 4.dp),
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {
@@ -285,6 +285,9 @@ internal fun PartSettingsSheet(
                         colors.forEach { RoleColorRow(it, settings, onEditColor) }
                     }
 
+                    if (part == SettingsPart.NetworkSpeed) {
+                        DecorControls(settings, update).SpeedAdvancedControls()
+                    }
                     if (part == SettingsPart.Battery || part == SettingsPart.Clock || part == SettingsPart.Bolt || (part == SettingsPart.Readouts && a.roleColorsTemp)) {
                         ArrowPreference(
                             title = stringResource(R.string.color_reset),

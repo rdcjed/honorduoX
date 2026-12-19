@@ -833,6 +833,13 @@
     <string name="duo_speed_down_color">Download color</string>
     <string name="duo_speed_arrow_color">Arrow color</string>
     <string name="duo_speed_sampling">Sampling and visibility</string>
+    <string name="duo_speed_advanced">Advanced settings</string>
+    <string name="settings_section_expanded">Expanded</string>
+    <string name="settings_section_collapsed">Collapsed</string>
+    <string name="settings_section_on">On</string>
+    <string name="settings_section_off">Off</string>
+    <string name="decor_bar_enable">Enable battery bar</string>
+    <string name="decor_charge_enable">Enable charging power colors</string>
     <string name="duo_speed_interval">Refresh interval</string>
     <string name="duo_speed_network">Show speed on</string>
     <string name="duo_speed_all">All networks</string>
@@ -857,6 +864,8 @@
     <string name="duo_bt_echo">Arcs</string>
     <string name="duo_bt_equalizer">Audio</string>
     <string name="duo_bt_phones">Headset</string>
+    <string name="duo_bt_neon">Neon headset</string>
+    <string name="duo_bt_candy">Candy earbuds</string>
     <string name="duo_bt_stems">Earbuds</string>
     <string name="duo_bt_buds">Buds</string>
     <string name="duo_bt_speaker">Speaker</string>

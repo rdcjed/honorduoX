@@ -19,7 +19,6 @@ import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.dockHeight
 import io.github.odomu.honorduo.model.dockSearchOption
-import io.github.odomu.honorduo.model.usesExperimentalDockGrid
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.Prefs
@@ -162,7 +161,7 @@ internal object DockHook {
             result
         }
         DockUnlock.install(module, loader) { dock ->
-            options.usesExperimentalDockGrid() && active.containsKey(dock) && LauncherRotation.ready(dock)
+            DockUnlock.shouldGroup(options, active.containsKey(dock), LauncherRotation.ready(dock))
         }
     }
 

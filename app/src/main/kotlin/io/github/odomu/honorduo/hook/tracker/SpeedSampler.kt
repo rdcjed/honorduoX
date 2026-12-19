@@ -35,7 +35,7 @@ internal object SpeedSampler {
     fun subscribe(client: Listener, context: Context, settings: DecorSettings) {
         connectivity = context.getSystemService(ConnectivityManager::class.java)
         clients[client] = true
-        if (options != settings) {
+        if (!options.sameSpeedSampling(settings)) {
             options = settings
             stop()
         }

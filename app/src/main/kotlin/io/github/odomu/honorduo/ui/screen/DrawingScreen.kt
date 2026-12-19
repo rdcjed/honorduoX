@@ -11,6 +11,7 @@
 
 package io.github.odomu.honorduo.ui.screen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,15 +49,23 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import io.github.odomu.honorduo.model.ChargeMode
 import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.DockGrid
+import io.github.odomu.honorduo.model.dockColumns
+import io.github.odomu.honorduo.model.dockHeight
 import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -71,7 +80,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.Speed
+import io.github.odomu.honorduo.model.SpeedMode
 import io.github.odomu.honorduo.model.StatusAppearance
+import io.github.odomu.honorduo.model.speedMode
+import io.github.odomu.honorduo.ui.component.BluetoothTemplatePreview
 import io.github.odomu.honorduo.ui.control.ContentControl
 import io.github.odomu.honorduo.ui.control.ContentControlRow
 import io.github.odomu.honorduo.ui.control.SettingsPart
@@ -88,6 +101,8 @@ import io.github.odomu.honorduo.ui.drawing.SignalOutOfRingNotice
 import io.github.odomu.honorduo.ui.manager.SettingsStore
 import io.github.odomu.honorduo.ui.render.IconZones
 import io.github.odomu.honorduo.ui.render.BatteryIconShape
+import io.github.odomu.honorduo.ui.render.SpeedLayout
+import io.github.odomu.honorduo.ui.render.DockSurface
 import io.github.odomu.honorduo.ui.view.StandaloneBatteryView
 import io.github.odomu.honorduo.ui.view.StatusPreviewView
 import top.yukonga.miuix.kmp.basic.Button
@@ -728,7 +743,17 @@ internal fun DrawingSettingsPreview(
             drawRect(Color(color), Offset(x, y), Size(length, height), alpha = d[Decor.Opacity] / 100f)
         }
     }
-    if (part == SettingsPart.Battery && !a.glyph) {
+    if (part == SettingsPart.Dock) {
+        DockSettingsPreview(d, dark, sampleModifier.background(MiuixTheme.colorScheme.surfaceContainerHigh))
+    } else if (part == SettingsPart.Bluetooth || part == SettingsPart.NetworkSpeed) {
+        val surface = sampleModifier.background(Color(if (dark) 0xFF1C1B1F else 0xFFF2F2F7))
+        val ink = if (dark) Color.White else Color.Black
+        if (part == SettingsPart.Bluetooth) {
+            BluetoothTemplatePreview(settings, ink.toArgb(), surface)
+        } else {
+            NetworkSpeedTemplatePreview(settings, ink, surface)
+        }
+    } else if (part == SettingsPart.Battery && !a.glyph) {
         val style = a.decor[Decor.BatteryShape]
         val vertical = BatteryIconShape.vertical(style, a.batteryIconVertical)
         val scale = a.batteryIconScale / 100f * 2f * if (vertical) 0.8f else 1f
@@ -786,6 +811,67 @@ internal fun DrawingSettingsPreview(
             outType = part == SettingsPart.Type && a.typeOutsideGlyph() && !previewStack,
             outSignal = previewStack,
         )
+    }
+}
+
+@Composable
+private fun DockSettingsPreview(settings: DecorSettings, dark: Boolean, modifier: Modifier) {
+    val surface = remember { DockSurface() }
+    val icons = remember { listOf(0xff3699fa, 0xff37c89f, 0xffffad44, 0xff9366eb, 0xffef6278) }
+    val enabled = settings.on(Decor.Dock)
+    val values = if (enabled) settings else DecorSettings.Default
+    val label = stringResource(R.string.duo_dock_preview)
+    Canvas(modifier.semantics { contentDescription = label }) {
+        val viewport = (size.width - 16.dp.toPx()).coerceAtLeast(0f)
+        val rows = values[Decor.DockRows]
+        val double = rows == 2
+        val logicalHeight = values.dockHeight().toFloat()
+        val offset = values[Decor.DockOffset]
+        val occupiedHeight = maxOf(logicalHeight, if (double) 0f else 64f)
+        val unit = minOf(density, viewport / 360f, size.height / (occupiedHeight + offset + 14f))
+        if (unit <= 0f) return@Canvas
+        val width = viewport * values[Decor.DockWidth] / 100f
+        val height = logicalHeight * unit
+        val bottom = size.height - (7 + offset) * unit
+        val top = bottom - height
+        if (enabled) {
+            surface.update(values, width, height, unit, dark)
+            surface.draw(drawContext.canvas.nativeCanvas, center.x - width / 2f, top)
+        }
+        val count = rows * values.dockColumns(5)
+        val iconWidth = if (double) width else viewport * 0.9f
+        val iconHeight = if (double) height else 64f * unit
+        val iconY = if (double) top + height / 2f else bottom - 32f * unit
+        val grid = DockGrid(count, rows, iconWidth, iconHeight,
+            if (double) values[Decor.DockGapX] * unit else 0f,
+            if (double) values[Decor.DockGapY] * unit else 0f)
+        val factor = if (double) values[Decor.DockIcons] / 100f else 1f
+        val side = minOf(44f * unit, grid.cell * 0.8f) * factor
+        repeat(count) { index ->
+            val x = center.x + (grid.x(index) - iconWidth / 2f) * factor
+            val y = iconY + (grid.y(index) - iconHeight / 2f) * factor
+            drawRoundRect(Color(icons[index % icons.size]),
+                Offset(x - side / 2f, y - side / 2f), Size(side, side), CornerRadius(side * 0.28f))
+        }
+    }
+}
+
+@Composable
+private fun NetworkSpeedTemplatePreview(settings: ModuleSettings, ink: Color, modifier: Modifier) {
+    val d = settings.decor
+    if (d.speedMode == SpeedMode.Native) {
+        // The system owns the real native text; this is an illustrative reading.
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text("1.25 MB/s", color = ink, style = MiuixTheme.textStyles.body1)
+        }
+    } else {
+        Canvas(modifier) {
+            val sample = SpeedLayout(Speed(320.0, 1280.0), d, density,
+                18.dp.toPx() * settings.networkSpeedScale / 100f, ink.toArgb())
+            val scale = minOf(1f, size.width / sample.width, size.height / sample.height)
+            sample.draw(drawContext.canvas.nativeCanvas, (size.width - sample.width * scale) / 2,
+                (size.height - sample.height * scale) / 2, scale)
+        }
     }
 }
 

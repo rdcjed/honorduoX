@@ -18,9 +18,12 @@ import android.os.Handler
 import android.os.Looper
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.StatusState
+import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import java.lang.reflect.Field
 
 /**
@@ -42,17 +45,20 @@ internal object BtBatteryHook {
 
     private const val CLS_POLICY = "com.android.systemui.statusbar.phone.HwPhoneStatusBarPolicy"
 
-    /** One level change may arrive per earbud and per case within a frame. */
     private const val SEED_TIMEOUT_MS = 5_000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile private var sBluetoothField: Field? = null
-    @Volatile private var sLevelField: Field? = null
+    private class LevelFields(val type: Class<*>) {
+        val valid = Refl.field(type, "mIsBluetoothEarBattery")
+        val level = Refl.field(type, "mBluetoothBatteryLevel")
+    }
+    private var fields: LevelFields? = null
     @Volatile private var sContextField: Field? = null
 
-    /** Guards the profile-proxy seeding from re-entering on every update. */
-    @Volatile private var sSeeding = false
+    // Main-thread only. The timeout is also the identity of this particular proxy request.
+    private var pendingSeed: Runnable? = null
 
     fun install(module: XposedModule, cl: ClassLoader): Int {
         val policy = Refl.cls(CLS_POLICY, cl) ?: return 0
@@ -61,7 +67,8 @@ internal object BtBatteryHook {
             val result = chain.proceed()
             val self = chain.thisObject
             if (self != null) {
-                runCatching { onUpdateBluetooth(self) }
+                if (Looper.myLooper() == Looper.getMainLooper()) runCatching { onUpdateBluetooth(self) }
+                else mainHandler.post { runCatching { onUpdateBluetooth(self) } }
             }
             result
         }
@@ -69,32 +76,44 @@ internal object BtBatteryHook {
 
     private fun onUpdateBluetooth(policy: Any) {
         val level = readLevel(policy)
-        if (level != StatusState.sBluetoothBatteryLevel) {
-            StatusState.sBluetoothBatteryLevel = level
-            // The level is always kept current, so switching the indicator on later
-            // needs no extra event; only a change the user can see pays for a repaint.
-            if (inUse()) StatusBarRowManager.invalidateBluetooth()
-        }
-        if (level !in 0..100 && inUse()) {
-            seed(policy)
-        }
-    }
-
-    /** Whether anything on screen consumes the headset level right now. */
-    private fun inUse(): Boolean {
+        if (level != -1) pendingSeed?.let { finishSeed(it) }
+        publish(level ?: -1)
         val a = ModuleConfig.appearance()
-        return a.enabled && (a.btBatteryMode > 0 || a.placed(Prefs.PART_BT) || a.perfBt)
+        if (level == -1 && (hasReadout(a) || a.decor.on(Decor.BtAlert))) seed(policy)
     }
 
-    private fun readLevel(policy: Any): Int {
+    private fun publish(level: Int) {
+        val previous = StatusState.sBluetoothBatteryLevel
+        if (previous == level) return
+        StatusState.sBluetoothBatteryLevel = level
+        val a = ModuleConfig.appearance()
+        if (hasReadout(a)) StatusBarRowManager.invalidateBluetooth()
+        if (StatusIconPalette.headsetAlert(a, previous) != StatusIconPalette.headsetAlert(a, level)) {
+            StatusBarIconHook.invalidateBluetoothDevices()
+        }
+    }
+
+    private fun hasReadout(a: StatusAppearance) =
+        a.enabled && (a.btBatteryMode > 0 || a.placed(Prefs.PART_BT) || a.perfBt)
+
+    // null means explicitly unavailable. Only an empty cache (-1) may use the profile proxy.
+    internal fun readLevel(policy: Any): Int? {
         val bluetooth = sBluetoothField
             ?: Refl.field(policy.javaClass, "mBluetooth")?.also { sBluetoothField = it }
             ?: return -1
-        val controller = Refl.get(bluetooth, policy) ?: return -1
-        val level = sLevelField
-            ?: Refl.field(controller.javaClass, "mBluetoothBatteryLevel")?.also { sLevelField = it }
-            ?: return -1
-        return (Refl.get(level, controller) as? Number)?.toInt() ?: -1
+        val controller = Refl.get(bluetooth, policy) ?: return null
+        val f = fields?.takeIf { it.type == controller.javaClass }
+            ?: LevelFields(controller.javaClass).also { fields = it }
+        // MagicOS leaves the last percentage in the field when it disables headset reporting.
+        if (f.valid != null && !Refl.getBool(f.valid, controller, false)) return null
+        return Refl.getInt(f.level, controller, -1).takeIf { it in 0..100 } ?: -1
+    }
+
+    private fun finishSeed(request: Runnable, level: Int = -1) {
+        if (pendingSeed !== request) return
+        pendingSeed = null
+        mainHandler.removeCallbacks(request)
+        if (level in 0..100) publish(level)
     }
 
     /**
@@ -106,22 +125,19 @@ internal object BtBatteryHook {
      * switching off, or the proxy request being refused).
      */
     private fun seed(policy: Any) {
-        if (sSeeding) return
+        if (pendingSeed != null) return
         val adapter = runCatching { BluetoothAdapter.getDefaultAdapter() }.getOrNull()
-        if (adapter == null || !runCatching { adapter.isEnabled }.getOrDefault(false)) {
-            mainHandler.post {
-                StatusState.sBluetoothBatteryLevel = -1
-                if (inUse()) StatusBarRowManager.invalidateBluetooth()
-            }
-            return
-        }
+        if (adapter == null || !runCatching { adapter.isEnabled }.getOrDefault(false)) return
         val contextField = sContextField
             ?: Refl.field(policy.javaClass, "mContext")?.also { sContextField = it }
             ?: return
         val context = Refl.get(contextField, policy) as? Context ?: return
-        sSeeding = true
-        mainHandler.postDelayed({ sSeeding = false }, SEED_TIMEOUT_MS)
-        runCatching {
+        val request = object : Runnable {
+            override fun run() = finishSeed(this)
+        }
+        pendingSeed = request
+        mainHandler.postDelayed(request, SEED_TIMEOUT_MS)
+        val accepted = runCatching {
             adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
                     var level = -1
@@ -134,17 +150,14 @@ internal object BtBatteryHook {
                         } ?: -1
                     }
                     runCatching { adapter.closeProfileProxy(profile, proxy) }
-                    mainHandler.post {
-                        StatusState.sBluetoothBatteryLevel = level
-                        if (inUse()) StatusBarRowManager.invalidateBluetooth()
-                        sSeeding = false
-                    }
+                    mainHandler.post { finishSeed(request, level) }
                 }
 
                 override fun onServiceDisconnected(profile: Int) {
-                    sSeeding = false
+                    mainHandler.post { finishSeed(request) }
                 }
             }, BluetoothProfile.HEADSET)
-        }.onFailure { sSeeding = false }
+        }.getOrDefault(false)
+        if (!accepted) finishSeed(request)
     }
 }

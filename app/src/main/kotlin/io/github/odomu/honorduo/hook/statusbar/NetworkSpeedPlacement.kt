@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.Speed
 import io.github.odomu.honorduo.model.SpeedMode
+import io.github.odomu.honorduo.model.sameSpeedSampling
 import io.github.odomu.honorduo.model.speedMode
 import io.github.odomu.honorduo.ui.render.SpeedLayout
 import io.github.odomu.honorduo.hook.tracker.SpeedSampler
@@ -121,6 +122,14 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
     fun setPosition(next: Int, settings: DecorSettings) {
         if (position == next && options == settings) return
         val row = rowRef.get() ?: return
+        if (custom && settings.speedMode != SpeedMode.Native && options.sameSpeedSampling(settings)) {
+            options = settings
+            position = next
+            layout = null
+            compact = null
+            row.invalidate()
+            return
+        }
         demand(row, false)
         singleLine = null
         restore(row)

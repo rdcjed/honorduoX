@@ -3,7 +3,7 @@ package io.github.odomu.honorduo.model
 /** Fixed keys keep older backups readable when new appearance controls are added. */
 internal enum class Decor(val key: String, val default: Int = 0, val range: IntRange = 0..1) {
     BtShape("btShape", 0, 0..11), BtSize("btSize", 100, 50..100),
-    BtDeviceShape("btDeviceShape", 0, 0..7),
+    BtDeviceShape("btDeviceShape", 0, 0..BluetoothStyles.CANDY),
     BtDeviceSize("btDeviceSize", 100, 50..100), BtConnected("btConnected"),
     BtConnectedColor("btConnectedColor", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_MAX),
     BtAlert("btAlert"), BtThreshold("btThreshold", 20, 1..50),

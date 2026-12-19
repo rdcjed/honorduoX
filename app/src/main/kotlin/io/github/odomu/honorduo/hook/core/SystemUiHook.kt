@@ -100,7 +100,6 @@ internal object SystemUiHook {
             a.replaceWifiIcon,
             a.replaceStatusIcon,
             a.hideAlarmIcon,
-            a.hideBluetoothIcon,
         )
         SystemBarHook.applyPrivacyChipVisibility(a)
         StatusState.refreshTypeLabels()

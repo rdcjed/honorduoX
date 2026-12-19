@@ -155,6 +155,20 @@ class DockGridTest {
         assertEquals(one.cell + 1f, one.x(1) - one.x(0), 0.01f)
     }
 
+    @Test fun verticalGapNeverPullsRowsTogetherOnNarrowGrids() {
+        for (count in 2..16) for (width in listOf(280f, 320f, 460f)) for (gapX in listOf(0f, 24f)) {
+            var previous = 68f
+            for (gap in 0..24) {
+                val grid = DockGrid(count, 2, width, 136f, gapX, gap.toFloat())
+                val distance = grid.y(count - 1) - grid.y(0)
+                assertTrue(distance >= previous && distance <= previous + 1f)
+                assertTrue(grid.y(0) >= grid.cell / 2f)
+                assertTrue(grid.y(count - 1) <= 136f - grid.cell / 2f)
+                previous = distance
+            }
+        }
+    }
+
     @Test fun dragRetainsSlotAcrossSmallBoundaryJitter() {
         val g = DockGrid(8, 2, 500f, 100f, 0f, 0f)
         val x = g.x(0)

@@ -10,6 +10,17 @@ class SpeedMeterTest {
     private fun snapshot(t: Long, up: Long, down: Long, net: Long = 1) =
         Counters(net, t, up * 1024, down * 1024)
 
+    @Test fun unrelatedStylesAndSpeedFormattingDoNotRestartSampling() {
+        val d = defaults.change(Decor.SpeedMode, 3).change(Decor.Interval, 5)
+        for (option in listOf(Decor.BtShape, Decor.DockRadius, Decor.BatteryShape, Decor.SpeedMode,
+                Decor.SpeedWeight, Decor.UnitGap, Decor.ArrowColor)) {
+            assertTrue(option.name, d.sameSpeedSampling(d.change(option, 1)))
+        }
+        for (option in listOf(Decor.Interval, Decor.Network, Decor.HideSlow, Decor.Threshold, Decor.Delay)) {
+            assertFalse(option.name, d.sameSpeedSampling(d.change(option, 1)))
+        }
+    }
+
     @Test fun speedWeightMigratesAndResetsWithoutChangingOtherOptions() {
         val key = Decor.SpeedWeight
         assertEquals(400, defaults[key])

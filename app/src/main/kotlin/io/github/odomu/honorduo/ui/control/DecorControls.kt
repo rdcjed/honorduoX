@@ -1,34 +1,33 @@
 package io.github.odomu.honorduo.ui.control
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import io.github.odomu.honorduo.ui.component.BluetoothStylePicker
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import io.github.odomu.honorduo.ui.render.DockSurface
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
-import io.github.odomu.honorduo.model.Speed
 import io.github.odomu.honorduo.model.SpeedMode
 import io.github.odomu.honorduo.model.speedMode
-import io.github.odomu.honorduo.ui.render.SpeedLayout
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.res.stringResource
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.Decor
-import io.github.odomu.honorduo.model.DockGrid
 import io.github.odomu.honorduo.model.dockColumns
-import io.github.odomu.honorduo.model.dockHeight
 import io.github.odomu.honorduo.model.dockSearchOption
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.ui.component.DependentSettings
@@ -42,7 +41,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 internal class DecorControls(settings: ModuleSettings, val update: ((SettingsStore) -> Unit) -> Unit) {
     private val values = settings.decor
     private val source = settings
-    private val speedScale = settings.networkSpeedScale
     private fun write(key: Decor, value: Int) = update { it.setDecor(key, value) }
 
     @Composable
@@ -103,14 +101,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         val mode = values.speedMode
         if (mode == SpeedMode.Native) return
-        SettingsGroupTitle(R.string.duo_speed_example)
-        val fg = MiuixTheme.colorScheme.onSurface.toArgb()
-        Canvas(Modifier.fillMaxWidth().height(64.dp)) {
-            val sample = SpeedLayout(Speed(320.0, 1280.0), values, density, 18.dp.toPx() * speedScale / 100f, fg)
-            val scale = minOf(1f, size.width / sample.width, size.height / sample.height)
-            sample.draw(drawContext.canvas.nativeCanvas, (size.width - sample.width * scale) / 2,
-                (size.height - sample.height * scale) / 2, scale)
-        }
+
         if (mode == SpeedMode.Stack || mode == SpeedMode.Inline) Toggle(Decor.DownloadFirst, R.string.duo_speed_order)
         Choice(Decor.Arrow, R.string.duo_speed_arrow, R.string.duo_speed_left, R.string.duo_speed_right, R.string.duo_speed_none)
         if (mode == SpeedMode.Stack) {
@@ -128,48 +119,41 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         if (mode != SpeedMode.Download) Color(Decor.UpColor, R.string.duo_speed_up_color)
         if (mode != SpeedMode.Upload) Color(Decor.DownColor, R.string.duo_speed_down_color)
         if (values[Decor.Arrow] != 2) Color(Decor.ArrowColor, R.string.duo_speed_arrow_color)
-        SettingsGroupTitle(R.string.duo_speed_sampling)
-        Choice(Decor.Network, R.string.duo_speed_network, R.string.duo_speed_all, R.string.duo_speed_wifi, R.string.duo_speed_cell)
-        Slider(Decor.Interval, R.string.duo_speed_interval, "s")
-        Toggle(Decor.HideSlow, R.string.duo_speed_hide, R.string.duo_speed_hide_note)
-        if (values.on(Decor.HideSlow)) {
-            Slider(Decor.Threshold, R.string.duo_speed_threshold, "KB/s")
-            Slider(Decor.Delay, R.string.duo_speed_delay, "s")
-        }
     }
 
     @Composable
-    private fun DockPreview() {
-        val surface = remember { DockSurface() }
-        val dark = isSystemInDarkTheme()
-        val icons = remember { listOf(0xff3699fa, 0xff37c89f, 0xffffad44, 0xff9366eb, 0xffef6278) }
-        SettingsGroupTitle(R.string.duo_dock_preview)
-        Canvas(Modifier.fillMaxWidth().height(128.dp)) {
-            val unit = minOf(density, size.width / 360f, size.height / 202f)
-            val width = size.width * values[Decor.DockWidth] / 100f
-            val height = unit * values.dockHeight()
-            val top = size.height - height - unit * (6 + values[Decor.DockOffset])
-            drawRoundRect(androidx.compose.ui.graphics.Color(if (dark) 0xff394355 else 0xffbbc8db),
-                cornerRadius = CornerRadius(14.dp.toPx()))
-            surface.update(values, width, height, unit, dark)
-            surface.draw(drawContext.canvas.nativeCanvas, center.x - width / 2, top)
-            val rows = values[Decor.DockRows]
-            val count = rows * values.dockColumns(5)
-            val double = rows == 2
-            val iconWidth = if (double) width else size.width * 0.9f
-            val iconHeight = if (double) height else 64 * unit
-            val iconY = if (double) top + height / 2
-                else size.height - unit * (38 + values[Decor.DockOffset])
-            val grid = DockGrid(count, rows, iconWidth, iconHeight,
-                if (double) values[Decor.DockGapX] * unit else 0f,
-                if (double) values[Decor.DockGapY] * unit else 0f)
-            val factor = if (double) values[Decor.DockIcons] / 100f else 1f
-            val side = minOf(44 * unit, grid.cell * 0.8f) * factor
-            repeat(count) { index ->
-                val x = center.x + (grid.x(index) - iconWidth / 2) * factor
-                val y = iconY + (grid.y(index) - iconHeight / 2) * factor
-                drawRoundRect(androidx.compose.ui.graphics.Color(icons[index % icons.size]),
-                    Offset(x - side / 2, y - side / 2), Size(side, side), CornerRadius(side * 0.28f))
+    private fun CollapsibleControls(title: Int, summary: Int, content: @Composable () -> Unit) {
+        // Expansion belongs to this sheet session, not to saved device settings.
+        var expanded by remember { mutableStateOf(false) }
+        val expansionState = stringResource(if (expanded) R.string.settings_section_expanded
+            else R.string.settings_section_collapsed)
+        BasicComponent(
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = expansionState },
+            title = stringResource(title),
+            summary = stringResource(summary),
+            endActions = {
+                Icon(ImageVector.vectorResource(R.drawable.ic_lucide_chevron_down), null,
+                    Modifier.size(20.dp).rotate(if (expanded) 180f else 0f),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+            },
+            onClick = { expanded = !expanded },
+            role = Role.Button,
+            holdDownState = false,
+            insideMargin = SettingsItemMargin,
+        )
+        if (expanded) content()
+    }
+
+    @Composable
+    fun SpeedAdvancedControls() {
+        if (values.speedMode == SpeedMode.Native) return
+        CollapsibleControls(R.string.duo_speed_advanced, R.string.duo_speed_sampling) {
+            Choice(Decor.Network, R.string.duo_speed_network, R.string.duo_speed_all, R.string.duo_speed_wifi, R.string.duo_speed_cell)
+            Slider(Decor.Interval, R.string.duo_speed_interval, "s")
+            Toggle(Decor.HideSlow, R.string.duo_speed_hide, R.string.duo_speed_hide_note)
+            if (values.on(Decor.HideSlow)) {
+                Slider(Decor.Threshold, R.string.duo_speed_threshold, "KB/s")
+                Slider(Decor.Delay, R.string.duo_speed_delay, "s")
             }
         }
     }
@@ -179,7 +163,6 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         Toggle(Decor.Dock, R.string.decor_dock, R.string.decor_dock_detail)
         if (values.on(Decor.Dock)) DependentSettings {
             val double = values[Decor.DockRows] == 2
-            DockPreview()
             Toggle(values.dockSearchOption, R.string.dock_hide_search, R.string.dock_hide_search_detail)
             GlassDropdownPreference(
                 items = if (double) listOf(stringResource(R.string.dock_grid_default)) +
@@ -242,22 +225,29 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
 
     @Composable
     fun Battery() {
-        Toggle(Decor.Bar, R.string.decor_bar, R.string.decor_bar_detail)
-        if (values.on(Decor.Bar)) DependentSettings {
-            Slider(Decor.Thickness, R.string.decor_thickness, "px")
-            Slider(Decor.Opacity, R.string.decor_opacity, "%")
-            Choice(Decor.Bottom, R.string.decor_position, R.string.decor_top, R.string.decor_bottom)
-            Choice(Decor.Direction, R.string.decor_direction, R.string.decor_ltr, R.string.decor_rtl, R.string.decor_middle)
-            Color(Decor.BarColor, R.string.decor_bar_color)
-            Toggle(Decor.ChargingOnly, R.string.decor_only)
+        CollapsibleControls(R.string.decor_bar, statusSummary(Decor.Bar)) {
+            Toggle(Decor.Bar, R.string.decor_bar_enable, R.string.decor_bar_detail)
+            if (values.on(Decor.Bar)) DependentSettings {
+                Slider(Decor.Thickness, R.string.decor_thickness, "px")
+                Slider(Decor.Opacity, R.string.decor_opacity, "%")
+                Choice(Decor.Bottom, R.string.decor_position, R.string.decor_top, R.string.decor_bottom)
+                Choice(Decor.Direction, R.string.decor_direction, R.string.decor_ltr, R.string.decor_rtl, R.string.decor_middle)
+                Color(Decor.BarColor, R.string.decor_bar_color)
+                Toggle(Decor.ChargingOnly, R.string.decor_only)
+            }
         }
-        Toggle(Decor.ChargeColors, R.string.decor_charge, R.string.decor_charge_detail)
-        if (values.on(Decor.ChargeColors)) DependentSettings {
-            Color(Decor.Normal, R.string.decor_normal)
-            Color(Decor.Fast, R.string.decor_fast)
-            Color(Decor.Super, R.string.decor_super)
-            Color(Decor.Ultra, R.string.decor_ultra)
-            Color(Decor.Bypass, R.string.decor_bypass)
+        CollapsibleControls(R.string.decor_charge, statusSummary(Decor.ChargeColors)) {
+            Toggle(Decor.ChargeColors, R.string.decor_charge_enable, R.string.decor_charge_detail)
+            if (values.on(Decor.ChargeColors)) DependentSettings {
+                Color(Decor.Normal, R.string.decor_normal)
+                Color(Decor.Fast, R.string.decor_fast)
+                Color(Decor.Super, R.string.decor_super)
+                Color(Decor.Ultra, R.string.decor_ultra)
+                Color(Decor.Bypass, R.string.decor_bypass)
+            }
         }
     }
+
+    private fun statusSummary(key: Decor) =
+        if (values.on(key)) R.string.settings_section_on else R.string.settings_section_off
 }

@@ -829,6 +829,13 @@
     <string name="duo_speed_down_color">下载颜色</string>
     <string name="duo_speed_arrow_color">箭头颜色</string>
     <string name="duo_speed_sampling">采样与显示</string>
+    <string name="duo_speed_advanced">高级设置</string>
+    <string name="settings_section_expanded">已展开</string>
+    <string name="settings_section_collapsed">已折叠</string>
+    <string name="settings_section_on">已开启</string>
+    <string name="settings_section_off">已关闭</string>
+    <string name="decor_bar_enable">启用线性电量条</string>
+    <string name="decor_charge_enable">启用充电功率配色</string>
     <string name="duo_speed_interval">刷新间隔</string>
     <string name="duo_speed_network">显示条件</string>
     <string name="duo_speed_all">所有网络</string>
@@ -853,6 +860,8 @@
     <string name="duo_bt_echo">双弧</string>
     <string name="duo_bt_equalizer">音频</string>
     <string name="duo_bt_phones">头戴式</string>
+    <string name="duo_bt_neon">霓虹头戴</string>
+    <string name="duo_bt_candy">糖果双耳</string>
     <string name="duo_bt_stems">耳柄式</string>
     <string name="duo_bt_buds">豆式</string>
     <string name="duo_bt_speaker">音箱</string>

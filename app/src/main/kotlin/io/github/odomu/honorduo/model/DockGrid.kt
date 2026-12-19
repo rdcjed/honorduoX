@@ -91,7 +91,8 @@ internal class DockGrid(
     val cell = minOf((width - dx * (columns - 1)) / columns.coerceAtLeast(1),
         (height - dy * (lines - 1)) / lines)
     private val stepX = cell + dx
-    private val stepY = if (gapY == 0f) height / lines else cell + dy
+    // Keep row centres independent of the width-limited icon size, including at zero gap.
+    private val stepY = (height + dy) / lines
     private val cx = width / 2
     private val cy = height / 2
 

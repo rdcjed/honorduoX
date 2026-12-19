@@ -191,11 +191,19 @@ class DecorViewTest {
         val entries = mutableListOf<View?>(home, *shortcuts.toTypedArray(), search)
         assertEquals(0, DockUnlock.groupTargets(entries) { false })
         assertEquals(7, entries.size)
-        repeat(3) {
+        val enabled = DecorSettings.Default.change(Decor.Dock, 1)
+        assertFalse(DockUnlock.shouldGroup(enabled.change(Decor.Dock, 0), true, true))
+        assertFalse(DockUnlock.shouldGroup(enabled, false, true))
+        assertFalse(DockUnlock.shouldGroup(enabled, true, false))
+        for (rows in 1..2) {
+            val options = enabled.change(Decor.DockRows, rows)
+            val styled: (android.view.ViewGroup) -> Boolean = { view ->
+                DockUnlock.shouldGroup(options, view === dock, rotationReady = true)
+            }
             val targets = entries.toMutableList()
-            assertEquals(5, DockUnlock.groupTargets(targets) { it === dock })
+            assertEquals("Dock rows: $rows", 5, DockUnlock.groupTargets(targets, styled))
             assertEquals(listOf(home, dock, search), targets)
-            assertEquals(0, DockUnlock.groupTargets(targets) { it === dock })
+            assertEquals(0, DockUnlock.groupTargets(targets, styled))
             assertTrue(shortcuts.all { it.parent === icons && it.alpha == 1f && it.translationY == 0f })
         }
     }

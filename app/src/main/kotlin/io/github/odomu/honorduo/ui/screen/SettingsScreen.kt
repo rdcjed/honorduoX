@@ -645,16 +645,17 @@ fun SettingsScreen(repository: SettingsStore) {
                             selectTab(SettingsTab.Layout)
                         }
                     } else null,
-                    preview = if (activePart == SettingsPart.Shade || activePart == SettingsPart.Dock ||
-                        activePart == SettingsPart.NetworkSpeed || activePart == SettingsPart.Bluetooth
-                    ) null else {
+                    preview = if (activePart == SettingsPart.Shade) null else {
                         {
-                            Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
                                 DrawingSettingsPreview(activePart, settingsState.value, previewScene, isDark)
-                                SceneSelector(
-                                    previewScene, { previewScene = it },
-                                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
-                                )
+                                if (activePart != SettingsPart.Bluetooth && activePart != SettingsPart.NetworkSpeed &&
+                                    activePart != SettingsPart.Dock) {
+                                    SceneSelector(
+                                        previewScene, { previewScene = it },
+                                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 1.dp),
+                                    )
+                                }
                             }
                         }
                     },
