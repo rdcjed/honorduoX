@@ -13,6 +13,25 @@ import java.lang.reflect.Proxy
 
 class StatusBarLayoutSettingsTest {
     @Test
+    fun bothSidesAcceptMinusFiveAndPreserveTheDefaultAndMaximum() {
+        val compact = ModuleSettings.from(preferences(
+            Prefs.KEY_STATUS_LEFT_ICON_SPACING to -5,
+            Prefs.KEY_STATUS_RIGHT_ICON_SPACING to -5,
+        ))
+        assertEquals(-5, compact.statusLeftIconSpacing)
+        assertEquals(-5, compact.statusRightIconSpacing)
+        val clamped = ModuleSettings.from(preferences(
+            Prefs.KEY_STATUS_LEFT_ICON_SPACING to -6,
+            Prefs.KEY_STATUS_RIGHT_ICON_SPACING to 9,
+        ))
+        assertEquals(-5, clamped.statusLeftIconSpacing)
+        assertEquals(8, clamped.statusRightIconSpacing)
+        val defaults = ModuleSettings.from(preferences())
+        assertEquals(0, defaults.statusLeftIconSpacing)
+        assertEquals(0, defaults.statusRightIconSpacing)
+    }
+
+    @Test
     fun heightOffsetDefaultsToSystemAndFollowsMasterSwitch() {
         val settings = ModuleSettings.from(preferences()).apply { enabled = true }
         assertEquals(0, StatusAppearance.of(settings).statusBarHeightOffset)

@@ -712,15 +712,8 @@ private fun ContentControlBody(
                 emptyList(),
             ) { value -> update { it.setStackLabel(value) } }
         }
-        ContentControl.StackStyle -> {
-            val style = if (settings.screenshotSignal) Prefs.STACK_STYLE_ROWS else settings.stackStyle
-            val styles = listOf(Prefs.STACK_STYLE_ROWS, Prefs.STACK_STYLE_DOTS)
-            ContentChoice(
-                styles.indexOf(style), R.string.stack_style_title, null,
-                listOf(R.string.stack_style_rows, R.string.stack_style_dots),
-                dependencies = emptyList(),
-                enabled = settings.enabled && (settings.screenshotSignal || settings.stackedSignal),
-            ) { index -> update { it.setOutsideSignalStack(true, styles[index]) } }
+        ContentControl.StackStyle -> io.github.odomu.honorduo.ui.component.SignalStylePicker(settings) { style ->
+            update { it.setOutsideSignalStack(true, style) }
         }
         ContentControl.RingStackStyle -> ContentChoice(
             settings.ringStackStyle, R.string.ring_stack_style_title, null,

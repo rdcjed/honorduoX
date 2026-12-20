@@ -26,6 +26,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:ignore="RequestInstallPackagesPolicy" />
 
     <queries>
+        <!-- Use the installed status bar's data arrows in the signal previews. -->
+        <package android:name="com.android.systemui" />
         <!-- Display the installed launcher version next to desktop layout backup/restore. -->
         <package android:name="com.hihonor.android.launcher" />
     </queries>

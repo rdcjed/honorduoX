@@ -1,9 +1,16 @@
 package io.github.odomu.honorduo.hook.statusbar
 
 import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import io.github.odomu.honorduo.hook.core.Refl
+import io.github.odomu.honorduo.model.ModuleConfig
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -15,7 +22,17 @@ internal object StatusIconSpacing {
     private data class Translation(val original: Float, val applied: Float)
     private val leftTranslations = WeakHashMap<View, Translation>()
     private val groupNames = listOf("statusIcons", "network_area_icons", "signalIcons")
-    private data class ResourceIds(val groups: IntArray, val notifications: Int)
+    private class ResourceIds(val groups: IntArray, val notifications: Int, resources: Resources) {
+        val statusIcons = groups[0]
+        val gutterGroups = groups + listOf(
+            "wifi_combo", "wifi_group", "mobile_combo", "mobile_combo_card", "mobile_group", "inout_container",
+            "signal_cluster", "signal_cluster_container",
+        ).map { Refl.resId(resources, it) }.toIntArray()
+        val wifiSignal = Refl.resId(resources, "wifi_signal")
+        val wifiInOut = Refl.resId(resources, "wifi_inout")
+        val spacers = listOf("wifi_signal_spacer", "wifi_airplane_spacer", "mobile_roaming_space")
+            .map { Refl.resId(resources, it) }.toIntArray()
+    }
     private val resourceIds = WeakHashMap<Resources, ResourceIds>()
 
     private fun ids(resources: Resources): ResourceIds = resourceIds.getOrPut(resources) {
@@ -24,6 +41,7 @@ internal object StatusIconSpacing {
         ResourceIds(
             groupNames.map { Refl.resId(resources, it) }.toIntArray(),
             Refl.resId(resources, "notification_icon_area"),
+            resources,
         )
     }
 
@@ -37,26 +55,33 @@ internal object StatusIconSpacing {
         return target
     }
 
-    fun applyRight(root: ViewGroup, spacingDp: Int) {
+    fun restoreRight(root: ViewGroup) {
+        if (rightMargins.isNotEmpty()) applyRight(root, 0, balanceWifi = false)
+    }
+
+    fun applyRight(root: ViewGroup, spacingDp: Int, balanceWifi: Boolean = true) {
         val resources = root.resources
         val extra = (spacingDp * resources.displayMetrics.density).roundToInt()
-        if (extra == 0 && rightMargins.isEmpty()) return
+        val ids = ids(resources)
+        val statusId = if (balanceWifi) ids.statusIcons else 0
+        if (extra == 0 && statusId == 0 && rightMargins.isEmpty()) return
         val groups = buildList {
-            for (id in ids(resources).groups) {
+            for (id in ids.groups) {
                 if (id != 0) root.findViewById<ViewGroup>(id)?.let(::add)
             }
         }
         // A gap belongs between siblings, never before the first icon of a nested
         // group. Negative leading margins used to move that icon outside its clip.
-        for (group in groups.distinct()) applyChildren(group, extra)
-        if (root !in groups) applyChildren(root, extra)
+        for (group in groups.distinct()) applyChildren(group, extra, ids, statusId)
+        if (root !in groups) applyChildren(root, extra, ids, statusId)
     }
 
     private fun widthOf(view: View): Int = view.measuredWidth.takeIf { it > 0 }
         ?: (view.layoutParams?.width ?: 0).coerceAtLeast(0)
 
-    private fun applyChildren(parent: ViewGroup, extra: Int) {
+    private fun applyChildren(parent: ViewGroup, extra: Int, ids: ResourceIds, statusId: Int) {
         var previous: View? = null
+        var previousGutters: Gutters? = null
         for (index in 0 until parent.childCount) {
             val view = parent.getChildAt(index)
             if (view.visibility != View.VISIBLE || widthOf(view) <= 0) {
@@ -64,7 +89,11 @@ internal object StatusIconSpacing {
                 continue
             }
             val before = previous
-            if (before == null || extra == 0) {
+            // At zero and positive spacing, only inspect the status/Wi-Fi boundary.
+            val afterStatus = statusId > 0 && before?.id == statusId
+            val gutters = if (extra < 0 || afterStatus) nativeGutters(view, ids) else null
+            val balance = afterStatus && gutters?.wifiOnly == true
+            if (before == null || (extra == 0 && !balance)) {
                 updateMargin(rightMargins, view, 0)
             } else {
                 // Reserve the actual scaled footprint. The scale manager already
@@ -72,12 +101,161 @@ internal object StatusIconSpacing {
                 // another arbitrary negative gap would overlap the next icon.
                 val previousWidth = widthOf(before)
                 val previousEnd = (before.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd ?: 0
-                val minimum = ceil((visualEnd(before, previousWidth) - previousWidth - previousEnd -
-                    visualStart(view, widthOf(view)) - 0.001f).toDouble()).toInt()
-                updateMargin(rightMargins, view, extra, minimum)
+                val leading = if (balance && extra >= 0) nativeGutters(before, ids) else previousGutters
+                val beforeEndGutter = (leading?.end ?: 0) * before.scaleX
+                val afterStartGutter = (gutters?.start ?: 0) * view.scaleX
+                val minimum = ceil((visualEnd(before, previousWidth) - beforeEndGutter - previousWidth -
+                    previousEnd - visualStart(view, widthOf(view)) - afterStartGutter - 0.001f).toDouble()).toInt()
+                // Balance transparent padding first, then apply the slider equally
+                // on both sides. The footprint limit still protects visible pixels.
+                val trim = if (balance && leading != null) {
+                    val excess = beforeEndGutter + (gutters.start - gutters.end) * view.scaleX
+                    excess.roundToInt().coerceAtLeast(0)
+                } else 0
+                updateMargin(rightMargins, view, extra - trim, minimum)
             }
             previous = view
+            previousGutters = gutters
         }
+    }
+
+
+    private data class Gutters(
+        val start: Int = 0, val end: Int = 0, val empty: Boolean = false, val wifiOnly: Boolean = false,
+    )
+    private data class IconInk(
+        val drawable: WeakReference<Drawable>,
+        val width: Int,
+        val height: Int,
+        val state: Int,
+        val level: Int,
+        val geometry: Int,
+        val gutters: Gutters?,
+    )
+    private val iconInk = WeakHashMap<ImageView, IconInk>()
+
+    // Main-thread scratch storage shared by both Wi-Fi views. Only cache misses
+    // draw here, and neither the canvas nor the pixels retain the measured view.
+    private class Scratch(width: Int, height: Int) {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(width * height)
+        val canvas = Canvas(bitmap)
+    }
+    private var scratch: Scratch? = null
+    private var measuring = false
+
+    private fun measureInk(view: ImageView, inOut: Boolean): Gutters? {
+        if (measuring) return null
+        measuring = true
+        try {
+            val width = view.width
+            val height = view.height
+            val old = scratch
+            val buffer = if (old != null && old.bitmap.width >= width && old.bitmap.height >= height) old
+            else Scratch(maxOf(width, old?.bitmap?.width ?: 0), maxOf(height, old?.bitmap?.height ?: 0))
+                .also { scratch = it }
+            buffer.bitmap.eraseColor(0)
+            val save = buffer.canvas.save()
+            try {
+                buffer.canvas.clipRect(0, 0, width, height)
+                view.draw(buffer.canvas)
+            } finally {
+                buffer.canvas.restoreToCount(save)
+            }
+            val pixels = buffer.pixels
+            buffer.bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            var left = width
+            var right = -1
+            for (y in 0 until height) {
+                val offset = y * width
+                var x = 0
+                while (x < left && pixels[offset + x] ushr 24 == 0) x++
+                left = x
+                x = width - 1
+                while (x > right && pixels[offset + x] ushr 24 == 0) x--
+                right = x
+                if (left <= 2 && right >= width - 3) break
+            }
+            if (left > right) return Gutters(empty = inOut)
+            val l = (left - 2).coerceAtLeast(0)
+            val r = (width - 1 - right - 2).coerceAtLeast(0)
+            return if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) Gutters(r, l) else Gutters(l, r)
+        } catch (_: RuntimeException) {
+            return null // Hardware-only drawables keep their full slot.
+        } finally {
+            measuring = false
+        }
+    }
+
+    private fun iconGutters(view: ImageView, ids: ResourceIds, status: Boolean = false): Gutters? {
+        if (!status && (view.id <= 0 || (view.id != ids.wifiSignal && view.id != ids.wifiInOut))) return null
+        if (view.background != null || view.foreground != null ||
+            view.width !in 1..160 || view.height !in 1..160
+        ) return null
+        val drawable = view.drawable
+        val inOut = !status && view.id == ids.wifiInOut
+        if (inOut && (view.alpha == 0f || drawable == null || drawable.alpha == 0)) {
+            return Gutters(empty = true)
+        }
+        if (drawable == null || (drawable is Animatable && drawable.isRunning) ||
+            drawable.alpha < 128 || drawable.bounds.isEmpty || view.alpha < 1f
+        ) return null
+        val a = ModuleConfig.appearance()
+        val geometry = if (status) System.identityHashCode(a) * 31 + view.layoutDirection
+        else (((a.wifiIconStyle * 31 + a.wifiScaleFactor().toBits()) * 31 +
+            a.arcStroke.hashCode()) * 31 + a.wifiStyleSwitch.hashCode()) * 31 + view.layoutDirection
+        val state = drawable.state.contentHashCode()
+        val cached = iconInk[view]
+        if (cached != null && cached.drawable.get() === drawable && cached.width == view.width &&
+            cached.height == view.height && cached.state == state && cached.level == drawable.level &&
+            cached.geometry == geometry
+        ) return cached.gutters
+
+        val gutters = measureInk(view, inOut)?.copy(wifiOnly = !status)
+        iconInk[view] = IconInk(WeakReference(drawable), view.width, view.height, state, drawable.level, geometry, gutters)
+        return gutters
+    }
+
+    // MagicOS includes real gaps inside the Wi-Fi/mobile wrappers (for example
+    // wifi_group starts with a 2.5sp margin). Use laid-out bounds instead of a
+    // fixed negative overlap: only known, empty edges may share a neighbour's box.
+    private fun nativeGutters(view: View, ids: ResourceIds): Gutters? {
+        if (view is ImageView) return iconGutters(view, ids)
+        if (view !is ViewGroup || view.id == View.NO_ID || view.id !in ids.gutterGroups ||
+            !view.isLaidOut || view.width <= 0 || view.width != view.measuredWidth ||
+            view.background != null || view.foreground != null
+        ) return null
+
+        val width = view.width
+        val rtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        var first = width
+        var last = 0
+        var wifiOnly = true
+        var trailingIcon: ImageView? = null
+        for (index in 0 until view.childCount) {
+            val child = view.getChildAt(index)
+            if (child.visibility != View.VISIBLE ||
+                (child.javaClass == View::class.java && child.id != View.NO_ID &&
+                    child.id in ids.spacers && child.background == null && child.foreground == null)
+            ) continue
+            // During visibility or layout transitions, prefer the full slot.
+            if (child.width != child.measuredWidth || child.translationX != 0f ||
+                child.scaleX != 1f || child.rotation != 0f || child.rotationY != 0f
+            ) return null
+            if (child.width <= 0) continue
+            val inner = if (child.layoutDirection == view.layoutDirection) nativeGutters(child, ids) else null
+            if (inner?.empty == true) continue
+            if (inner?.wifiOnly != true) wifiOnly = false
+            val start = (if (rtl) width - child.right else child.left) + (inner?.start ?: 0)
+            val end = (if (rtl) width - child.left else child.right) - (inner?.end ?: 0)
+            first = minOf(first, start)
+            if (view.id == ids.statusIcons && end >= last) trailingIcon = child as? ImageView
+            last = maxOf(last, end)
+        }
+        if (first >= last) return null
+        val tail = trailingIcon?.takeIf { it.layoutDirection == view.layoutDirection }
+            ?.let { iconGutters(it, ids, status = true)?.end } ?: 0
+        return Gutters(first.coerceAtLeast(0), (width - last + tail).coerceAtLeast(0), wifiOnly = wifiOnly)
     }
 
     private fun visualStart(view: View, width: Int): Float {
@@ -117,7 +295,11 @@ internal object StatusIconSpacing {
         val current = params.marginStart
         val previous = margins[view]
         val original = if (previous?.applied == current) previous.original else current
-        val target = if (extra == 0) original else (original + extra).coerceAtLeast(minimum)
+        val target = when {
+            extra == 0 -> original
+            extra < 0 -> (original + extra).coerceAtLeast(minOf(original, minimum))
+            else -> (original + extra).coerceAtLeast(minimum)
+        }
         if (extra == 0) margins.remove(view)
         else if (previous?.original != original || previous.applied != target) {
             margins[view] = Margin(original, target)

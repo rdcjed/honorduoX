@@ -469,14 +469,15 @@ internal object OutSignalRenderer {
      */
     fun outSignalWidth(
         height: Int, a: StatusAppearance?, type: String?, type2: String?,
-        dual: Boolean = true,
+        dual: Boolean = true, activityRow: Int = -1,
     ): Int {
         if (height <= 0) {
             return 0
         }
         if (a?.screenshotSignal == true) {
             val designHeight = if (dual) 210f else 100f
-            return safePx(height * screenshotWidth(a, type, type2, dual) * SCREENSHOT_WIDTH_SCALE / designHeight, height.toFloat())
+            val naturalWidth = screenshotWidth(a, type, type2, dual) + leadingActivityWidth(a, dual, activityRow)
+            return safePx(height * naturalWidth * SCREENSHOT_WIDTH_SCALE / designHeight, height.toFloat())
         }
         val inkW = outSignalInkWidth(a, type, type2, dual)
         val inkH = outSignalInkHeight(a, dual)
@@ -930,7 +931,7 @@ internal object OutSignalRenderer {
         }
         if (a.screenshotSignal) return drawScreenshotSignal(c, width, height, bars, dots, fg, a, type, type2, activityRow, activityDirection, nativeActivityIcon)
         if (rowsStyle(a, dots >= 0)) {
-            return drawStackRows(c, width, height, bars, dots, fg, a, type, type2)
+            return drawStackRows(c, width, height, bars, dots, fg, a, type, type2, activityDirection, nativeActivityIcon)
         }
         val dotRow = dots >= 0
         val columns = outColumns(a)
@@ -1008,7 +1009,10 @@ internal object OutSignalRenderer {
             // Single card: dedicated independent height
             actBottom - SINGLE_ACTIVITY_PAIR_H * scale
         }
-        if (a.showMobileActivity) {
+        if (a.showMobileActivity && nativeActivityIcon != null) {
+            drawNativeActivity(c, nativeActivityIcon, fg, activityDirection, actCx, actTop, actBottom,
+                min(barWDesign * DOTS_ACTIVITY_ARROW_W * scale, barW))
+        } else if (a.showMobileActivity) {
             val actIn = StatusState.sDataActivity == 1 || StatusState.sDataActivity == 3
             val actOut = StatusState.sDataActivity == 2 || StatusState.sDataActivity == 3
             val actIdle = withAlpha(fg, maxOf(a.trackAlpha, ACTIVITY_IDLE_ALPHA))
@@ -1052,10 +1056,42 @@ internal object OutSignalRenderer {
     private val NATIVE_ACTIVITY_PAINT = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var nativeActivityColor: Int? = null
 
+    /** Preserve the SystemUI drawable's proportions even inside the horizontally scaled rows. */
+    private fun drawNativeActivity(
+        c: Canvas, icon: Bitmap, fg: Int, direction: Int, cx: Float,
+        top: Float, bottom: Float, width: Float, stretch: Float = 1f,
+    ) {
+        if (bottom <= top || width <= 0f) return
+        if (nativeActivityColor != fg) {
+            NATIVE_ACTIVITY_PAINT.colorFilter = PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN)
+            nativeActivityColor = fg
+        }
+        NATIVE_ACTIVITY_PAINT.alpha = if (direction in 1..3) 255 else ACTIVITY_IDLE_ALPHA
+        val aspect = icon.width.toFloat() / icon.height / stretch
+        val h = min(bottom - top, width / aspect)
+        val halfW = h * aspect / 2f
+        val y = (top + bottom - h) / 2f
+        OUT_BAR.set(cx - halfW, y, cx + halfW, y + h)
+        c.drawBitmap(icon, null, OUT_BAR, NATIVE_ACTIVITY_PAINT)
+    }
+
     private fun screenshotBarWidth(a: StatusAppearance): Float = SCREENSHOT_BAR_WIDTH * a.outBarWidthFactor()
 
     private fun screenshotPitch(a: StatusAppearance): Float =
         screenshotBarWidth(a) + 21f * a.outBarPitchFactor()
+
+    private const val MARK_GAP = 10.5f
+
+    // The last four marks fill the centre of their rows. Give the data arrows their
+    // own column without changing the size or position of the first segment.
+    private fun leadingActivityWidth(a: StatusAppearance, dual: Boolean, row: Int): Float {
+        if (row != 0 && !(dual && row == 1)) return 0f
+        return when (a.stackStyle) {
+            Prefs.STACK_STYLE_STARS, Prefs.STACK_STYLE_ENERGY,
+            Prefs.STACK_STYLE_PULSE, Prefs.STACK_STYLE_DIAMOND -> SCREENSHOT_BAR_WIDTH
+            else -> 0f
+        }
+    }
 
     private fun screenshotBarsWidth(a: StatusAppearance): Float =
         (outColumns(a) - 1) * screenshotPitch(a) + screenshotBarWidth(a)
@@ -1086,7 +1122,8 @@ internal object OutSignalRenderer {
         activityRow: Int, activityDirection: Int, nativeActivityIcon: Bitmap?,
     ): Boolean {
         val dual = second >= 0
-        val inkWidth = screenshotWidth(a, type, type2, dual)
+        val leading = if (nativeActivityIcon != null) leadingActivityWidth(a, dual, activityRow) else 0f
+        val inkWidth = screenshotWidth(a, type, type2, dual) + leading
         val inkHeight = if (dual) 210f else 100f
         val virtualWidth = width / SCREENSHOT_WIDTH_SCALE
         val scale = min(virtualWidth / inkWidth, height / inkHeight)
@@ -1095,58 +1132,44 @@ internal object OutSignalRenderer {
         c.save()
         c.scale(SCREENSHOT_WIDTH_SCALE, 1f)
         val columns = outColumns(a)
-        val barsX = left + (inkWidth - screenshotBarsWidth(a)) * scale
+        val runWidth = screenshotBarsWidth(a) * scale
+        val barsX = left + inkWidth * scale - runWidth
         val inactive = withAlpha(fg, a.trackAlpha)
+        val themed = a.stackStyle >= Prefs.STACK_STYLE_MINT
+        val firstBar = screenshotBarWidth(a) * scale
+        val arrowX = barsX - leading * scale
+        val slot = when {
+            leading > 0f -> leading * scale
+            themed -> minOf(firstBar, SCREENSHOT_BAR_WIDTH * scale, runWidth * .75f / columns)
+            else -> firstBar
+        }
         fun row(level: Int, label: String?, y: Float, rowIndex: Int) {
             if (!a.hideNetType && !label.isNullOrEmpty()) {
                 val size = screenshotLabelSize(a) * scale
                 val labelWidth = labelWidth(label, size, a)
                 TEXT.getTextBounds(label, 0, label.length, TEXT_INK)
                 val baseline = y + 100f * scale - TEXT_INK.bottom
-                drawType(c, label, barsX - 16f * scale - labelWidth / 2f, baseline, size, fg, a)
+                drawType(c, label, arrowX - 16f * scale - labelWidth / 2f, baseline, size, fg, a)
             }
-            if (rowIndex == activityRow) {
-                val barWidth = screenshotBarWidth(a) * scale
-                val dotTop = y + 100f * scale - barWidth * SCREENSHOT_WIDTH_SCALE
-                val arrowTop = y + 5f * scale
-                val arrowBottom = dotTop - 4f * scale
-                if (arrowBottom > arrowTop) {
-                    val center = barsX + barWidth / 2f
-                    if (nativeActivityIcon != null) {
-                        if (nativeActivityColor != fg) {
-                            NATIVE_ACTIVITY_PAINT.colorFilter = PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN)
-                            nativeActivityColor = fg
-                        }
-                        NATIVE_ACTIVITY_PAINT.alpha = if (activityDirection in 1..3) 255 else ACTIVITY_IDLE_ALPHA
-                        val aspect = nativeActivityIcon.width.toFloat() / nativeActivityIcon.height
-                        val iconHeight = min(arrowBottom - arrowTop, barWidth * SCREENSHOT_WIDTH_SCALE / aspect)
-                        val iconWidth = iconHeight * aspect / SCREENSHOT_WIDTH_SCALE
-                        OUT_BAR.set(center - iconWidth / 2f, arrowBottom - iconHeight,
-                            center + iconWidth / 2f, arrowBottom)
-                        c.drawBitmap(nativeActivityIcon, null, OUT_BAR, NATIVE_ACTIVITY_PAINT)
-                    } else {
-                    val half = barWidth * 0.18f
-                    val up = center - barWidth * 0.22f
-                    val down = center + barWidth * 0.22f
-                    val idleArrow = withAlpha(fg, maxOf(a.trackAlpha, ACTIVITY_IDLE_ALPHA))
-                    ACTIVITY_UP.reset()
-                    ACTIVITY_UP.moveTo(up, arrowTop)
-                    ACTIVITY_UP.lineTo(up - half, arrowBottom)
-                    ACTIVITY_UP.lineTo(up + half, arrowBottom)
-                    ACTIVITY_UP.close()
-                    FILL.color = if (activityDirection == 2 || activityDirection == 3) fg else idleArrow
-                    c.drawPath(ACTIVITY_UP, FILL)
-                    ACTIVITY_DOWN.reset()
-                    ACTIVITY_DOWN.moveTo(down, arrowBottom)
-                    ACTIVITY_DOWN.lineTo(down - half, arrowTop)
-                    ACTIVITY_DOWN.lineTo(down + half, arrowTop)
-                    ACTIVITY_DOWN.close()
-                    FILL.color = if (activityDirection == 1 || activityDirection == 3) fg else idleArrow
-                    c.drawPath(ACTIVITY_DOWN, FILL)
-                    }
+            if (rowIndex == activityRow && nativeActivityIcon != null) {
+                val dotHeight = when {
+                    leading > 0f -> 0f
+                    themed -> SCREENSHOT_BAR_WIDTH * scale * SCREENSHOT_WIDTH_SCALE
+                    else -> slot * SCREENSHOT_WIDTH_SCALE
                 }
+                val iconWidth = if (leading > 0f) slot * .8f else slot
+                drawNativeActivity(c, nativeActivityIcon, fg, activityDirection, arrowX + slot / 2f,
+                    y + 5f * scale, y + 96f * scale - dotHeight, iconWidth, SCREENSHOT_WIDTH_SCALE)
             }
             val lit = levelMapped(level, columns)
+            if (themed) {
+                val gap = MARK_GAP * a.outBarPitchFactor()
+                StackSignalMark.draw(
+                    c, a.stackStyle, barsX, y, runWidth, 100f * scale,
+                    columns, lit, fg, inactive, gap / (gap + screenshotBarWidth(a)), SCREENSHOT_WIDTH_SCALE,
+                )
+                return
+            }
             for (i in 0 until columns) {
                 val x = barsX + i * screenshotPitch(a) * scale
                 val barWidth = screenshotBarWidth(a) * scale
@@ -1176,6 +1199,7 @@ internal object OutSignalRenderer {
     private fun drawStackRows(
         c: Canvas, width: Int, height: Int, bars: Int, dots: Int,
         fg: Int, a: StatusAppearance, type: String?, type2: String?,
+        activityDirection: Int, nativeActivityIcon: Bitmap?,
     ): Boolean {
         if (bars < 0) {
             return false
@@ -1234,7 +1258,10 @@ internal object OutSignalRenderer {
         }
 
         // 2. Activity icon: to the left of Bar 1, bottom-aligned with Bar 1
-        if (a.showMobileActivity) {
+        if (a.showMobileActivity && nativeActivityIcon != null) {
+            drawNativeActivity(c, nativeActivityIcon, fg, activityDirection, actCx, row1Baseline - 66f * scale,
+                row1Baseline, barWpx * ROWS_ACTIVITY_ARROW_W)
+        } else if (a.showMobileActivity) {
             drawRowsActivityArrows(
                 c, actCx, row1Baseline, bar1H, scale, barW, fg,
                 withAlpha(fg, maxOf(a.trackAlpha, ACTIVITY_IDLE_ALPHA)), actIn, actOut,

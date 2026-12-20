@@ -388,14 +388,11 @@ class StatusAppearance(c: ModuleSettings) {
     /**
      * Which look the stacked reading uses - see [Prefs.KEY_STACK_STYLE].
      *
-     * With only the data card shown the two styles draw the same single row, so the
-     * style is not part of what is drawn: reading it as the dot style keeps every
-     * consumer - the drawing, the sheets, the caption rules - on the one style that
-     * describes what is actually on screen. The stored value is left alone for the
-     * moment the second card comes back.
+     * The two legacy styles share one single-SIM shape. The themed rows retain
+     * their appearance when filtering down to the data SIM.
      */
     @JvmField val stackStyle: Int =
-        if (c.dataSimOnly) Prefs.STACK_STYLE_DOTS else c.stackStyle
+        if (c.dataSimOnly && c.stackStyle <= Prefs.STACK_STYLE_ROWS) Prefs.STACK_STYLE_DOTS else c.stackStyle
 
     /**
      * How the ring's two stacked signal rows are drawn; see [Prefs.KEY_RING_STACK_STYLE].

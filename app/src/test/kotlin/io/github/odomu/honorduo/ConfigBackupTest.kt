@@ -158,6 +158,7 @@ class ConfigBackupTest {
         restore(context, """{"version":1,"preferences":{"enabled":true,"screenshot_signal":true}}""")
 
         val legacy = store.read()
+        assertEquals(Prefs.STACK_STYLE_ROWS, legacy.selectedStackStyle)
         assertEquals(Prefs.SIGNAL_IN_RING, legacy.signalMode)
         assertFalse(legacy.stackedSignal)
         assertTrue(StatusAppearance.of(legacy).stackedOut())
@@ -183,6 +184,28 @@ class ConfigBackupTest {
         assertTrue(dots.stackedSignal)
         assertFalse(dots.screenshotSignal)
         assertEquals(Prefs.STACK_STYLE_DOTS, dots.stackStyle)
+    }
+
+    @Test
+    fun stackPickerPreservesOrderAndRestoresEveryStyle() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        val styles = io.github.odomu.honorduo.ui.component.signalStyles.map { it.first }
+        assertEquals(listOf(1, 0, 2, 3, 4, 5, 6, 7, 8, 9), styles)
+        for (style in styles) {
+            store.setOutsideSignalStack(true, style)
+            store.setOutsideSignalStack(false)
+            store.setOutsideSignalStack(true)
+            store.setMobileSignalPosition(false)
+            store.setMobileSignalPosition(true)
+            val backup = ConfigBackupManager.exportToJson(context)
+            store.setOutsideSignalStack(true, (style + 1) % styles.size)
+            restore(context, backup)
+            val restored = ModuleSettings.fromBundle(store.read().toBundle())
+            assertEquals(style, restored.selectedStackStyle)
+            assertEquals(style != Prefs.STACK_STYLE_DOTS, restored.screenshotSignal)
+            assertTrue(restored.stackedSignal)
+        }
     }
 
     @Test
@@ -304,6 +327,70 @@ class ConfigBackupTest {
         val appearance = StatusAppearance.of(ModuleSettings.fromBundle(store.read().toBundle()))
         assertEquals(darkColor, appearance.clockTimeColor(true, -1))
         assertEquals(lightColor, appearance.clockTimeColor(false, -1))
+    }
+
+    @Test
+    fun malformedBackupCannotReplacePreferencesOrOverwriteRecovery() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().putBoolean(Prefs.KEY_ENABLED, true).commit()
+        val recovery = File(context.noBackupFilesDir, ConfigBackupManager.RECOVERY_FILE)
+        recovery.writeText("previous")
+        val before = prefs.all
+        for (bad in listOf(
+            """{"preferences":{}}""",
+            """{"preferences":{"enabled":"false"}}""",
+            """{"preferences":{"app_language":true}}""",
+            """{"preferences":{"appearance_decor":"dock=oops"}}""",
+            """{"preferences":{"appearance_decor":"dock=2"}}""",
+            """{"preferences":{"smallest_display_width":-1}}""",
+            """{"preferences":{"status_icon_scale":121}}""",
+            """{"preferences":{"app_language":12}}""",
+            """{"preferences":{"enabled":true},"launcherIconHidden":"bad"}""",
+            """{"preferences":{"enabled":true},"types":{"enabled":"long"}}""",
+            """{"preferences":{"items":["a",1]}}""",
+            """{"preferences":{"${Prefs.styledKey(Prefs.KEY_SHOW_WIFI, Prefs.STYLE_CAPSULE)}":3}}""",
+        )) {
+            assertTrue(bad, runCatching { restore(context, bad) }.isFailure)
+            assertEquals(before, prefs.all)
+            assertEquals("previous", recovery.readText())
+        }
+    }
+
+    @Test
+    fun explicitBackupOfFreshInstallCanRestoreDefaults() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val defaults = ConfigBackupManager.exportToJson(context)
+        prefs.edit().putBoolean(Prefs.KEY_ENABLED, false).commit()
+        assertEquals(0, restore(context, defaults))
+        assertTrue(prefs.all.isEmpty())
+        assertTrue(SettingsStore(context).read().enabled)
+    }
+
+    @Test
+    fun failureAfterWriteRollsBackAndLeavesOneUsableBackup() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(Prefs.KEY_APP_LANGUAGE, 2).putLong("value", 2L)
+            .putStringSet("set", setOf("a", "b")).commit()
+        val before = prefs.all
+        val failure = runCatching {
+            ConfigBackupManager.applyAuthorConfig(context, SettingsStore(context)) {
+                assertFalse(prefs.contains("set"))
+                error("simulated apply failure")
+            }
+        }.exceptionOrNull()
+        assertEquals("simulated apply failure", failure?.message)
+        assertEquals(before, prefs.all)
+        val recovery = File(context.noBackupFilesDir, ConfigBackupManager.RECOVERY_FILE)
+        val saved = recovery.readText()
+        prefs.edit().clear().putInt(Prefs.KEY_APP_LANGUAGE, 1).commit()
+        restore(context, saved)
+        assertEquals(before, prefs.all)
+        assertEquals(1, org.json.JSONObject(recovery.readText()).getJSONObject("preferences")
+            .getInt(Prefs.KEY_APP_LANGUAGE))
     }
 
     private fun restore(context: Context, json: String): Int {

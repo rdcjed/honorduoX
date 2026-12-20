@@ -14,13 +14,17 @@ internal class NativeSignalActivityIcons private constructor(private val icons: 
     }
 
     companion object {
+        private const val SYSTEM_UI = "com.android.systemui"
+
         fun load(context: Context): NativeSignalActivityIcons? = runCatching {
-            val resources = context.resources
+            val local = context.packageName == SYSTEM_UI
+            val resources = if (local) context.resources else
+                context.packageManager.getResourcesForApplication(SYSTEM_UI)
             val names = arrayOf("stat_sys_signal_in", "stat_sys_signal_out", "stat_sys_signal_inout")
             val source = names.map { name ->
-                val id = resources.getIdentifier(name, "drawable", "com.android.systemui")
+                val id = resources.getIdentifier(name, "drawable", SYSTEM_UI)
                 if (id == 0) return@runCatching null
-                val drawable = resources.getDrawable(id, context.theme).mutate()
+                val drawable = resources.getDrawable(id, if (local) context.theme else null).mutate()
                 drawable.setTint(Color.WHITE)
                 Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888).also { bitmap ->
                     drawable.setBounds(0, 0, bitmap.width, bitmap.height)
@@ -36,16 +40,18 @@ internal class NativeSignalActivityIcons private constructor(private val icons: 
             val pixels = IntArray(160 * 120)
             for (bitmap in source) {
                 bitmap.getPixels(pixels, 0, 160, 0, 0, 160, 120)
+                var visible = false
                 for (y in 0 until 120) for (x in 0 until 160) {
                     if (Color.alpha(pixels[y * 160 + x]) > 8) {
+                        visible = true
                         left = minOf(left, x)
                         top = minOf(top, y)
                         right = maxOf(right, x)
                         bottom = maxOf(bottom, y)
                     }
                 }
+                if (!visible) return@runCatching null
             }
-            if (right < left || bottom < top) return@runCatching null
             val trimmed = source.map { bitmap ->
                 Bitmap.createBitmap(bitmap, left, top, right - left + 1, bottom - top + 1)
             }.toTypedArray()

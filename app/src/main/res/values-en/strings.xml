@@ -175,7 +175,7 @@
     <string name="show_mobile_summary">Draw four level dots for mobile network signal strength.</string>
     <string name="show_mobile_activity_title">Show data activity icon</string>
     <string name="show_mobile_activity_summary">Show upload/download data activity arrows beside out-of-ring signal.</string>
-    <string name="show_mobile_activity_automatic">The original two-row style shows system data arrows on the data SIM automatically.</string>
+    <string name="show_mobile_activity_automatic">System data arrows appear automatically on the data SIM’s signal row.</string>
 
 
     <string name="show_sim_1_title">SIM 1 dots</string>
@@ -438,6 +438,7 @@
     <string name="backup_export_success">Backup exported successfully</string>
     <string name="backup_import_success">Imported %1$d settings successfully</string>
     <string name="backup_failed">Backup or restore failed: %1$s</string>
+    <string name="config_rollback_failed">Could not fully restore settings. The pre-import backup was retained.</string>
 
     <string name="log_viewer_title">Log Viewer</string>
     <string name="log_viewer_summary">Recording off · View or export saved logs</string>
@@ -516,6 +517,14 @@
     <string name="stack_style_title">Stacked signal style</string>
     <string name="stack_style_dots">Secondary SIM dots</string>
     <string name="stack_style_rows">Two bar rows</string>
+    <string name="stack_style_mint">Mint steps</string>
+    <string name="stack_style_slant">Slanted</string>
+    <string name="stack_style_peak">Peak</string>
+    <string name="stack_style_pixel">Pixels</string>
+    <string name="stack_style_stars">Stardust</string>
+    <string name="stack_style_energy">Energy</string>
+    <string name="stack_style_pulse">Pulse</string>
+    <string name="stack_style_diamond">Diamond</string>
     <string name="ring_stack_style_title">Ring signal layout</string>
     <string name="ring_stack_arc">Arc</string>
     <string name="ring_stack_flat">Flat rows</string>

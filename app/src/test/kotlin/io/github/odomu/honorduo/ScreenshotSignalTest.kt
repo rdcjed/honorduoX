@@ -8,6 +8,7 @@ import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.ui.render.OutSignalRenderer
+import io.github.odomu.honorduo.ui.view.OutSignalView
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +20,115 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenshotSignalTest {
+    @Test fun missingSystemArrowsNeverReserveABlankColumn() {
+        // This application has no vendor SystemUI package.
+        val view = OutSignalView(org.robolectric.RuntimeEnvironment.getApplication())
+        val settings = ModuleSettings.defaults().apply {
+            enabled = true
+            screenshotSignal = true
+            stackedSignal = true
+            signalMode = Prefs.SIGNAL_OUT_RING
+        }
+        for (style in Prefs.STACK_STYLE_STARS..Prefs.STACK_STYLE_DIAMOND) {
+            settings.stackStyle = style
+            val a = StatusAppearance(settings)
+            for (dual in listOf(false, true)) {
+                val height = if (dual) 210 else 100
+                val base = OutSignalRenderer.outSignalWidth(height, a, "5G", "4G", dual)
+                assertTrue(OutSignalRenderer.outSignalWidth(height, a, "5G", "4G", dual, 0) > base)
+                for (row in -1..1) {
+                    view.activityRow = row
+                    assertEquals(-1, view.activityRow)
+                    assertEquals(base, OutSignalRenderer.outSignalWidth(height, a, "5G", "4G", dual, view.activityRow))
+                }
+            }
+        }
+    }
+
+    @Test fun themedMarksUseOriginalBarWidthWithOrWithoutDataArrows() {
+        val icon = Bitmap.createBitmap(10, 14, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        for (columns in 4..5) for (dual in listOf(false, true)) {
+            val settings = ModuleSettings.defaults().apply {
+                enabled = true
+                signalMode = Prefs.SIGNAL_OUT_RING
+                stackedSignal = true
+                screenshotSignal = true
+                hideNetType = true
+                stackStyle = Prefs.STACK_STYLE_ROWS
+                signalColumns = columns
+            }
+            val h = if (dual) 210 else 100
+            val original = OutSignalRenderer.outSignalWidth(h, StatusAppearance(settings), null, null, dual)
+            for (style in Prefs.STACK_STYLE_MINT..Prefs.STACK_STYLE_DIAMOND) {
+                settings.stackStyle = style
+                val a = StatusAppearance(settings)
+                assertEquals(original, OutSignalRenderer.outSignalWidth(h, a, null, null, dual))
+                for (row in -1..0) {
+                    val w = OutSignalRenderer.outSignalWidth(h, a, null, null, dual, row)
+                    val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    OutSignalRenderer.drawOutSignal(Canvas(image), w, h, 4, if (dual) 4 else -1,
+                        Color.BLACK, a, activityRow = row, activityDirection = 3, nativeActivityIcon = icon)
+                    val start = w - original
+                    fun visible(x: Int) = (0 until h).any { Color.alpha(image.getPixel(x, it)) > 10 }
+                    assertTrue("left edge, style=$style", (start..start + 1).any(::visible))
+                    assertTrue("right edge, style=$style", (w - 2 until w).any(::visible))
+                    fun visibleRow(y: Int) = (start until w).any { Color.alpha(image.getPixel(it, y)) > 10 }
+                    assertTrue("top edge, style=$style", visibleRow(0) || visibleRow(1))
+                    assertTrue("bottom edge, style=$style", visibleRow(h - 1) || visibleRow(h - 2))
+                    if (row == 0 && style >= Prefs.STACK_STYLE_STARS) {
+                        assertTrue(start > 0 && visible(start / 2))
+                        assertFalse(visible(start - 3))
+                    } else if (row == 0) {
+                        assertEquals(0, start)
+                        // Same first-column centre and vertical clearance as the original bars.
+                        assertTrue(Color.alpha(image.getPixel(20, 30)) > 0)
+                        assertEquals(0, Color.alpha(image.getPixel(20, 57)))
+                        assertTrue((60 until 100).any { Color.alpha(image.getPixel(20, it)) > 0 })
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun themedStackMarksFitAndReactToEachSimIndependently() {
+        for (columns in 4..5) for (dual in listOf(false, true)) for (ink in listOf(Color.BLACK, Color.WHITE)) {
+            val marks = mutableListOf<Bitmap>()
+            for (style in Prefs.STACK_STYLE_MINT..Prefs.STACK_STYLE_DIAMOND) {
+                val a = StatusAppearance.of(ModuleSettings.defaults().apply {
+                    enabled = true
+                    signalMode = Prefs.SIGNAL_OUT_RING
+                    stackedSignal = true
+                    screenshotSignal = true
+                    stackStyle = style
+                    signalColumns = columns
+                    dataSimOnly = !dual
+                    hideNetType = true
+                })
+                val h = if (dual) 84 else 40
+                val w = OutSignalRenderer.outSignalWidth(h, a, null, null, dual)
+                fun render(first: Int, second: Int): Bitmap {
+                    val image = Bitmap.createBitmap(w + 8, h + 8, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(image).apply { translate(4f, 4f) }
+                    assertTrue(OutSignalRenderer.drawOutSignal(canvas, w, h, first, if (dual) second else -1, ink, a))
+                    for (y in 0 until image.height) for (x in 0 until image.width) {
+                        if (x !in 4 until w + 4 || y !in 4 until h + 4) assertEquals(0, image.getPixel(x, y))
+                    }
+                    return image
+                }
+                val mark = render(4, 2)
+                assertFalse(marks.any { it.sameAs(mark) })
+                marks.add(mark)
+                assertFalse(mark.sameAs(render(0, 2)))
+                if (dual) {
+                    val changed = render(4, 4)
+                    assertFalse(mark.sameAs(changed))
+                    fun top(image: Bitmap) = Bitmap.createBitmap(image, 4, 4, w, h / 2)
+                    assertTrue(top(mark).sameAs(top(changed)))
+                }
+            }
+        }
+    }
+
     @Test fun outsideDotsShowOneBottomAlignedLabelAndRespectHideSecondary() {
         val settings = ModuleSettings.defaults().apply {
             enabled = true
@@ -90,15 +200,43 @@ class ScreenshotSignalTest {
     }
 
     @Test
-    fun dataArrowsAreDrawnOnlyAboveSelectedRow() {
+    fun themedDataArrowsKeepBothSignalRowsAlignedWhenDataSimChanges() {
+        val arrows = Bitmap.createBitmap(10, 14, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val h = 210
+        for (style in Prefs.STACK_STYLE_STARS..Prefs.STACK_STYLE_DIAMOND) {
+            val a = StatusAppearance(ModuleSettings.defaults().apply {
+                enabled = true
+                screenshotSignal = true
+                stackStyle = style
+            })
+            val marks = OutSignalRenderer.outSignalWidth(h, a, null, null, true)
+            val w = OutSignalRenderer.outSignalWidth(h, a, null, null, true, activityRow = 0)
+            assertEquals(w, OutSignalRenderer.outSignalWidth(h, a, null, null, true, activityRow = 1))
+            fun render(row: Int, icon: Bitmap?) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                OutSignalRenderer.drawOutSignal(Canvas(it), w, h, 4, 2, Color.BLACK, a,
+                    activityRow = row, activityDirection = 3, nativeActivityIcon = icon)
+            }
+            assertTrue(render(-1, null).sameAs(render(0, null)))
+            val first = render(0, arrows)
+            val second = render(1, arrows)
+            assertFalse(first.sameAs(second))
+            fun signals(image: Bitmap) = Bitmap.createBitmap(image, w - marks, 0, marks, h)
+            assertTrue(signals(first).sameAs(signals(second)))
+        }
+    }
+
+    @Test
+    fun systemDataIconIsDrawnOnlyOnSelectedRow() {
         val a = StatusAppearance(ModuleSettings.defaults().apply { screenshotSignal = true })
         val h = 420
         val w = OutSignalRenderer.outSignalWidth(h, a, null, null, true)
-        fun render(row: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+        val arrows = Bitmap.createBitmap(10, 14, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        fun render(row: Int, icon: Bitmap? = arrows): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
             OutSignalRenderer.drawOutSignal(Canvas(it), w, h, 4, 4, Color.BLACK, a,
-                activityRow = row, activityDirection = 3)
+                activityRow = row, activityDirection = 3, nativeActivityIcon = icon)
         }
         val none = render(-1)
+        assertTrue(none.sameAs(render(0, null)))
         val first = render(0)
         val second = render(1)
         fun differences(a: Bitmap, b: Bitmap, start: Int, end: Int): Int {

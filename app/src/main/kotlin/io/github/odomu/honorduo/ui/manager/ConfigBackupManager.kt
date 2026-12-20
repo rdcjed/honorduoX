@@ -13,8 +13,10 @@ package io.github.odomu.honorduo.ui.manager
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.util.AtomicFile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +35,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -66,8 +71,9 @@ class BackupManager(
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    ConfigBackupManager.applyAuthorConfig(context, repository)
-                    SmallestDisplayWidth(repository).reapplySaved()
+                    ConfigBackupManager.applyAuthorConfig(context, repository) {
+                        SmallestDisplayWidth(repository).reapplySaved()
+                    }
                 }
             }
             result.fold(onSuccess = { onAuthorSuccess() },
@@ -202,7 +208,7 @@ internal object ConfigBackupManager {
     }
 
     /** Applies the bundled appearance snapshot while preserving this installation's app state. */
-    fun applyAuthorConfig(context: Context, repository: SettingsStore): Int {
+    fun applyAuthorConfig(context: Context, repository: SettingsStore, afterApply: () -> Unit = {}): Int {
         val json = context.resources.openRawResource(R.raw.author_config).bufferedReader(Charsets.UTF_8).use { it.readText() }
         val root = JSONObject(json)
         val data = root.getJSONObject("preferences")
@@ -213,59 +219,145 @@ internal object ConfigBackupManager {
         if (local.contains("app_first_launch")) {
             data.put("app_first_launch", local.getBoolean("app_first_launch", false))
         }
-        return restore(context, root, repository)
+        return restore(context, root, repository, afterApply)
     }
 
-    private fun restore(context: Context, root: JSONObject, repository: SettingsStore): Int {
-        require(root.optInt("version", 1) in 1..BACKUP_VERSION) { "Unsupported backup version" }
+    private fun decode(root: JSONObject, packageName: String): Map<String, Any> {
+        val version = root.opt("version") ?: 1
+        require(version is Int && version in 1..BACKUP_VERSION) { "Unsupported backup version" }
+        require(!root.has("launcherIconHidden") || root.get("launcherIconHidden") is Boolean)
         val data = root.optJSONObject("preferences")
             ?: throw IllegalArgumentException("Invalid backup format: missing preferences object")
+        // A fresh installation can export defaults with no explicit preferences.
+        // A bare empty object, however, must never be interpreted as a reset.
+        require(data.length() > 0 || (version == BACKUP_VERSION && root.opt("package") == packageName &&
+            root.opt("timestamp") is Number && root.has("launcherIconHidden"))) { "Empty backup" }
         val types = root.optJSONObject("types")
-        require(!data.has(DecorSettings.KEY) || data.get(DecorSettings.KEY) is String) {
-            "Invalid appearance settings"
+        require(!root.has("types") || types != null)
+        types?.keys()?.forEach { key ->
+            require(data.opt(key) is Number && types.get(key) in listOf("float", "long")) { "Invalid type for $key" }
         }
-
-        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-        // Restore means "make this the configuration", not "merge": keys absent from the
-        // backup must go back to their defaults, otherwise a value written after the
-        // backup was taken survives and the file is only half-applied.
-        editor.clear()
-        var count = 0
-
-        val keys = data.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
+        return data.keys().asSequence().associateWith { key ->
             val value = data.get(key)
+            when {
+                types?.optString(key) == "long" -> {
+                    require(value is Int || value is Long) { "Invalid long for $key" }
+                    (value as Number).toLong()
+                }
+                types?.optString(key) == "float" || value is Double -> {
+                    (value as Number).toFloat().also { require(it.isFinite()) }
+                }
+                value is Boolean || value is Int || value is Long || value is String -> value
+                value is JSONArray -> (0 until value.length()).map { index ->
+                    requireNotNull(value.get(index) as? String) { "Invalid set for $key" }
+                }.toSet()
+                else -> throw IllegalArgumentException("Invalid setting $key")
+            }
+        }
+    }
+
+    // Exercise the same typed reads as the app, including inactive styles, before
+    // notifying any listeners or replacing the active SharedPreferences file.
+    private fun validate(context: Context, prefs: SharedPreferences, values: Map<String, Any>) {
+        val staged = object : SharedPreferences by prefs {
+            override fun contains(key: String?) = key in values
+            override fun getInt(key: String?, defValue: Int) = (values[key] ?: defValue) as Int
+            override fun getBoolean(key: String?, defValue: Boolean) = (values[key] ?: defValue) as Boolean
+            override fun getString(key: String?, defValue: String?) = (values[key] ?: defValue) as String?
+        }
+        try {
+            val density = context.resources.displayMetrics.density
+            ModuleSettings.from(staged, density)
+            for (style in listOf(Prefs.STYLE_RING, Prefs.STYLE_RECT, Prefs.STYLE_CAPSULE)) {
+                ModuleSettings.from(staged, density, style)
+            }
+            require(staged.getInt(Prefs.KEY_APP_LANGUAGE, Prefs.DEF_APP_LANGUAGE) in
+                Prefs.APP_LANG_SYSTEM..Prefs.APP_LANG_EN) { "Invalid app language" }
+            require(staged.getInt(Prefs.KEY_LOG_LEVEL, Prefs.DEF_LOG_LEVEL) in
+                Prefs.LOG_LEVEL_OFF..Prefs.LOG_LEVEL_DEBUG) { "Invalid log level" }
+            require(staged.getInt(Prefs.KEY_STATUS_ICON_SCALE, Prefs.DEF_STATUS_ICON_SCALE) in
+                Prefs.MIN_STATUS_ICON_SCALE..Prefs.MAX_STATUS_ICON_SCALE) { "Invalid status icon scale" }
+            staged.getString(Prefs.KEY_IGNORE_UPDATE_VERSION, "")
+            staged.getBoolean("app_first_launch", false)
+            if (staged.contains(Prefs.KEY_SMALLEST_DISPLAY_WIDTH)) {
+                require(staged.getInt(Prefs.KEY_SMALLEST_DISPLAY_WIDTH, 0) in smallestWidthRange) {
+                    "Invalid display width"
+                }
+            }
+            staged.getString(DecorSettings.KEY, null)?.let { raw ->
+                require(raw.length <= 2048) { "Invalid appearance settings" }
+                if (raw.isNotEmpty()) for (entry in raw.split(';')) {
+                    val key = entry.substringBefore('=')
+                    val value = entry.substringAfter('=', "").toIntOrNull()
+                    require(key.isNotEmpty() && value != null) { "Invalid appearance settings" }
+                    // Keep unknown keys for compatibility with other app versions.
+                    val option = Decor.entries.firstOrNull { it.key == key } ?: continue
+                    require(value in option.range) { "Invalid appearance value for $key" }
+                }
+            }
+        } catch (error: ClassCastException) {
+            throw IllegalArgumentException("Invalid setting type", error)
+        }
+    }
+
+    private fun replace(prefs: SharedPreferences, values: Map<String, *>) {
+        val editor = prefs.edit().clear()
+        for ((key, value) in values) {
             when (value) {
                 is Boolean -> editor.putBoolean(key, value)
-                is Number -> when (types?.optString(key)) {
-                    "float" -> editor.putFloat(key, value.toFloat())
-                    "long" -> editor.putLong(key, value.toLong())
-                    else -> when (value) {
-                        is Int -> editor.putInt(key, value)
-                        is Long -> editor.putLong(key, value)
-                        else -> editor.putFloat(key, value.toFloat())
-                    }
-                }
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
                 is String -> editor.putString(key, value)
-                is JSONArray -> {
-                    editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
-                }
-                else -> continue
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                else -> error("Invalid setting $key")
             }
-            count++
         }
-        // commit, not apply: the framework push below reads the file through a different
-        // process and must see the restored values, not the ones it replaces.
         check(editor.commit()) { "Could not save restored preferences" }
-        if (root.has("launcherIconHidden")) {
-            setLauncherIconHidden(context, root.getBoolean("launcherIconHidden"))
+    }
+
+    internal const val RECOVERY_FILE = "HonorDuoX_before_import.json"
+
+    @Synchronized
+    private fun restore(
+        context: Context, root: JSONObject, repository: SettingsStore, afterApply: () -> Unit = {},
+    ): Int {
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        val values = decode(root, context.packageName)
+        validate(context, prefs, values)
+        val previous = prefs.all
+        val hidden = isLauncherIconHidden(context)
+        val backup = AtomicFile(File(context.noBackupFilesDir, RECOVERY_FILE))
+        val bytes = exportToJson(context).toByteArray(Charsets.UTF_8)
+        val output = backup.startWrite()
+        try {
+            output.write(bytes)
+            backup.finishWrite(output)
+        } catch (failure: Throwable) {
+            backup.failWrite(output)
+            throw failure
         }
 
-        // Push restored preferences to the framework service and refresh active state
-        repository.syncAllToFramework()
-        return count
+        check(backup.readFully().contentEquals(bytes)) { "Could not verify recovery backup" }
+        val target = root.opt("launcherIconHidden") as? Boolean ?: hidden
+        try {
+            replace(prefs, values)
+            if (target != hidden) {
+                setLauncherIconHidden(context, target)
+                check(isLauncherIconHidden(context) == target) { "Could not update launcher icon" }
+            }
+            repository.syncAllToFramework(requireCommit = true)
+            afterApply()
+        } catch (failure: Throwable) {
+            val rollback = runCatching { replace(prefs, previous) }
+            if (target != hidden) setLauncherIconHidden(context, hidden)
+            val sync = runCatching { repository.syncAllToFramework(requireCommit = true) }
+            if (rollback.isFailure || sync.isFailure || isLauncherIconHidden(context) != hidden) {
+                throw IllegalStateException(context.getString(R.string.config_rollback_failed), failure)
+            }
+            throw failure
+        }
+        return values.size
     }
 }
 

@@ -9,6 +9,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import io.github.odomu.honorduo.hook.statusbar.NetworkSpeedPlacement
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.hook.statusbar.SpeedAnchor
 import io.github.odomu.honorduo.hook.statusbar.speedCutoutTop
 import io.github.odomu.honorduo.model.ModuleSettings
@@ -28,6 +31,46 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NetworkSpeedAlignmentTest {
+    private class HwStatusbarContents(context: android.content.Context) : FrameLayout(context)
+
+    @Test fun panelHideKeepsSpeedSlotCollapsedThroughFirstVisibleLayout() {
+        val controller = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        val host = HwStatusbarContents(controller.get())
+        val slot = FrameLayout(host.context)
+        val text = TextView(host.context).apply { text = "12K/s" }
+        slot.addView(text)
+        host.addView(slot, FrameLayout.LayoutParams(51, 42))
+        controller.get().setContentView(host)
+        val placement = NetworkSpeedPlacement(slot, text)
+        fun layout() {
+            host.measure(exact(800), exact(160))
+            host.layout(0, 0, 800, 160)
+        }
+        try {
+            layout()
+            placement.setPosition(Prefs.NETWORK_SPEED_RIGHT_TOP, DecorSettings.Default.change(Decor.SpeedMode, 4))
+            placement.onPreDraw()
+            layout()
+            assertEquals(0, slot.width)
+            repeat(3) {
+                host.visibility = View.INVISIBLE
+                placement.onPreDraw()
+                assertEquals(0, slot.layoutParams.width)
+                host.visibility = View.VISIBLE
+                layout()
+                assertEquals(0, slot.width)
+                placement.onPreDraw()
+                assertEquals(0f, text.alpha, 0f)
+            }
+            placement.setPosition(Prefs.NETWORK_SPEED_SYSTEM, DecorSettings.Default)
+            assertEquals(51, slot.layoutParams.width)
+            assertEquals(1f, text.alpha, 0f)
+        } finally {
+            placement.onViewDetachedFromWindow(slot)
+            controller.pause().stop().destroy()
+        }
+    }
+
     private val context get() = RuntimeEnvironment.getApplication()
     private fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
     private fun Bitmap.hasInk(x: Int) = (0 until height).any { Color.alpha(getPixel(x, it)) > 30 }

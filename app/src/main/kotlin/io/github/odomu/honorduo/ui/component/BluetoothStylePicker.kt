@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.BluetoothStyles
 import io.github.odomu.honorduo.model.Decor
@@ -105,12 +107,15 @@ private fun StyleGrid(labels: List<Int>, selected: Int, device: Boolean, select:
 internal fun StatusIconStyleGrid(
     labels: List<Int>, selected: Int, select: (Int) -> Unit,
     rowSizes: List<Int> = labels.chunked(4).map { it.size },
+    enabled: Boolean = true,
+    iconWidth: Dp = 25.dp,
     renderIcon: DrawScope.(Int, Color) -> Unit,
 ) {
     val palette = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     val compact = LocalCompactSettings.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 4.dp).selectableGroup(),
+    Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else .45f)
+        .padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 4.dp).selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
         var start = 0
         val columns = maxOf(4, rowSizes.maxOrNull() ?: 0)
@@ -123,17 +128,17 @@ internal fun StatusIconStyleGrid(
                     Column(
                         Modifier.weight(1f).clip(shape).background(fill)
                             .border(1.5.dp, if (chosen) ink else Color.Transparent, shape)
-                            .selectable(chosen, role = Role.RadioButton) { if (!chosen) select(i) }
+                            .selectable(chosen, enabled = enabled, role = Role.RadioButton) { if (!chosen) select(i) }
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Canvas(Modifier.size(25.dp)) { renderIcon(i, ink) }
+                        Canvas(Modifier.size(iconWidth, 25.dp)) { renderIcon(i, ink) }
                         Text(stringResource(labels[i]), color = ink, style = MiuixTheme.textStyles.footnote2,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                repeat(columns - count) { Spacer(Modifier.weight(1f)) }
+                if (start + count == labels.size) repeat(columns - count) { Spacer(Modifier.weight(1f)) }
             }
             start += count
         }

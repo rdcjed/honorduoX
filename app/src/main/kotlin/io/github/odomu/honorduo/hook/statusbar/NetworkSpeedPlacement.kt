@@ -173,10 +173,16 @@ internal class NetworkSpeedPlacement(row: View, text: TextView) :
     override fun onPreDraw(): Boolean {
         val row = rowRef.get() ?: return true
         val text = textRef.get() ?: return true
-        val visible = !StatusBarRowManager.suppressed && row.isShown && text.visibility == View.VISIBLE &&
-            row.windowVisibility == View.VISIBLE
+        // The panel hides the status bar without detaching it. Restoring WRAP_CONTENT
+        // here would insert the native speed slot between statusIcons and Wi-Fi for
+        // one frame when the row comes back (onPreDraw runs after measurement).
+        if (!row.isShown || text.visibility != View.VISIBLE || row.windowVisibility != View.VISIBLE) {
+            demand(row, false)
+            removeLabel()
+            return true
+        }
         val placed = runCatching {
-            val host = if (visible) StatusBarIconManager.contentsOf(row) else null
+            val host = if (!StatusBarRowManager.suppressed) StatusBarIconManager.contentsOf(row) else null
             val available = host != null && host.height > 0 && host.width > 0 &&
                 !StatusBarIconManager.isKeyguardTree(host)
             demand(row, available && custom)

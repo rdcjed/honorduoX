@@ -223,6 +223,65 @@ class StatusIconSpacingTest {
         } finally { StatusIconSpacing.applyRight(root, 0) }
     }
 
+
+    @Test
+    fun negativeRightSpacingUsesNativeWifiGuttersBetweenBluetoothAndSignal() {
+        val base = context.resources
+        val wifiGroupId = View.generateViewId()
+        val wifiComboId = View.generateViewId()
+        val resources = object : Resources(base.assets, base.displayMetrics, base.configuration) {
+            override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int =
+                when (name) {
+                    "wifi_group" -> wifiGroupId
+                    "wifi_combo" -> wifiComboId
+                    else -> 0
+                }
+        }
+        val wrapped = object : ContextWrapper(context) {
+            override fun getResources(): Resources = resources
+        }
+        val root = LinearLayout(wrapped)
+        val bluetooth = View(wrapped)
+        val wifi = android.widget.FrameLayout(wrapped).apply { id = wifiComboId }
+        val wifiGroup = LinearLayout(wrapped).apply { id = wifiGroupId }
+        val wifiIcon = View(wrapped).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        val signal = View(wrapped)
+        wifiGroup.addView(wifiIcon, LinearLayout.LayoutParams(20, 20))
+        val edge = View(wrapped).apply { visibility = View.INVISIBLE }
+        wifiGroup.addView(edge, LinearLayout.LayoutParams(4, 20))
+        wifi.addView(wifiGroup, android.widget.FrameLayout.LayoutParams(-2, 20).apply { marginStart = 5 })
+        root.addView(bluetooth, LinearLayout.LayoutParams(20, 20))
+        root.addView(wifi, LinearLayout.LayoutParams(-2, 20))
+        root.addView(signal, LinearLayout.LayoutParams(20, 20))
+        fun layout(spacing: Int) {
+            StatusIconSpacing.applyRight(root, spacing)
+            root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 300, 20)
+        }
+        fun gaps(): Pair<Int, Int> {
+            val wifiStart = wifi.left + wifiGroup.left + wifiIcon.left
+            return (wifiStart - bluetooth.right) to (signal.left - wifiStart - wifiIcon.width)
+        }
+        try {
+            layout(0)
+            assertEquals(5 to 4, gaps())
+            layout(2)
+            assertEquals(7 to 6, gaps())
+            layout(-2)
+            assertEquals(3 to 2, gaps())
+            repeat(10) { layout(-8) }
+            assertEquals(0 to 0, gaps())
+            // If the same edge is occupied by an indicator, it is no longer usable space.
+            edge.setBackgroundColor(android.graphics.Color.BLACK)
+            edge.visibility = View.VISIBLE
+            layout(-8)
+            assertEquals(0 to 4, gaps())
+            edge.visibility = View.INVISIBLE
+            layout(0)
+            assertEquals(5 to 4, gaps())
+        } finally { StatusIconSpacing.applyRight(root, 0) }
+    }
     @Test
     fun missingVendorResourceNamesAreNotSearchedAgainOnEveryLayout() {
         val base = context.resources
@@ -248,4 +307,148 @@ class StatusIconSpacingTest {
             StatusIconSpacing.applyRight(root, 0)
         }
     }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun statusTailAndAsymmetricWifiInsetAreBalancedAcrossSpacingSettings() {
+        val base = context.resources
+        val statusId = View.generateViewId()
+        // Resource IDs are process-wide, including the cached "wifi_signal" lookup.
+        val wifiId = android.R.id.icon
+        val resources = object : Resources(base.assets, base.displayMetrics, base.configuration) {
+            override fun getIdentifier(name: String?, defType: String?, defPackage: String?) = when (name) {
+                "statusIcons" -> statusId
+                "wifi_signal" -> wifiId
+                else -> 0
+            }
+        }
+        val wrapped = object : ContextWrapper(context) {
+            override fun getResources(): Resources = resources
+        }
+        var draws = 0
+        var writes = 0
+        fun icon(width: Int, start: Int, end: Int) = object : android.widget.ImageView(wrapped) {
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                draws++
+                super.onDraw(canvas)
+            }
+            override fun setLayoutParams(params: ViewGroup.LayoutParams?) {
+                writes++
+                super.setLayoutParams(params)
+            }
+        }.apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            val bitmap = android.graphics.Bitmap.createBitmap(width, 32, android.graphics.Bitmap.Config.ARGB_8888)
+            for (x in start until width - end) bitmap.setPixel(x, 16, android.graphics.Color.BLACK)
+            setImageBitmap(bitmap)
+        }
+        val root = LinearLayout(wrapped)
+        val status = LinearLayout(wrapped).apply { id = statusId }
+        status.addView(icon(33, 3, 4), LinearLayout.LayoutParams(33, 32))
+        val wifi = icon(64, 15, 13).apply { id = wifiId }
+        val speed = View(wrapped)
+        root.addView(status, LinearLayout.LayoutParams(-2, 32))
+        root.addView(speed, LinearLayout.LayoutParams(0, 32))
+        root.addView(wifi, LinearLayout.LayoutParams(64, 32))
+        fun layout(gap: Int) {
+            StatusIconSpacing.applyRight(root, gap)
+            root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(32, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 300, 32)
+        }
+        try {
+            layout(0)
+            assertEquals(33, wifi.left)
+            layout(0)
+            assertEquals(29, wifi.left)
+            val settledWrites = writes
+            repeat(30) { layout(0) }
+            assertEquals(settledWrites, writes)
+            assertEquals(2, draws)
+            layout(-1)
+            assertEquals(28, wifi.left)
+            repeat(10) { layout(-8) }
+            assertEquals(7, wifi.left + 15 - (status.right - 4))
+            speed.layoutParams = LinearLayout.LayoutParams(51, 32)
+            repeat(3) { layout(0) }
+            assertEquals(speed.right, wifi.left)
+            repeat(3) { layout(-8) }
+            assertEquals(-8, wifi.left - speed.right)
+            speed.visibility = View.GONE
+            repeat(3) { layout(-8) }
+            assertEquals(7, wifi.left + 15 - (status.right - 4))
+            layout(2)
+            assertEquals(31, wifi.left)
+            layout(0)
+            assertEquals(29, wifi.left)
+            StatusIconSpacing.restoreRight(root)
+            assertEquals(0, (wifi.layoutParams as LinearLayout.LayoutParams).marginStart)
+            repeat(3) { layout(0) }
+            assertEquals(29, wifi.left)
+        } finally { StatusIconSpacing.restoreRight(root) }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun negativeSpacingUsesTransparentWifiArtworkMargins() {
+        val base = context.resources
+        val wifiId = android.R.id.icon
+        val resources = object : Resources(base.assets, base.displayMetrics, base.configuration) {
+            override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int =
+                if (name == "wifi_signal") wifiId else 0
+        }
+        val wrapped = object : ContextWrapper(context) {
+            override fun getResources(): Resources = resources
+        }
+        val root = LinearLayout(wrapped)
+        val bt = View(wrapped)
+        var draws = 0
+        val wifi = object : android.widget.ImageView(wrapped) {
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                draws++
+                super.onDraw(canvas)
+            }
+        }.apply {
+            id = wifiId
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            val bitmap = android.graphics.Bitmap.createBitmap(40, 20, android.graphics.Bitmap.Config.ARGB_8888)
+            for (y in 1..18) for (x in 6..33) bitmap.setPixel(x, y, android.graphics.Color.BLACK)
+            setImageBitmap(bitmap)
+        }
+        val signal = View(wrapped)
+        root.addView(bt, LinearLayout.LayoutParams(20, 20))
+        root.addView(wifi, LinearLayout.LayoutParams(40, 20))
+        root.addView(signal, LinearLayout.LayoutParams(20, 20))
+        fun layout(spacing: Int) {
+            StatusIconSpacing.applyRight(root, spacing)
+            root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 300, 20)
+        }
+        try {
+            layout(0)
+            assertEquals(20, wifi.left)
+            assertEquals(60, signal.left)
+            repeat(3) { layout(-3) }
+            assertEquals(17, wifi.left)
+            assertEquals(54, signal.left)
+            repeat(3) { layout(-12) }
+            assertEquals(16, wifi.left) // Keep 2px by the visible pixels on each side.
+            assertEquals(52, signal.left)
+            assertEquals(1, draws)
+            // The next cache miss must see only the new, asymmetric artwork.
+            val next = android.graphics.Bitmap.createBitmap(40, 20, android.graphics.Bitmap.Config.ARGB_8888)
+            next.setPixel(12, 1, android.graphics.Color.BLACK)
+            next.setPixel(30, 17, android.graphics.Color.BLACK)
+            wifi.setImageBitmap(next)
+            repeat(10) { layout(-12) }
+            assertEquals(2, draws)
+            assertEquals(10, wifi.left)
+            assertEquals(43, signal.left)
+            layout(0)
+            assertEquals(20, wifi.left)
+            assertEquals(60, signal.left)
+        } finally { StatusIconSpacing.applyRight(root, 0) }
+    }
+
 }

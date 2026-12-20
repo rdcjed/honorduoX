@@ -315,6 +315,73 @@ class StatusSamplingTest {
         }
     }
 
+    @Test
+    fun capsuleLayoutsPreserveActualSignalOffsetUntilProtectionIsDisabled() {
+        setConfig { enabled = true; antiBurnIn = true; screenshotSignal = true }
+        val host = object : android.widget.LinearLayout(RuntimeEnvironment.getApplication()) {
+            override fun isShown() = true
+        }
+        val row = StatusBarRowManager.Row(host, host, host, StatusState(host))
+        val signal = io.github.odomu.honorduo.ui.view.OutSignalView(host.context)
+        host.addView(signal)
+        row.signal = signal
+        try {
+            BarVisibility.update(true)
+            row.updateBurnIn(ModuleConfig.appearance())
+            shadowOf(Looper.getMainLooper()).idleFor(Prefs.BURN_IN_INTERVAL_MS, TimeUnit.MILLISECONDS)
+            val step = host.resources.displayMetrics.density
+            assertEquals(step, signal.translationX, 0f)
+            repeat(20) { StatusBarRowManager.applyCapsuleVisibility(row, 0) }
+            assertEquals(step, signal.translationX, 0f)
+            StatusBarRowManager.applyCapsuleVisibility(row, 100)
+            assertEquals(0f, signal.alpha, 0f)
+            StatusBarRowManager.applyCapsuleVisibility(row, 0)
+            assertEquals(1f, signal.alpha, 0f)
+            assertEquals(step, signal.translationX, 0f)
+            assertEquals(0f, signal.translationY, 0f)
+            setConfig { antiBurnIn = false }
+            row.updateBurnIn(ModuleConfig.appearance())
+            assertEquals(0f, signal.translationX, 0f)
+        } finally {
+            row.cancelBurnIn()
+        }
+    }
+
+    @Test
+    fun repeatedLayoutsKeepOneBurnInDeadlineAndPauseWhenHidden() {
+        setConfig { enabled = true; antiBurnIn = true }
+        val host = object : android.widget.LinearLayout(RuntimeEnvironment.getApplication()) {
+            override fun isShown() = true
+        }
+        val row = StatusBarRowManager.Row(host, host, host, StatusState(host))
+        val main = shadowOf(Looper.getMainLooper())
+        val period = Prefs.BURN_IN_INTERVAL_MS
+        try {
+            BarVisibility.update(true)
+            repeat(30) {
+                row.updateBurnIn(ModuleConfig.appearance())
+                main.idleFor(period / 30, TimeUnit.MILLISECONDS)
+            }
+            assertEquals(1, row.burnInIndex)
+            main.idleFor(period, TimeUnit.MILLISECONDS)
+            assertEquals(2, row.burnInIndex)
+            BarVisibility.update(false)
+            row.updateBurnIn(ModuleConfig.appearance())
+            main.idleFor(period, TimeUnit.MILLISECONDS)
+            assertEquals(2, row.burnInIndex)
+            BarVisibility.update(true)
+            row.updateBurnIn(ModuleConfig.appearance())
+            main.idleFor(period, TimeUnit.MILLISECONDS)
+            assertEquals(3, row.burnInIndex)
+            setConfig { antiBurnIn = false }
+            row.updateBurnIn(ModuleConfig.appearance())
+            assertEquals(0, row.burnInIndex)
+        } finally {
+            row.cancelBurnIn()
+            BarVisibility.update(true)
+        }
+    }
+
     private fun setConfig(change: ModuleSettings.() -> Unit) {
         val settings = ModuleConfig.get().copy().apply(change)
         ModuleConfig::class.java.getDeclaredMethod("publish", ModuleSettings::class.java)

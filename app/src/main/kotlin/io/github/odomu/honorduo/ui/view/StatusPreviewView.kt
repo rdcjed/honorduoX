@@ -89,6 +89,7 @@ class StatusPreviewView @JvmOverloads constructor(
 
     /** Draws the out-of-ring signal reading on its own instead of the glyph. */
     private var outSignalOnly = false
+    private val previewActivityIcon by lazy { NativeSignalActivityIcons.load(context)?.forDirection(3) }
 
     /** Draws one released component alone - no ring - or `0` for the glyph. */
     private var partOnly = 0
@@ -391,7 +392,9 @@ class StatusPreviewView @JvmOverloads constructor(
         if (!a.screenshotSignal && a.stackStyle == Prefs.STACK_STYLE_ROWS && dual) {
             hostHeight = Math.round(hostHeight * 1.3f)
         }
-        val hostWidth = OutSignalRenderer.outSignalWidth(hostHeight, a, type, type2, dual)
+        val activityIcon = if (a.screenshotSignal || a.showMobileActivity) previewActivityIcon else null
+        val activityRow = if (a.screenshotSignal && activityIcon != null) 0 else -1
+        val hostWidth = OutSignalRenderer.outSignalWidth(hostHeight, a, type, type2, dual, activityRow)
         if (hostWidth <= 0) return
 
         // The reading is shown at its own size, centred in the cell - NOT offset by its margin.
@@ -403,6 +406,7 @@ class StatusPreviewView @JvmOverloads constructor(
         canvas.withTranslation(left, top) {
             OutSignalRenderer.drawOutSignal(
                 canvas, drawW, drawH, reading[0], reading[1], foreground, a, type, type2,
+                activityRow = activityRow, activityDirection = 3, nativeActivityIcon = activityIcon,
             )
         }
     }

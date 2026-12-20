@@ -76,8 +76,8 @@ internal object StatusBarRowManager {
     private val REGEX_SIGNAL = Regex("signal.*_(\\d)")
 
     private val BURN_IN_CELLS = arrayOf(
-        0 to 0, 1 to 0, 1 to 1, 0 to 1,
-        -1 to 1, -1 to 0, -1 to -1, 0 to -1, 1 to -1,
+        1 to 0, 1 to 1, 0 to 1, -1 to 1,
+        -1 to 0, -1 to -1, 0 to -1, 1 to -1, 0 to 0,
     )
 
     private const val PERF_BREAK = '\n'
@@ -140,7 +140,7 @@ internal object StatusBarRowManager {
                 if (ROWS[i].row === row) {
                     val r = ROWS.removeAt(i)
                     r.cancelSync()
-                    r.row.removeCallbacks(r.burnInTask)
+                    r.cancelBurnIn()
                     // Remove visibility listeners so they don't accumulate if the same
                     // row is re-registered later (e.g. detach → re-attach lifecycle).
                     r.attachListener?.let { r.row.removeOnAttachStateChangeListener(it) }
@@ -201,7 +201,12 @@ internal object StatusBarRowManager {
             Handler(Looper.getMainLooper()).post { refreshShown() }
             return
         }
-        BarVisibility.update(anyRowShown())
+        val shown = anyRowShown()
+        if (shown != BarVisibility.shown) {
+            BarVisibility.update(shown)
+            val a = ModuleConfig.appearance()
+            for (row in snapshot()) row.updateBurnIn(a)
+        }
     }
 
     /**
@@ -319,6 +324,7 @@ internal object StatusBarRowManager {
      */
     fun syncRow(row: Row) {
         val a = ModuleConfig.appearance()
+        row.updateBurnIn(a)
         StatusBarIconManager.resolveIds(row.row.resources)
         if (a.enabled && !suppressed && (a.decor.on(Decor.Bar) || a.decor.on(Decor.ChargeColors))) {
             row.state.refreshBattery()
@@ -335,7 +341,7 @@ internal object StatusBarRowManager {
             unmountOutViews(row)
             removeBatteryIcon(row)
             StatusBarIconScale.applyGroups(row.row, row.container, 1f)
-            StatusIconSpacing.applyRight(row.container, 0)
+            StatusIconSpacing.restoreRight(row.container)
             StatusIconSpacing.applyLeft(row.row, 0)
             StatusBarIconManager.release(row.battery)
             return
@@ -349,7 +355,7 @@ internal object StatusBarRowManager {
             StatusBarIconScale.restore(row.battery)
             row.glyph?.let(StatusBarIconScale::restore)
             StatusBarIconScale.applyGroups(row.row, row.container, 1f)
-            StatusIconSpacing.applyRight(row.container, 0)
+            StatusIconSpacing.restoreRight(row.container)
             StatusIconSpacing.applyLeft(row.row, 0)
             StatusBarIconManager.release(row.battery)
             return
@@ -377,13 +383,6 @@ internal object StatusBarRowManager {
         if (row.lastMeasureKey != key) {
             row.lastMeasureKey = key
             row.glyph?.requestLayout()
-        }
-        if (a.antiBurnIn) {
-            row.row.removeCallbacks(row.burnInTask)
-            row.row.postDelayed(row.burnInTask, Prefs.BURN_IN_INTERVAL_MS)
-        } else {
-            row.row.removeCallbacks(row.burnInTask)
-            resetBurnIn(row)
         }
     }
 
@@ -585,7 +584,7 @@ internal object StatusBarRowManager {
             }
         }
         val width = OutSignalRenderer.outSignalWidth(
-            height, a, signal.type, signal.type2, dual,
+            height, a, signal.type, signal.type2, dual, signal.activityRow,
         )
         val marginDp = if (a.outSignalMargin in 0..16) a.outSignalMargin else Prefs.DEF_OUT_SIGNAL_MARGIN
         size(signal, width, height, marginDp, 0, density)
@@ -1142,37 +1141,32 @@ internal object StatusBarRowManager {
         val isColored = (Refl.get(sIsColoredCapsuleShownField, rowView) as? Boolean) ?: false
         val right = (Refl.get(sCapsuleRightField, rowView) as? Number)?.toInt() ?: 0
         val isShown = (isCapsule || isColored) && right > 0
-        val avoidRight = if (isShown) right else 0
-        val row = find(rowView) ?: return
-        row.lastAvoidBound = avoidRight
-        handleCapsuleAvoidance(rowView, isShown, avoidRight)
+        handleCapsuleAvoidance(rowView, isShown, right)
     }
 
     fun handleCapsuleAvoidance(rowView: ViewGroup, isShown: Boolean, capsuleRight: Int) {
         val row = find(rowView) ?: return
-        val density = rowView.resources.displayMetrics.density
-        val safeGap = (4f * density).toInt()
-        val avoidBound = capsuleRight + safeGap
-        val loc = IntArray(2)
+        applyCapsuleVisibility(row, if (isShown) capsuleRight else 0)
+    }
 
-        val views = listOfNotNull(row.signal, row.type, row.perf, row.fps, row.glyph, row.verticalBattery)
-        for (v in views) {
-            if (v.parent !== row.container) continue
-            if (!isShown || capsuleRight <= 0) {
-                v.alpha = 1.0f
-                v.translationX = 0f
-            } else {
-                v.getLocationOnScreen(loc)
-                val viewLeftOnScreen = loc[0]
-                if (viewLeftOnScreen < avoidBound) {
-                    v.alpha = 0f
-                    v.translationX = 0f
-                } else {
-                    v.alpha = 1.0f
-                    v.translationX = 0f
-                }
+    // Layout passes own visibility only. getLocationOnScreen already includes
+    // the burn-in translation, which must survive the next layout.
+    internal fun applyCapsuleVisibility(row: Row, capsuleRight: Int) {
+        row.lastAvoidBound = capsuleRight
+        val avoidBound = capsuleRight + (4f * row.row.resources.displayMetrics.density).toInt()
+        fun update(view: View?) {
+            if (view == null || view.parent !== row.container) return
+            if (capsuleRight > 0) {
+                view.getLocationOnScreen(row.capsuleLocation)
             }
+            view.alpha = if (capsuleRight > 0 && row.capsuleLocation[0] < avoidBound) 0f else 1f
         }
+        update(row.signal)
+        update(row.type)
+        update(row.perf)
+        update(row.fps)
+        update(row.glyph)
+        update(row.verticalBattery)
     }
 
     private fun applyBurnInStep(row: Row) {
@@ -1199,6 +1193,7 @@ internal object StatusBarRowManager {
             // vertically makes the three drift apart. Horizontal burn-in movement stays.
             v.translationY = if (v === row.signal && ModuleConfig.appearance().screenshotSignal) 0f else dy
         }
+        if (row.lastAvoidBound > 0) applyCapsuleVisibility(row, row.lastAvoidBound)
     }
 
     fun resetBurnIn(row: Row) {
@@ -1214,17 +1209,12 @@ internal object StatusBarRowManager {
     fun onScreenStateChanged(screenOn: Boolean) {
         if (!screenOn) {
             for (row in snapshot()) {
-                row.row.removeCallbacks(row.burnInTask)
+                row.cancelBurnIn()
             }
         } else {
             val a = ModuleConfig.appearance()
-            for (row in snapshot()) {
-                if (a.enabled && a.antiBurnIn && row.row.isShown) {
-                    row.row.removeCallbacks(row.burnInTask)
-                    row.row.postDelayed(row.burnInTask, Prefs.BURN_IN_INTERVAL_MS)
-                }
-            }
             refreshShown()
+            for (row in snapshot()) row.updateBurnIn(a)
             invalidateAll()
         }
     }
@@ -1345,6 +1335,8 @@ internal object StatusBarRowManager {
         return if (id != 0) root.findViewById(id) else null
     }
 
+    private val burnInHandler by lazy { Handler(Looper.getMainLooper()) }
+
     /** One status-bar icon row and everything the module put in it. */
     internal class Row(
         /** `HwSystemIcons`, the row that owns the whole right-hand group. */
@@ -1412,6 +1404,7 @@ internal object StatusBarRowManager {
         var outOrderApplied: IntArray? = null
 
         var lastAvoidBound: Int = -1
+        val capsuleLocation = IntArray(2)
         var burnInIndex = 0
 
         // Visibility-change listeners registered in watchVisibility(); retained so drop() can
@@ -1420,22 +1413,33 @@ internal object StatusBarRowManager {
         var layoutListener: View.OnLayoutChangeListener? = null
         var windowVisibilityListener: ViewTreeObserver.OnWindowVisibilityChangeListener? = null
         var observer: WeakReference<ViewTreeObserver>? = null
-        val burnInTask: Runnable = object : Runnable {
-            override fun run() {
-                if (!ScreenStateTracker.isScreenOn) return
-                val a = ModuleConfig.appearance()
-                if (!a.antiBurnIn) {
-                    resetBurnIn(this@Row)
-                    return
+        private var burnInPosted = false
+        private fun canShift(a: StatusAppearance) = a.antiBurnIn && !suppressed &&
+            ScreenStateTracker.isScreenOn && BarVisibility.shown
+
+        private val burnInTask = Runnable {
+            burnInPosted = false
+            val a = ModuleConfig.appearance()
+            if (canShift(a) && row.isShown) applyBurnInStep(this)
+            updateBurnIn(a)
+        }
+
+        // Layout changes may arrive every second. Keep the original deadline.
+        fun updateBurnIn(a: StatusAppearance) {
+            if (!canShift(a)) {
+                cancelBurnIn()
+                if (!a.antiBurnIn && burnInIndex != 0) {
+                    resetBurnIn(this)
+                    burnInIndex = 0
                 }
-                // A shift nobody can see is a repaint of five views for nothing; the
-                // chain stays alive so the step resumes with the bar.
-                if (BarVisibility.shown) applyBurnInStep(this@Row)
-                this@Row.row.removeCallbacks(this)
-                if (ScreenStateTracker.isScreenOn) {
-                    this@Row.row.postDelayed(this, Prefs.BURN_IN_INTERVAL_MS)
-                }
+            } else if (!burnInPosted) {
+                burnInPosted = burnInHandler.postDelayed(burnInTask, Prefs.BURN_IN_INTERVAL_MS)
             }
+        }
+
+        fun cancelBurnIn() {
+            if (burnInPosted) burnInHandler.removeCallbacks(burnInTask)
+            burnInPosted = false
         }
     }
 }

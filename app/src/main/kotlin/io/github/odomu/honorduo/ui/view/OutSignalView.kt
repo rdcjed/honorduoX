@@ -21,6 +21,11 @@ internal class OutSignalView(context: Context) : View(context) {
     var type: String? = null
     var type2: String? = null
     var activityRow: Int = -1
+        set(value) {
+            // The row manager measures before onDraw. Reserve a leading column
+            // only when this device actually supplies the native arrows.
+            field = if (value >= 0 && nativeActivityIcons == null) -1 else value
+        }
     private val nativeActivityIcons by lazy { NativeSignalActivityIcons.load(context) }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -37,7 +42,7 @@ internal class OutSignalView(context: Context) : View(context) {
         val w = if (lp != null && lp.width > 0) {
             lp.width
         } else {
-            OutSignalRenderer.outSignalWidth(h, a, type, type2, dual)
+            OutSignalRenderer.outSignalWidth(h, a, type, type2, dual, activityRow)
         }
         setMeasuredDimension(
             resolveSize(w, widthMeasureSpec),
@@ -47,10 +52,13 @@ internal class OutSignalView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (host == null) return
+        val appearance = ModuleConfig.appearance()
+        val direction = StatusState.sDataActivity
+        val showActivity = if (appearance.screenshotSignal) activityRow >= 0 else appearance.showMobileActivity
         OutSignalRenderer.drawOutSignal(
             canvas, width, height, bars, dots,
-            foreground, ModuleConfig.appearance(), type, type2, activityRow, StatusState.sDataActivity,
-            if (activityRow >= 0) nativeActivityIcons?.forDirection(StatusState.sDataActivity) else null,
+            foreground, appearance, type, type2, activityRow, direction,
+            if (showActivity) nativeActivityIcons?.forDirection(direction) else null,
         )
     }
 }

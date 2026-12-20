@@ -276,6 +276,10 @@ class ModuleSettings {
     /** Which look the stacked reading uses - see [Prefs.KEY_STACK_STYLE]. */
     var stackStyle = Prefs.DEF_STACK_STYLE
 
+    // Old exports could request the two-bar renderer with only screenshot_signal=true.
+    val selectedStackStyle: Int
+        get() = if (screenshotSignal && stackStyle == Prefs.STACK_STYLE_DOTS) Prefs.STACK_STYLE_ROWS else stackStyle
+
     /** How the ring draws two stacked rows - see [Prefs.KEY_RING_STACK_STYLE]. */
     var ringStackStyle = Prefs.DEF_RING_STACK_STYLE
 
@@ -968,7 +972,7 @@ class ModuleSettings {
                 p.getInt(Prefs.KEY_OUT_BAR_PITCH, Prefs.DEF_OUT_BAR_PITCH),
                 Prefs.MIN_OUT_BAR_PITCH, Prefs.MAX_OUT_BAR_PITCH,
             )
-            s.stackStyle = p.getInt(Prefs.KEY_STACK_STYLE, Prefs.DEF_STACK_STYLE).coerceIn(Prefs.STACK_STYLE_DOTS, Prefs.STACK_STYLE_ROWS)
+            s.stackStyle = Prefs.normalizeStackStyle(p.getInt(Prefs.KEY_STACK_STYLE, Prefs.DEF_STACK_STYLE))
             s.ringStackStyle = p.getInt(Prefs.KEY_RING_STACK_STYLE, Prefs.DEF_RING_STACK_STYLE)
             s.stackLabel = p.getInt(Prefs.KEY_STACK_LABEL, Prefs.DEF_STACK_LABEL)
             s.antiBurnIn = p.getBoolean(Prefs.KEY_ANTI_BURN_IN, Prefs.DEF_ANTI_BURN_IN)
@@ -1349,7 +1353,7 @@ class ModuleSettings {
                 bundle.getInt(Prefs.KEY_OUT_BAR_PITCH, Prefs.DEF_OUT_BAR_PITCH),
                 Prefs.MIN_OUT_BAR_PITCH, Prefs.MAX_OUT_BAR_PITCH,
             )
-            s.stackStyle = bundle.getInt(Prefs.KEY_STACK_STYLE, Prefs.DEF_STACK_STYLE).coerceIn(Prefs.STACK_STYLE_DOTS, Prefs.STACK_STYLE_ROWS)
+            s.stackStyle = Prefs.normalizeStackStyle(bundle.getInt(Prefs.KEY_STACK_STYLE, Prefs.DEF_STACK_STYLE))
             s.ringStackStyle = bundle.getInt(Prefs.KEY_RING_STACK_STYLE, Prefs.DEF_RING_STACK_STYLE)
             s.stackLabel = bundle.getInt(Prefs.KEY_STACK_LABEL, Prefs.DEF_STACK_LABEL)
             s.antiBurnIn = bundle.getBoolean(Prefs.KEY_ANTI_BURN_IN, Prefs.DEF_ANTI_BURN_IN)

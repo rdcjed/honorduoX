@@ -118,6 +118,14 @@
     <string name="stack_style_title">信号堆叠样式</string>
     <string name="stack_style_dots">副卡圆点</string>
     <string name="stack_style_rows">双排柱</string>
+    <string name="stack_style_mint">薄荷阶梯</string>
+    <string name="stack_style_slant">疾速斜切</string>
+    <string name="stack_style_peak">极简山峰</string>
+    <string name="stack_style_pixel">像素积木</string>
+    <string name="stack_style_stars">渐变星点</string>
+    <string name="stack_style_energy">能量舱</string>
+    <string name="stack_style_pulse">声波脉冲</string>
+    <string name="stack_style_diamond">钻石切面</string>
     <string name="ring_stack_style_title">环内信号排布</string>
     <string name="ring_stack_arc">弧状</string>
     <string name="ring_stack_flat">平放</string>
@@ -221,7 +229,7 @@
     <string name="show_mobile_summary">底部绘制四个电平点表示移动信号强度。</string>
     <string name="show_mobile_activity_title">显示流量图标</string>
     <string name="show_mobile_activity_summary">在环外信号旁显示上下行数据活动箭头。</string>
-    <string name="show_mobile_activity_automatic">双排柱原样式在上网卡上自动显示系统流量箭头。</string>
+    <string name="show_mobile_activity_automatic">在上网卡对应的信号行自动显示系统流量箭头。</string>
 
 
     <string name="charging_shows_value_title">充电时环内显示电量</string>
@@ -478,6 +486,7 @@
     <string name="backup_export_success">备份已成功导出</string>
     <string name="backup_import_success">已成功导入 %1$d 项设置</string>
     <string name="backup_failed">备份或恢复失败：%1$s</string>
+    <string name="config_rollback_failed">无法完整回退配置，已保留导入前的本地备份。</string>
 
     <string name="log_viewer_title">日志查看</string>
     <string name="log_viewer_summary">录制已关闭 · 查看或导出历史日志</string>

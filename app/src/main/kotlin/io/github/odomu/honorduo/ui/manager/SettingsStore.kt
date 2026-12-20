@@ -354,22 +354,20 @@ class SettingsStore(val context: Context) {
         val current = read()
         if (outside == (current.screenshotSignal || current.signalMode == Prefs.SIGNAL_OUT_RING)) return
         val stacked = current.screenshotSignal || current.stackedSignal
-        val stackStyle = if (current.screenshotSignal) Prefs.STACK_STYLE_ROWS else current.stackStyle
+        val stackStyle = current.selectedStackStyle
         val position = if (outside) Prefs.SIGNAL_OUT_RING else Prefs.SIGNAL_IN_RING
         writeMobileSignalOptions(current.trioStyle, position, stacked, stackStyle)
     }
 
     fun setOutsideSignalStack(enabled: Boolean, selectedStyle: Int? = null) {
         val current = read()
-        val stackStyle = selectedStyle
-            ?: if (current.screenshotSignal) Prefs.STACK_STYLE_ROWS else current.stackStyle
+        val stackStyle = selectedStyle?.let(Prefs::normalizeStackStyle) ?: current.selectedStackStyle
         writeMobileSignalOptions(current.trioStyle, Prefs.SIGNAL_OUT_RING, enabled, stackStyle)
     }
 
     private fun writeMobileSignalOptions(arrangement: Int, position: Int, stacked: Boolean, stackStyle: Int) {
-        // The two-row menu choice uses the original-style renderer. Keep the existing
-        // keys so importing or opening a legacy configuration never rewrites it.
-        val screenshot = position == Prefs.SIGNAL_OUT_RING && stacked && stackStyle == Prefs.STACK_STYLE_ROWS
+        // The themed rows reuse the native-style per-SIM labels and activity arrows.
+        val screenshot = position == Prefs.SIGNAL_OUT_RING && stacked && stackStyle != Prefs.STACK_STYLE_DOTS
         val write: (SharedPreferences.Editor) -> Unit = { editor ->
             editor.putInt(Prefs.styledKey(Prefs.KEY_SIGNAL_MODE, arrangement), position)
             editor.putBoolean(Prefs.styledKey(Prefs.KEY_STACKED_SIGNAL, arrangement), stacked)
@@ -857,14 +855,14 @@ class SettingsStore(val context: Context) {
      * connected writes only land in the app's file, so a plain "push on write"
      * would leave SystemUI running with stale values from a previous session.
      */
-    fun syncAllToFramework() {
+    fun syncAllToFramework(requireCommit: Boolean = false) {
         val current = preferences()
         val snapshot = ModuleSettings.from(current, density)
         // The component switches go out under the CURRENT arrangement's key. The hooked
         // process reads the same way, so both sides agree about which set is live without
         // having to exchange two snapshots.
         val style = Prefs.normalizeTrioStyle(snapshot.trioStyle)
-        push { prefs ->
+        push(requireCommit) { prefs ->
             prefs.clear()
             for ((key, value) in current.all) {
                 when (value) {
@@ -1130,7 +1128,9 @@ class SettingsStore(val context: Context) {
         return newOrder.toIntArray()
     }
     /** Applies [block] to the framework's remote preferences, if connected. */
-    private fun push(block: (SharedPreferences.Editor) -> Unit) {
+    private fun push(block: (SharedPreferences.Editor) -> Unit) = push(false, block)
+
+    private fun push(requireCommit: Boolean, block: (SharedPreferences.Editor) -> Unit) {
         val bound = service
         if (bound == null) {
             // Not fatal: onServiceBind replays every value through
@@ -1140,9 +1140,12 @@ class SettingsStore(val context: Context) {
             return
         }
         runCatching {
-            bound.getRemotePreferences(Prefs.NAME).edit(commit = true) {
-                block(this)
-            }
-        }.onFailure { Log.e(Prefs.TAG, "cannot push settings to framework", it) }
+            val editor = bound.getRemotePreferences(Prefs.NAME).edit()
+            block(editor)
+            check(editor.commit()) { "Framework rejected settings" }
+        }.onFailure {
+            Log.e(Prefs.TAG, "cannot push settings to framework", it)
+            if (requireCommit) throw it
+        }
     }
 }

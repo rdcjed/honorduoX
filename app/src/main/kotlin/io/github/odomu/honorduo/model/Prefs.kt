@@ -284,7 +284,7 @@ object Prefs {
     const val KEY_STATUS_LEFT_ICON_SPACING = "status_left_icon_spacing"
     const val KEY_STATUS_RIGHT_ICON_SPACING = "status_icon_spacing"
     const val DEF_STATUS_ICON_SPACING = 0
-    const val MIN_STATUS_ICON_SPACING = -3
+    const val MIN_STATUS_ICON_SPACING = -5
     const val MAX_STATUS_ICON_SPACING = 8
     const val DEF_NETWORK_SPEED_SCALE = 100
     const val MIN_NETWORK_SPEED_SCALE = 60
@@ -1001,6 +1001,18 @@ object Prefs {
 
     const val STACK_STYLE_DOTS = 0
     const val STACK_STYLE_ROWS = 1
+    // Persisted IDs, independent of the order in the picker.
+    const val STACK_STYLE_MINT = 2
+    const val STACK_STYLE_SLANT = 3
+    const val STACK_STYLE_PEAK = 4
+    const val STACK_STYLE_PIXEL = 5
+    const val STACK_STYLE_STARS = 6
+    const val STACK_STYLE_ENERGY = 7
+    const val STACK_STYLE_PULSE = 8
+    const val STACK_STYLE_DIAMOND = 9
+
+    fun normalizeStackStyle(value: Int): Int =
+        if (value in STACK_STYLE_DOTS..STACK_STYLE_DIAMOND) value else DEF_STACK_STYLE
 
     /**
      * How the ring draws its two stacked signal rows.
