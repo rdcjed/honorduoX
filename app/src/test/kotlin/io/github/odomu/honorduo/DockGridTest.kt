@@ -114,6 +114,28 @@ class DockGridTest {
         }
     }
 
+    @Test fun fillingFifthSlotDoesNotDisplaceBottomRightIcon() {
+        val existing = (0..15).toSet() - 4
+        assertTrue(reuseDockVacancy(2, 16, existing.size))
+        assertEquals(emptyMap<Int, Int>(), dockRankMoves(16, existing, null, 4, emptySet()))
+        assertFalse(reuseDockVacancy(2, 15, 15))
+        assertFalse(reuseDockVacancy(1, 6, 5))
+    }
+
+    @Test fun everyVacancyAndDropTargetPreservesAllOtherIcons() {
+        for (slots in 2..16) {
+            val ranks = (0 until slots).toSet()
+            assertFalse(reuseDockVacancy(2, slots, slots))
+            for (hole in ranks) for (target in ranks) {
+                val existing = ranks - hole
+                assertTrue(reuseDockVacancy(2, slots, existing.size))
+                val moves = checkNotNull(dockRankMoves(slots, existing, null, target, emptySet()))
+                assertEquals(ranks - target, existing.map { moves[it] ?: it }.toSet())
+                assertEquals(kotlin.math.abs(hole - target), moves.size)
+            }
+        }
+    }
+
     @Test fun dockRankMoveShiftsOnlyTheIconsBetweenSourceAndTarget() {
         val all = (0..4).toSet()
         assertEquals(mapOf(2 to 1, 3 to 2), dockRankMoves(5, all, 1, 3, emptySet()))
@@ -146,6 +168,15 @@ class DockGridTest {
                 assertEquals(90f, out[1], 0.01f)
             }
         }
+    }
+
+    @Test fun denseRowsReduceSpacingBeforeShrinkingIcons() {
+        val full = DockGrid(16, 2, 1215f, 360f, 64f, 0f)
+        assertEquals(1215f / 8, full.cell, 0.01f)
+        val partial = DockGrid(12, 2, 1215f, 360f, 64f, 0f)
+        assertEquals(180f, partial.cell, 0.01f)
+        assertEquals(207f, partial.x(1) - partial.x(0), 0.01f)
+        assertEquals(full.cell, full.withCount(15).cell, 0.01f)
     }
 
     @Test fun horizontalGapStartsAtZeroWithoutSwitchingLayoutModes() {

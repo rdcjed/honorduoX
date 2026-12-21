@@ -249,7 +249,14 @@ internal object DockSlots {
             module.launcherHook(it).setId("honorduox-dock-end").intercept { chain ->
                 clearGuide()
                 val result = chain.proceed()
-                layouts.keys.toList().forEach { it.requestLayout() }
+                layouts.keys.toList().forEach { host ->
+                    host.requestLayout()
+                    // The stock drop animation can reset the child scale after layout.
+                    host.postDelayed({
+                        if (host.isAttachedToWindow && layouts.containsKey(host) && activePlan == null)
+                            host.requestLayout()
+                    }, 500L)
+                }
                 result
             }
         }
@@ -284,10 +291,24 @@ internal object DockSlots {
             }
         }
         if (dragClass != null && itemClass != null) {
+            val inserting = Refl.field(workspace, "mIsInsertIconToDock")
+                ?.takeIf { it.type == Boolean::class.javaPrimitiveType }
             Refl.method(workspace, "preprocessDragInsertToDock", dragClass, itemClass)?.let {
                 module.launcherHook(it).setId("honorduox-drag-check").intercept { chain ->
                     val result = chain.proceed()
                     if (result == null) clearGuide()
+                    // Native insertion iterates only to childCount, missing the last
+                    // icon after an interior hole. Let createArea use the gap instead.
+                    val host = result as? View
+                    val grid = host?.let { layouts[it]?.grid }
+                    if (grid?.lines == 2 && inserting?.getBoolean(chain.thisObject) == true) {
+                        val slots = countX?.invoke(host) as? Int
+                        val children = container?.invoke(host) as? ViewGroup
+                        if (slots != null && children != null &&
+                            reuseDockVacancy(grid.lines, slots, children.childCount)) {
+                            inserting.setBoolean(chain.thisObject, false)
+                        }
+                    }
                     val drag = chain.getArg(0)
                     if (DOCK_PROBE) recordProbe(1, "DOCK " + px?.get(drag) + "," + py?.get(drag) +
                         " hit=" + (result != null))
@@ -642,7 +663,12 @@ internal object DockSlots {
         return grid.iconScale(side)
     }
 
-    private class Transform(val x: Float, val y: Float) {
+    private class Transform(child: View) {
+        val x = child.scaleX
+        val y = child.scaleY
+        val explicitPivot = child.isPivotSet
+        val pivotX = child.pivotX
+        val pivotY = child.pivotY
         var dx = 0
         var dy = 0
     }
@@ -668,6 +694,10 @@ internal object DockSlots {
 
     private fun restoreChild(child: View) {
         val state = saved.remove(child) ?: return
+        if (state.explicitPivot) {
+            child.pivotX = state.pivotX
+            child.pivotY = state.pivotY
+        } else child.resetPivot()
         child.scaleX = state.x
         child.scaleY = state.y
         child.offsetLeftAndRight(-state.dx)
@@ -720,13 +750,16 @@ internal object DockSlots {
             if (rank !in 0 until p.grid.count) continue
             val base = saved.getOrPut(child) {
                 child.addOnAttachStateChangeListener(detach)
-                Transform(child.scaleX, child.scaleY)
+                Transform(child)
             }
             // A BubbleTextView includes a wide transparent touch target. Fit the
             // actual icon plus badge clearance, preserving its native size when possible.
             val scale = fitScale(child, p.grid, iconPixels(child, p.grid), child.width, child.height)
-            child.scaleX = base.x * scale
-            child.scaleY = base.y * scale
+            // The launcher may retain a workspace pivot and a transient drag
+            // scale. Neither belongs to the new Dock cell.
+            if (child.isPivotSet) child.resetPivot()
+            child.scaleX = scale
+            child.scaleY = scale
             val x = (p.left + p.grid.x(rank) - children.left - child.width / 2f).roundToInt()
             val y = (p.y(rank) - children.top - child.height / 2f).roundToInt()
             val dx = x - child.left

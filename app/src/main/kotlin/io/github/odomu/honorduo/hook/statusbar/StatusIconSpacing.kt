@@ -10,6 +10,8 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.ui.view.OutSignalView
+import io.github.odomu.honorduo.ui.view.StandaloneBatteryView
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.ceil
@@ -82,6 +84,7 @@ internal object StatusIconSpacing {
     private fun applyChildren(parent: ViewGroup, extra: Int, ids: ResourceIds, statusId: Int) {
         var previous: View? = null
         var previousGutters: Gutters? = null
+        val targetGap = (3f * parent.resources.displayMetrics.density).roundToInt()
         for (index in 0 until parent.childCount) {
             val view = parent.getChildAt(index)
             if (view.visibility != View.VISIBLE || widthOf(view) <= 0) {
@@ -93,7 +96,26 @@ internal object StatusIconSpacing {
             val afterStatus = statusId > 0 && before?.id == statusId
             val gutters = if (extra < 0 || afterStatus) nativeGutters(view, ids) else null
             val balance = afterStatus && gutters?.wifiOnly == true
-            if (before == null || (extra == 0 && !balance)) {
+            val afterWifi = statusId > 0 && previousGutters?.wifiOnly == true && gutters?.wifiOnly != true
+            // Normalize only the known adjacent pairs; native spacer and animation
+            // slots keep their existing rules when we cannot measure reliable ink.
+            val withinStatus = statusId > 0 && parent.id == statusId
+            val nfcBluetooth = withinStatus && before is ImageView && view is ImageView &&
+                StatusBarIconManager.isNfcIcon(before) && StatusBarIconManager.isBluetoothSpacingIcon(view)
+            val signalBattery = statusId > 0 && before is OutSignalView &&
+                (view is StandaloneBatteryView || (view.id > 0 && view.id == StatusBarIconManager.batteryId))
+            val opticalPair = nfcBluetooth || (balance && index + 1 < parent.childCount) ||
+                (afterWifi && view is OutSignalView) || signalBattery
+            if (before != null && opticalPair && applyOpticalPair(before, view, extra, parent)) {
+                previous = view
+                previousGutters = gutters
+                continue
+            }
+            val afterDnd = statusId > 0 && parent.id == statusId &&
+                before is ImageView && view is ImageView && StatusBarIconManager.isDoNotDisturbIcon(before)
+            val dndInk = if (afterDnd) iconGutters(before, ids, status = true) else null
+            val nextInk = if (afterDnd) iconGutters(view, ids, status = true) else null
+            if (before == null || (extra == 0 && !balance && !afterWifi && dndInk == null)) {
                 updateMargin(rightMargins, view, 0)
             } else {
                 // Reserve the actual scaled footprint. The scale manager already
@@ -101,16 +123,24 @@ internal object StatusIconSpacing {
                 // another arbitrary negative gap would overlap the next icon.
                 val previousWidth = widthOf(before)
                 val previousEnd = (before.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd ?: 0
-                val leading = if (balance && extra >= 0) nativeGutters(before, ids) else previousGutters
+                val leading = dndInk ?: if (balance && extra >= 0) nativeGutters(before, ids) else previousGutters
                 val beforeEndGutter = (leading?.end ?: 0) * before.scaleX
-                val afterStartGutter = (gutters?.start ?: 0) * view.scaleX
+                val afterStartGutter = (nextInk?.start ?: gutters?.start ?: 0) * view.scaleX
                 val minimum = ceil((visualEnd(before, previousWidth) - beforeEndGutter - previousWidth -
                     previousEnd - visualStart(view, widthOf(view)) - afterStartGutter - 0.001f).toDouble()).toInt()
                 // Balance transparent padding first, then apply the slider equally
                 // on both sides. The footprint limit still protects visible pixels.
-                val trim = if (balance && leading != null) {
-                    val excess = beforeEndGutter + (gutters.start - gutters.end) * view.scaleX
-                    excess.roundToInt().coerceAtLeast(0)
+                val trim = if (balance || afterWifi || dndInk != null) {
+                    val params = view.layoutParams as? ViewGroup.MarginLayoutParams
+                    val current = params?.marginStart ?: 0
+                    val previousMargin = rightMargins[view]
+                    val base = if (previousMargin?.applied == current) previousMargin.original else current
+                    val optical = excessGap(base, minimum, targetGap)
+                    if (balance && leading != null) {
+                        val excess = beforeEndGutter + (gutters.start - gutters.end) * view.scaleX
+                        // Preserve legacy symmetry for a standalone Wi-Fi at the end of the row.
+                        if (index + 1 == parent.childCount) excess.roundToInt().coerceAtLeast(0) else optical
+                    } else optical
                 } else 0
                 updateMargin(rightMargins, view, extra - trim, minimum)
             }
@@ -119,6 +149,69 @@ internal object StatusIconSpacing {
         }
     }
 
+
+    internal fun excessGap(base: Int, minimum: Int, target: Int): Int =
+        (base - minimum - target).coerceAtLeast(0)
+
+    private class PairInk(
+        val width: Int, val height: Int, val geometry: Any, val direction: Int, val gutters: Gutters?,
+    )
+    private val opticalInk = WeakHashMap<View, PairInk>()
+
+    private fun opticalGutters(view: View): Gutters? {
+        if (view.width !in 1..192 || view.height !in 1..160 ||
+            view.background != null || view.foreground != null) return null
+        val appearance = ModuleConfig.appearance()
+        val geometry = when (view) {
+            is OutSignalView -> listOf(appearance, view.type, view.type2, view.dots >= 0, view.activityRow)
+            is ImageView -> {
+                val drawable = view.drawable ?: return null
+                if (drawable is Animatable && drawable.isRunning) return null
+                // The drawable/state can change the outline, but not ordinary tint.
+                listOf(appearance, System.identityHashCode(drawable), drawable.level, drawable.state.contentHashCode())
+            }
+            else -> appearance
+        }
+        val last = opticalInk[view]
+        if (last != null && last.width == view.width && last.height == view.height &&
+            last.geometry == geometry && last.direction == view.layoutDirection) return last.gutters
+        // Avoid caching an incompletely measured or faded transition copy.
+        if (view.alpha < 1f || view.width != view.measuredWidth || view.height != view.measuredHeight ||
+            view.rotation != 0f || view.rotationY != 0f) return null
+        val bounds = measureInk(view, inOut = false, guard = 0)
+        val known = bounds?.takeUnless { it.empty }
+        if (known != null) opticalInk[view] = PairInk(view.width, view.height, geometry, view.layoutDirection, known)
+        return known
+    }
+
+    private fun applyOpticalPair(before: View, after: View, extra: Int, parent: ViewGroup): Boolean {
+        val first = opticalGutters(before) ?: return false
+        val second = opticalGutters(after) ?: return false
+        val lp = after.layoutParams as? ViewGroup.MarginLayoutParams ?: return false
+        val current = lp.marginStart
+        val recorded = rightMargins[after]
+        val base = if (recorded?.applied == current) recorded.original else current
+        val firstWidth = widthOf(before)
+        val endMargin = (before.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd ?: 0
+        // A whole-strip OLED transform does not alter the space between children.
+        val noGap = visualEnd(before, firstWidth) - first.end * before.scaleX - firstWidth - endMargin -
+            visualStart(after, widthOf(after)) - second.start * after.scaleX
+        val density = parent.resources.displayMetrics.density
+        // The Wi-Fi wrapper can reserve a traffic mark outside the fan; its
+        // transparent side must not count as another full visible interval.
+        val targetDp = when {
+            after is OutSignalView -> 2.75f
+            else -> 4.25f
+        }
+        val target = (targetDp * density).roundToInt()
+        val cap = (4f * density).roundToInt()
+        val correction = opticalCorrection(base - noGap, target, cap)
+        updateMargin(rightMargins, after, extra + correction, ceil(noGap + 2f).toInt())
+        return true
+    }
+
+    internal fun opticalCorrection(currentGap: Float, target: Int, cap: Int): Int =
+        (target - currentGap).roundToInt().coerceIn(-cap, cap)
 
     private data class Gutters(
         val start: Int = 0, val end: Int = 0, val empty: Boolean = false, val wifiOnly: Boolean = false,
@@ -144,7 +237,7 @@ internal object StatusIconSpacing {
     private var scratch: Scratch? = null
     private var measuring = false
 
-    private fun measureInk(view: ImageView, inOut: Boolean): Gutters? {
+    private fun measureInk(view: View, inOut: Boolean, guard: Int = 2): Gutters? {
         if (measuring) return null
         measuring = true
         try {
@@ -176,9 +269,9 @@ internal object StatusIconSpacing {
                 right = x
                 if (left <= 2 && right >= width - 3) break
             }
-            if (left > right) return Gutters(empty = inOut)
-            val l = (left - 2).coerceAtLeast(0)
-            val r = (width - 1 - right - 2).coerceAtLeast(0)
+            if (left > right) return if (guard == 0) null else Gutters(empty = inOut)
+            val l = (left - guard).coerceAtLeast(0)
+            val r = (width - 1 - right - guard).coerceAtLeast(0)
             return if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) Gutters(r, l) else Gutters(l, r)
         } catch (_: RuntimeException) {
             return null // Hardware-only drawables keep their full slot.

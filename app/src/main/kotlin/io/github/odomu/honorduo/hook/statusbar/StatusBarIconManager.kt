@@ -320,6 +320,19 @@ internal object StatusBarIconManager {
     }
 
     /** The slot of a `StatusBarIconView`, or null for anything else. */
+    internal fun isNfcIcon(view: View): Boolean = slotOf(view)?.let {
+        it == "nfc" || it.startsWith("nfc_")
+    } == true
+
+    internal fun isBluetoothSpacingIcon(view: View): Boolean = slotOf(view)?.let {
+        it == bluetoothSlot || it == "bluetooth" || (it.startsWith("bluetooth_") && it != BLUETOOTH_PENCIL_SLOT)
+    } == true
+
+    internal fun isDoNotDisturbIcon(view: View): Boolean = when (slotOf(view)) {
+        "zen", "dnd", "do_not_disturb", "not_disturb" -> true
+        else -> false
+    }
+
     private fun slotOf(view: View): String? {
         val cls = view.javaClass
         if (!cls.name.endsWith(STATUS_ICON_VIEW_SUFFIX)) return null

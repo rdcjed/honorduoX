@@ -45,6 +45,8 @@ import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.StatusState
+import io.github.odomu.honorduo.model.GroupHorizontalShift
+import io.github.odomu.honorduo.model.SharedSignalShift
 import io.github.odomu.honorduo.model.SignalActivity
 import io.github.odomu.honorduo.ui.render.GlyphInk
 import io.github.odomu.honorduo.ui.render.IconZones
@@ -75,6 +77,7 @@ internal object StatusBarRowManager {
     private val REGEX_FIVE = Regex("(?:five|5bars|5)_(\\d)")
     private val REGEX_SIGNAL = Regex("signal.*_(\\d)")
 
+    private val sharedSignalShift = SharedSignalShift(Prefs.BURN_IN_INTERVAL_MS)
     private val BURN_IN_CELLS = arrayOf(
         1 to 0, 1 to 1, 0 to 1, -1 to 1,
         -1 to 0, -1 to -1, 0 to -1, 1 to -1, 0 to 0,
@@ -336,6 +339,7 @@ internal object StatusBarRowManager {
             row.bar = null
         }
         if (!a.enabled) {
+            applySharedIconShift(row, enabled = false)
             SystemBarHook.updateNativeBatteryTint(row, 0)
             unmountGlyph(row)
             unmountOutViews(row)
@@ -350,6 +354,7 @@ internal object StatusBarRowManager {
         // module drew. Unmounting instead would reflow the row twice per pull-down,
         // which read as the bar blinking.
         if (suppressed) {
+            applySharedIconShift(row, enabled = false)
             SystemBarHook.updateNativeBatteryTint(row, 0)
             hideAll(row)
             StatusBarIconScale.restore(row.battery)
@@ -377,6 +382,7 @@ internal object StatusBarRowManager {
         StatusBarIconScale.applyGroups(row.row, row.container, a.statusIconScale)
         row.glyph?.let { StatusBarIconScale.apply(it, a.statusIconScale) }
         StatusIconSpacing.applyRight(row.container, a.statusRightIconSpacing)
+        applySharedIconShift(row, enabled = usesSharedIconShift(row, a))
         StatusIconSpacing.applyLeft(row.row, a.statusLeftIconSpacing, row.leftReadouts)
         refreshTint(row)
         val key = measureKey(a)
@@ -515,8 +521,6 @@ internal object StatusBarRowManager {
             }
         }
         row.signal = signal
-        // Keep the reference-style signal centered with the native Wi-Fi and battery.
-        if (a.screenshotSignal) signal.translationY = 0f
         signal.host = row.state
         val rowHeight = row.row.height
         val reading = row.signalLevels
@@ -1169,6 +1173,23 @@ internal object StatusBarRowManager {
         update(row.verticalBattery)
     }
 
+    private fun usesSharedIconShift(row: Row, a: StatusAppearance): Boolean =
+        a.enabled && !suppressed && a.antiBurnIn && a.screenshotSignal && inRow(row, row.signal) != null
+
+    private fun applySharedIconShift(row: Row, enabled: Boolean) {
+        val container = row.container
+        if (enabled && !row.rightGroupShiftActive) {
+            // Clear old per-icon offsets when switching styles. One transform
+            // now moves the whole right-hand strip without changing any layout.
+            resetIndividualBurnIn(row)
+        }
+        row.rightGroupShiftActive = enabled
+        val shift = if (enabled) sharedSignalShift.offset * container.resources.displayMetrics.density else 0f
+        val current = container.translationX
+        val target = row.rightGroupShift.update(current, shift)
+        if (target != current) container.translationX = target
+    }
+
     private fun applyBurnInStep(row: Row) {
         val cell = BURN_IN_CELLS[row.burnInIndex % BURN_IN_CELLS.size]
         row.burnInIndex++
@@ -1176,6 +1197,17 @@ internal object StatusBarRowManager {
         val step = 1f * density
         val views = listOfNotNull(row.glyph, row.signal, row.type, row.perf, row.fps)
         val p = row.container
+        val appearance = ModuleConfig.appearance()
+        if (usesSharedIconShift(row, appearance)) {
+            if (sharedSignalShift.advance(android.os.SystemClock.uptimeMillis())) {
+                for (host in snapshot()) {
+                    applySharedIconShift(host, enabled = usesSharedIconShift(host, appearance))
+                    if (host.lastAvoidBound > 0) applyCapsuleVisibility(host, host.lastAvoidBound)
+                }
+            }
+            return
+        }
+        applySharedIconShift(row, enabled = false)
         for (v in views) {
             if (v.parent !== p) continue
             var dx = cell.first * step
@@ -1189,14 +1221,17 @@ internal object StatusBarRowManager {
                 dy = if (minY > maxY) 0f else dy.coerceIn(minY, maxY)
             }
             v.translationX = dx
-            // The custom signal shares its visual baseline with native icons; moving it
-            // vertically makes the three drift apart. Horizontal burn-in movement stays.
-            v.translationY = if (v === row.signal && ModuleConfig.appearance().screenshotSignal) 0f else dy
+            v.translationY = dy
         }
         if (row.lastAvoidBound > 0) applyCapsuleVisibility(row, row.lastAvoidBound)
     }
 
     fun resetBurnIn(row: Row) {
+        applySharedIconShift(row, enabled = false)
+        resetIndividualBurnIn(row)
+    }
+
+    private fun resetIndividualBurnIn(row: Row) {
         val views = listOfNotNull(row.glyph, row.signal, row.type, row.perf, row.fps)
         for (v in views) {
             if (v.parent === row.container) {
@@ -1413,8 +1448,10 @@ internal object StatusBarRowManager {
         var layoutListener: View.OnLayoutChangeListener? = null
         var windowVisibilityListener: ViewTreeObserver.OnWindowVisibilityChangeListener? = null
         var observer: WeakReference<ViewTreeObserver>? = null
+        var rightGroupShiftActive = false
+        val rightGroupShift = GroupHorizontalShift()
         private var burnInPosted = false
-        private fun canShift(a: StatusAppearance) = a.antiBurnIn && !suppressed &&
+        private fun canShift(a: StatusAppearance) = a.enabled && a.antiBurnIn && !suppressed &&
             ScreenStateTracker.isScreenOn && BarVisibility.shown
 
         private val burnInTask = Runnable {
@@ -1428,6 +1465,7 @@ internal object StatusBarRowManager {
         fun updateBurnIn(a: StatusAppearance) {
             if (!canShift(a)) {
                 cancelBurnIn()
+                if (!a.antiBurnIn) sharedSignalShift.reset()
                 if (!a.antiBurnIn && burnInIndex != 0) {
                     resetBurnIn(this)
                     burnInIndex = 0

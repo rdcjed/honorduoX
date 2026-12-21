@@ -14,11 +14,13 @@ import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.ImageView
 import androidx.core.graphics.ColorUtils
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.hook.core.SystemUiHook
+import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.ModuleConfig
@@ -49,6 +51,7 @@ internal data class NotificationGrid(val size: Int, val columns: Int, val rows: 
 /** Keep SystemUI's actual notification collection, grouping and accessibility views intact. */
 internal object NotificationDecor {
     private val layers = WeakHashMap<ViewGroup, Layer>()
+    private val handoffs = WeakHashMap<ViewGroup, Handoff>()
     private var suppressed = false
     private var current = DecorSettings.Default
     fun install(module: XposedModule, cl: ClassLoader): Int {
@@ -57,7 +60,7 @@ internal object NotificationDecor {
         current = ModuleConfig.appearance().decor
         var count = SystemUiHook.hook(module, Refl.methodNamed(container, "onLayout", 5), "honorduox-notification-layout") { chain ->
             val result = chain.proceed()
-            (chain.thisObject as? ViewGroup)?.let { refresh(it) }
+            (chain.thisObject as? ViewGroup)?.let(::observeHome)
             result
         }
         for ((method, arity) in listOf("updateDrawable" to 1, "onDarkChanged" to 3, "setNotification" to 2)) {
@@ -79,13 +82,105 @@ internal object NotificationDecor {
         current = d
         suppressed = hidden
         if (hidden || !d.on(Decor.TwoRows) && !d.on(Decor.Colored)) {
+            handoffs.keys.toList().forEach { handoffs.remove(it)?.remove(it) }
             layers.keys.toList().forEach { layers.remove(it)?.remove(it) }
             return
         }
         for (row in StatusBarRowManager.snapshot()) {
             val contents = StatusBarIconManager.contentsOf(row.row) ?: continue
             val id = Refl.resId(contents.resources, "notificationIcons")
-            if (id != 0) (contents.findViewById<View>(id) as? ViewGroup)?.let { refresh(it) }
+            if (id != 0) (contents.findViewById<View>(id) as? ViewGroup)?.let(::observeHome)
+        }
+    }
+
+    // On return from the control center the host can expose its native row via a
+    // visibility/clip change without another notification onLayout. Reconcile the
+    // home row before the compositor can display a native-single-row frame.
+    private fun observeHome(host: ViewGroup) {
+        val d = current
+        if (!suppressed && (d.on(Decor.TwoRows) || d.on(Decor.Colored)) && host.isAttachedToWindow) {
+            val area = host.parent as? ViewGroup
+            if (area?.javaClass?.name?.endsWith(".StatusBarNotificationView") == true && isManagedStatusBar(area)) {
+                handoffs.getOrPut(host) { Handoff(host, area) }
+            }
+        }
+        refresh(host)
+    }
+
+    private fun isManagedStatusBar(area: View): Boolean {
+        var node: View? = area
+        while (node != null) {
+            val name = node.javaClass.name
+            if (name.endsWith("KeyguardStatusBarView")) return false
+            if (name.endsWith("PhoneStatusBarView")) return true
+            // MagicOS displays a separate status-bar tree while the panel closes.
+            // If only the phone tree is decorated, that overlay exposes native single-row icons.
+            if (name.endsWith(".HnOverlayStatusBarView")) return !ScopeTracker.lockscreenActive
+            node = node.parent as? View
+        }
+        return false
+    }
+
+    private class Handoff(host: ViewGroup, area: ViewGroup) :
+        ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+        private val view = WeakReference(host)
+        private val parent = WeakReference(area)
+        private var observer: ViewTreeObserver? = host.viewTreeObserver
+
+        init {
+            observer?.addOnPreDrawListener(this)
+            host.addOnAttachStateChangeListener(this)
+        }
+
+        override fun onPreDraw(): Boolean {
+            val host = view.get() ?: return true
+            val area = parent.get() ?: return true
+            if (host.parent !== area || (ScopeTracker.lockscreenActive && !isManagedStatusBar(area))) {
+                handoffs.remove(host)?.remove(host)
+                layers.remove(host)?.remove(host)
+                return true
+            }
+            if (!host.isShown || area.width <= 0 || area.height <= 0 || host.childCount == 0) return true
+            val layer = layers[host]
+            if (layer == null) refresh(host)
+            else layer.keepNativeClipped(host)
+            return true
+        }
+
+        fun remove(host: ViewGroup) {
+            val original = observer
+            if (original?.isAlive == true) original.removeOnPreDrawListener(this)
+            else if (host.viewTreeObserver.isAlive) host.viewTreeObserver.removeOnPreDrawListener(this)
+            observer = null
+            host.removeOnAttachStateChangeListener(this)
+        }
+
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) {
+            if (v is ViewGroup) handoffs.remove(v)?.remove(v)
+        }
+    }
+
+    /** Keep the vendor's last clip, but never paint its single row over our overlay. */
+    internal class NativeClip {
+        private val tmp = Rect()
+        private val empty = Rect()
+        private var original: Rect? = null
+        private var owned = false
+
+        fun hide(host: View) {
+            val hasClip = host.getClipBounds(tmp)
+            if (owned && hasClip && tmp.isEmpty) return
+            original = if (hasClip) Rect(tmp) else null
+            owned = true
+            if (!hasClip || !tmp.isEmpty) host.clipBounds = empty
+        }
+
+        fun restore(host: View) {
+            // If the vendor has already supplied a new clip, don't roll it back.
+            if (owned && host.getClipBounds(tmp) && tmp.isEmpty) host.clipBounds = original
+            owned = false
+            original = null
         }
     }
 
@@ -98,11 +193,7 @@ internal object NotificationDecor {
         val area = host.parent as? ViewGroup ?: return
         if (!area.javaClass.name.endsWith(".StatusBarNotificationView")) return
         runCatching {
-            var ancestor: View? = area
-            while (ancestor != null && !ancestor.javaClass.name.endsWith("PhoneStatusBarView")) {
-                ancestor = ancestor.parent as? View
-            }
-            if (ancestor == null || area.width <= 0 || area.height <= 0) {
+            if (!isManagedStatusBar(area) || area.width <= 0 || area.height <= 0) {
                 layers.remove(host)?.remove(host)
                 return
             }
@@ -168,7 +259,7 @@ internal object NotificationDecor {
 
     internal class Layer(host: ViewGroup, area: ViewGroup) : Drawable(), View.OnAttachStateChangeListener {
         private val owner = WeakReference(area)
-        private val originalClip = host.clipBounds
+        private val nativeClip = NativeClip()
         private val icons = ArrayList<WeakReference<ImageView>>()
         private val colors = ArrayList<Drawable?>()
         private val backgrounds = ArrayList<Int>()
@@ -290,11 +381,15 @@ internal object NotificationDecor {
             if (!added) {
                 area.overlay.add(this)
                 host.addOnAttachStateChangeListener(this)
-                host.clipBounds = Rect()
                 added = true
             }
+            keepNativeClipped(host)
             invalidateSelf()
             return true
+        }
+
+        fun keepNativeClipped(host: ViewGroup) {
+            if (added) nativeClip.hide(host)
         }
 
         override fun draw(canvas: Canvas) {
@@ -344,7 +439,7 @@ internal object NotificationDecor {
             capsule?.get()?.removeOnLayoutChangeListener(capsuleLayout)
             capsule = null
             owner.get()?.overlay?.remove(this)
-            if (added) view.clipBounds = originalClip
+            if (added) nativeClip.restore(view)
             added = false
         }
         override fun onViewAttachedToWindow(v: View) = Unit

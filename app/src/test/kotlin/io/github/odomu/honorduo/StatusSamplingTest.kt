@@ -316,7 +316,7 @@ class StatusSamplingTest {
     }
 
     @Test
-    fun capsuleLayoutsPreserveActualSignalOffsetUntilProtectionIsDisabled() {
+    fun capsuleLayoutsPreserveSharedGroupOffsetUntilProtectionIsDisabled() {
         setConfig { enabled = true; antiBurnIn = true; screenshotSignal = true }
         val host = object : android.widget.LinearLayout(RuntimeEnvironment.getApplication()) {
             override fun isShown() = true
@@ -325,24 +325,32 @@ class StatusSamplingTest {
         val signal = io.github.odomu.honorduo.ui.view.OutSignalView(host.context)
         host.addView(signal)
         row.signal = signal
+        @Suppress("UNCHECKED_CAST")
+        val rows = privateField(StatusBarRowManager::class.java, "ROWS") as MutableList<StatusBarRowManager.Row>
+        rows.add(row)
         try {
             BarVisibility.update(true)
             row.updateBurnIn(ModuleConfig.appearance())
             shadowOf(Looper.getMainLooper()).idleFor(Prefs.BURN_IN_INTERVAL_MS, TimeUnit.MILLISECONDS)
             val step = host.resources.displayMetrics.density
-            assertEquals(step, signal.translationX, 0f)
+            assertEquals(step, host.translationX, 0f)
+            assertEquals(0f, signal.translationX, 0f)
             repeat(20) { StatusBarRowManager.applyCapsuleVisibility(row, 0) }
-            assertEquals(step, signal.translationX, 0f)
+            assertEquals(step, host.translationX, 0f)
+            assertEquals(0f, signal.translationX, 0f)
             StatusBarRowManager.applyCapsuleVisibility(row, 100)
             assertEquals(0f, signal.alpha, 0f)
             StatusBarRowManager.applyCapsuleVisibility(row, 0)
             assertEquals(1f, signal.alpha, 0f)
-            assertEquals(step, signal.translationX, 0f)
+            assertEquals(step, host.translationX, 0f)
+            assertEquals(0f, signal.translationX, 0f)
             assertEquals(0f, signal.translationY, 0f)
             setConfig { antiBurnIn = false }
             row.updateBurnIn(ModuleConfig.appearance())
             assertEquals(0f, signal.translationX, 0f)
+            assertEquals(0f, host.translationX, 0f)
         } finally {
+            rows.remove(row)
             row.cancelBurnIn()
         }
     }

@@ -395,7 +395,11 @@ class StatusIconSpacingTest {
         val wifiId = android.R.id.icon
         val resources = object : Resources(base.assets, base.displayMetrics, base.configuration) {
             override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int =
-                if (name == "wifi_signal") wifiId else 0
+                when (name) {
+                    "wifi_signal" -> wifiId
+                    "statusIcons" -> android.R.id.content
+                    else -> 0
+                }
         }
         val wrapped = object : ContextWrapper(context) {
             override fun getResources(): Resources = resources
@@ -419,8 +423,8 @@ class StatusIconSpacingTest {
         root.addView(bt, LinearLayout.LayoutParams(20, 20))
         root.addView(wifi, LinearLayout.LayoutParams(40, 20))
         root.addView(signal, LinearLayout.LayoutParams(20, 20))
-        fun layout(spacing: Int) {
-            StatusIconSpacing.applyRight(root, spacing)
+        fun layout(spacing: Int, balance: Boolean = true) {
+            StatusIconSpacing.applyRight(root, spacing, balanceWifi = balance)
             root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, 300, 20)
@@ -429,9 +433,12 @@ class StatusIconSpacingTest {
             layout(0)
             assertEquals(20, wifi.left)
             assertEquals(60, signal.left)
-            repeat(3) { layout(-3) }
+            repeat(3) { layout(-3, balance = false) }
             assertEquals(17, wifi.left)
             assertEquals(54, signal.left)
+            repeat(3) { layout(-3) }
+            // Optical balancing trims another pixel, retaining the 2px ink guard.
+            assertEquals(2, signal.left - (wifi.left + 34))
             repeat(3) { layout(-12) }
             assertEquals(16, wifi.left) // Keep 2px by the visible pixels on each side.
             assertEquals(52, signal.left)

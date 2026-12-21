@@ -48,6 +48,10 @@ internal class DockDropPlan(initialRank: Int) {
     }
 }
 
+// A native insertion grows a packed row and shifts its suffix. Reuse holes first.
+internal fun reuseDockVacancy(lines: Int, slots: Int, children: Int): Boolean =
+    lines == 2 && slots in 2..16 && children in 0 until slots
+
 /** Move the gap to the target by shifting the intervening icons one rank. */
 internal fun dockRankMoves(
     capacity: Int, occupied: Set<Int>, source: Int?, target: Int, immovable: Set<Int>,
@@ -86,8 +90,14 @@ internal class DockGrid(
 ) {
     val lines = rows.coerceIn(1, count.coerceAtLeast(1))
     private val columns = (count + lines - 1) / lines
-    private val dx = gapX.coerceIn(0f, width / (2 * columns.coerceAtLeast(1)))
+
     private val dy = gapY.coerceIn(0f, height / (2 * lines))
+    // Spend spare width on spacing only after reserving a full-height cell.
+    // Dense rows already have clearance inside each cell for badges.
+    private val dx = if (columns <= 1) 0f else {
+        val spare = width - columns * ((height - dy) / lines)
+        gapX.coerceIn(0f, maxOf(0f, spare / (columns - 1)))
+    }
     val cell = minOf((width - dx * (columns - 1)) / columns.coerceAtLeast(1),
         (height - dy * (lines - 1)) / lines)
     private val stepX = cell + dx
