@@ -1,4 +1,4 @@
-﻿package io.github.odomu.honorduo.ui.screen
+package io.github.odomu.honorduo.ui.screen
 
 import android.content.Context
 import android.os.Build
@@ -60,6 +60,7 @@ import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
 import io.github.odomu.honorduo.ui.control.DecorControls
 import io.github.odomu.honorduo.ui.component.SettingTile
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
+import io.github.odomu.honorduo.ui.component.SmartCapsuleThemePicker
 import io.github.odomu.honorduo.ui.component.isDarkTheme
 import io.github.odomu.honorduo.ui.control.ContentControl
 import io.github.odomu.honorduo.ui.control.ContentControlRow
@@ -356,11 +357,39 @@ internal fun LazyListScope.appearanceSettingsTab(
         ContentControl.AntiBurnIn, ContentControl.EffectiveScope,
         ContentControl.CapsuleNoScale, ContentControl.Enabled,
     )
+    val capsuleTitles = setOf(R.string.smart_capsule_width_title, R.string.smart_capsule_height_title)
     settingsGroupTitle(R.string.settings_appearance_size)
     item(key = "appearance-size") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Column {
-                slidersForEditor(SettingsPart.Appearance).filter { it.enabled(appearance) }.forEach { slider ->
+                slidersForEditor(SettingsPart.Appearance).filter { it.enabled(appearance) && it.titleRes(appearance) !in capsuleTitles }.forEach { slider ->
+                    SliderRow(slider, settings, update)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 48.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        for (bound in listOf(slider.min, slider.maxFor(appearance))) {
+                            Text(
+                                text = "$bound${slider.suffix.orEmpty()}",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    settingsGroupTitle(R.string.smart_capsule_settings_title)
+    item(key = "appearance-smart-capsule-theme") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            SmartCapsuleThemePicker(settings) { value -> update { it.setSmartCapsuleTheme(value) } }
+        }
+    }
+    item(key = "appearance-smart-capsule-size") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Column {
+                slidersForEditor(SettingsPart.Appearance).filter { it.enabled(appearance) && it.titleRes(appearance) in capsuleTitles }.forEach { slider ->
                     SliderRow(slider, settings, update)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 48.dp, bottom = 8.dp),

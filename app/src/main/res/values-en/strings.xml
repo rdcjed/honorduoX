@@ -939,4 +939,21 @@
     <string name="battery_style_classic_vertical">Classic vertical</string>
     <string name="battery_style_default_hint">Only affects the standalone battery icon. System default keeps the native icon; combined layouts keep their own appearance.</string>
     <string name="battery_style_hint">Only affects the standalone battery icon. Combined layouts keep their own appearance.</string>
+    <string name="smart_capsule_width_title">Smart capsule width (experimental)</string>
+    <string name="smart_capsule_width_summary">Adjust compact capsule content width. Zero uses system defaults; reopen the capsule if the change is not immediate.</string>
+    <string name="smart_capsule_height_title">Smart capsule height (experimental)</string>
+    <string name="smart_capsule_height_summary">Adjust padding around the camera cutout without shrinking the cutout; reopen the capsule if the change is not immediate.</string>
+    <string name="smart_capsule_settings_title">Smart capsule settings</string>
+    <string name="smart_capsule_theme_title">Smart capsule style</string>
+    <string name="smart_capsule_theme_system">System default</string>
+    <string name="smart_capsule_theme_c13">Aurora square</string>
+    <string name="smart_capsule_theme_c14">Mecha bevel</string>
+    <string name="smart_capsule_theme_c15">Butterfly wings</string>
+    <string name="smart_capsule_theme_c16">Twin planets</string>
+    <string name="smart_capsule_theme_c17">Droplet wings</string>
+    <string name="smart_capsule_theme_c18">Prism flow</string>
+    <string name="smart_capsule_theme_note">Changes the compact capsule shape and gradient without replacing system content or interactions. Adapts to the real cutout; special capsules may retain their native appearance.</string>
+    <string name="smart_capsule_theme_c21">Cloud rainbow</string>
+    <string name="smart_capsule_theme_c24">Diamond core</string>
+    <string name="smart_capsule_theme_c20">Origami wings</string>
 </resources>

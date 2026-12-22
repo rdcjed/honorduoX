@@ -311,6 +311,9 @@ class StatusAppearance(c: ModuleSettings) {
 
     /** Disables status bar scaling when a live capsule message is docked. */
     @JvmField val capsuleNoScale: Boolean = enabled && c.capsuleNoScale
+    @JvmField val smartCapsuleTheme: Int = if (enabled) Prefs.normalizeSmartCapsuleTheme(c.smartCapsuleTheme) else 0
+    @JvmField val smartCapsuleHeightOffset: Int = if (enabled) c.smartCapsuleHeightOffset else 0
+    @JvmField val smartCapsuleWidthOffset: Int = if (enabled) c.smartCapsuleWidthOffset else 0
     /** Long press on the control center volume slider opens the audio output picker. */
     @JvmField val ccSliderLongPress: Boolean = enabled && c.ccSliderLongPress
     @JvmField val shadeHideChargeNotif: Boolean = enabled && c.shadeHideChargeNotif

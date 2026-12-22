@@ -87,7 +87,7 @@ internal object StatusBarHeightHook {
 
     fun onConfigChanged(appearance: StatusAppearance) {
         val target = bindings ?: return
-        val next = appearance.statusBarHeightOffset
+        val next = appearance.statusBarHeightOffset + SmartCapsuleSizeHook.extraStatusBarHeightDp()
         if (next == offsetDp) return
         offsetDp = next
         for (window in windows.keys.toList()) {

@@ -1123,6 +1123,21 @@ object Prefs {
     /** Disables status bar scaling when a live capsule message is docked. */
     const val KEY_CAPSULE_NO_SCALE = "capsule_no_scale"
     const val DEF_CAPSULE_NO_SCALE = false
+    const val KEY_SMART_CAPSULE_WIDTH_OFFSET = "smart_capsule_width_offset"
+    const val KEY_SMART_CAPSULE_HEIGHT_OFFSET = "smart_capsule_height_offset"
+    const val DEF_SMART_CAPSULE_OFFSET = 0
+    const val KEY_SMART_CAPSULE_THEME = "smart_capsule_theme"
+    const val SMART_CAPSULE_THEME_SYSTEM = 0
+    val SMART_CAPSULE_THEME_IDS = listOf(0, 13, 14, 15, 21, 17, 18, 24, 20)
+    fun normalizeSmartCapsuleTheme(value: Int): Int = when (value) {
+        16 -> 21 // replace the retired twin-planets theme with cloud gradient
+        in SMART_CAPSULE_THEME_IDS -> value
+        else -> SMART_CAPSULE_THEME_SYSTEM
+    }
+    const val MIN_SMART_CAPSULE_WIDTH_OFFSET = -20
+    const val MAX_SMART_CAPSULE_WIDTH_OFFSET = 20
+    const val MIN_SMART_CAPSULE_HEIGHT_OFFSET = -10
+    const val MAX_SMART_CAPSULE_HEIGHT_OFFSET = 10
     const val KEY_HIDE_HD_VOLTE = "hide_hd_volte"
     const val DEF_HIDE_HD_VOLTE = false
     const val KEY_HIDE_HD_VOWIFI = "hide_hd_vowifi"

@@ -935,4 +935,21 @@
     <string name="battery_style_classic_vertical">经典竖版</string>
     <string name="battery_style_default_hint">仅改变独立电池图标。系统默认图标沿用系统外观，三合一保留自己的样式。</string>
     <string name="battery_style_hint">仅改变独立电池图标。开启三合一时保留其原有外观。</string>
+    <string name="smart_capsule_width_title">智慧胶囊宽度（实验）</string>
+    <string name="smart_capsule_width_summary">调整折叠胶囊内容区宽度，0 为系统默认；未立即生效时请收起胶囊后重新开启。</string>
+    <string name="smart_capsule_height_title">智慧胶囊高度（实验）</string>
+    <string name="smart_capsule_height_summary">微调摄像头上下留白，不缩小实际开孔；未立即生效时请收起胶囊后重新开启。</string>
+    <string name="smart_capsule_settings_title">智慧胶囊设置</string>
+    <string name="smart_capsule_theme_title">智慧胶囊样式</string>
+    <string name="smart_capsule_theme_system">系统默认</string>
+    <string name="smart_capsule_theme_c13">方圆极光</string>
+    <string name="smart_capsule_theme_c14">机甲切角</string>
+    <string name="smart_capsule_theme_c15">蝴蝶双翼</string>
+    <string name="smart_capsule_theme_c16">星球双泡</string>
+    <string name="smart_capsule_theme_c17">水滴飞翼</string>
+    <string name="smart_capsule_theme_c18">棱镜流线</string>
+    <string name="smart_capsule_theme_note">渐变轮廓仅改变常驻胶囊外观，保留系统内容与交互。异形会自动避让真实摄像头开孔，部分特殊胶囊跟随系统。</string>
+    <string name="smart_capsule_theme_c21">云朵幻彩</string>
+    <string name="smart_capsule_theme_c24">钻石星核</string>
+    <string name="smart_capsule_theme_c20">折纸锐翼</string>
 </resources>

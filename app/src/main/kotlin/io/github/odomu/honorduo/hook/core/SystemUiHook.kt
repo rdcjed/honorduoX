@@ -75,6 +75,8 @@ internal object SystemUiHook {
         hooked += ControlCenterHook.install(module, cl)
         hooked += BtBatteryHook.install(module, cl)
         hooked += CapsuleScaleHook.install(module, cl)
+        hooked += SmartCapsuleSizeHook.install(module, cl)
+        hooked += SmartCapsuleThemeHook.install(module, cl)
         hooked += NativeSignalTweakHook.install(module, cl)
         hooked += NetworkSpeedHook.install(module, cl)
         log(
@@ -93,6 +95,8 @@ internal object SystemUiHook {
             log(LOG_INFO, "config changed, rows=${StatusBarRowManager.rowsCount()} enabled=${a.glyph} style=${a.style}")
         }
         StatusBarHeightHook.onConfigChanged(a)
+        SmartCapsuleSizeHook.onConfigChanged()
+        SmartCapsuleThemeHook.onConfigChanged()
         StatusBarRowManager.syncAll(a)
         StatusBarIconManager.applyIconVisibility(a)
         NetworkSpeedHook.updateConfig()

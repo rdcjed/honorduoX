@@ -417,6 +417,9 @@ class ModuleSettings {
 
     /** Disables status bar scaling when a live capsule message is docked. */
     @JvmField var capsuleNoScale = Prefs.DEF_CAPSULE_NO_SCALE
+    @JvmField var smartCapsuleTheme = Prefs.SMART_CAPSULE_THEME_SYSTEM
+    @JvmField var smartCapsuleHeightOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
+    @JvmField var smartCapsuleWidthOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
     @JvmField var hideHdVolte = Prefs.DEF_HIDE_HD_VOLTE
     @JvmField var hideHdVowifi = Prefs.DEF_HIDE_HD_VOWIFI
     @JvmField var ccSliderLongPress = Prefs.DEF_CC_SLIDER_LONG_PRESS
@@ -588,6 +591,9 @@ class ModuleSettings {
             shadeWeatherStyle = Prefs.DEF_SHADE_WEATHER_STYLE
             effectiveScope = Prefs.DEF_EFFECTIVE_SCOPE
             capsuleNoScale = Prefs.DEF_CAPSULE_NO_SCALE
+            smartCapsuleTheme = Prefs.SMART_CAPSULE_THEME_SYSTEM
+            smartCapsuleHeightOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
+            smartCapsuleWidthOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
             hideHdVolte = Prefs.DEF_HIDE_HD_VOLTE
             hideHdVowifi = Prefs.DEF_HIDE_HD_VOWIFI
             ccSliderLongPress = Prefs.DEF_CC_SLIDER_LONG_PRESS
@@ -853,6 +859,9 @@ class ModuleSettings {
                 p.getInt(Prefs.KEY_EFFECTIVE_SCOPE, Prefs.DEF_EFFECTIVE_SCOPE),
             )
             s.capsuleNoScale = p.getBoolean(Prefs.KEY_CAPSULE_NO_SCALE, Prefs.DEF_CAPSULE_NO_SCALE)
+            s.smartCapsuleTheme = Prefs.normalizeSmartCapsuleTheme(p.getInt(Prefs.KEY_SMART_CAPSULE_THEME, 0))
+            s.smartCapsuleHeightOffset = p.getInt(Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.MAX_SMART_CAPSULE_HEIGHT_OFFSET)
+            s.smartCapsuleWidthOffset = p.getInt(Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_WIDTH_OFFSET, Prefs.MAX_SMART_CAPSULE_WIDTH_OFFSET)
             s.hideHdVolte = p.getBoolean(Prefs.KEY_HIDE_HD_VOLTE, Prefs.DEF_HIDE_HD_VOLTE)
             s.hideHdVowifi = p.getBoolean(Prefs.KEY_HIDE_HD_VOWIFI, Prefs.DEF_HIDE_HD_VOWIFI)
             s.ccSliderLongPress = p.getBoolean(Prefs.KEY_CC_SLIDER_LONG_PRESS, Prefs.DEF_CC_SLIDER_LONG_PRESS)
@@ -1235,6 +1244,9 @@ class ModuleSettings {
                 bundle.getInt(Prefs.KEY_EFFECTIVE_SCOPE, Prefs.DEF_EFFECTIVE_SCOPE),
             )
             s.capsuleNoScale = bundle.getBoolean(Prefs.KEY_CAPSULE_NO_SCALE, Prefs.DEF_CAPSULE_NO_SCALE)
+            s.smartCapsuleTheme = Prefs.normalizeSmartCapsuleTheme(bundle.getInt(Prefs.KEY_SMART_CAPSULE_THEME, 0))
+            s.smartCapsuleHeightOffset = bundle.getInt(Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.MAX_SMART_CAPSULE_HEIGHT_OFFSET)
+            s.smartCapsuleWidthOffset = bundle.getInt(Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_WIDTH_OFFSET, Prefs.MAX_SMART_CAPSULE_WIDTH_OFFSET)
             s.hideHdVolte = bundle.getBoolean(Prefs.KEY_HIDE_HD_VOLTE, Prefs.DEF_HIDE_HD_VOLTE)
             s.hideHdVowifi = bundle.getBoolean(Prefs.KEY_HIDE_HD_VOWIFI, Prefs.DEF_HIDE_HD_VOWIFI)
             s.ccSliderLongPress = bundle.getBoolean(Prefs.KEY_CC_SLIDER_LONG_PRESS, Prefs.DEF_CC_SLIDER_LONG_PRESS)
@@ -1733,6 +1745,9 @@ class ModuleSettings {
         s.shadeWeatherClick = shadeWeatherClick
         s.effectiveScope = effectiveScope
         s.capsuleNoScale = capsuleNoScale
+        s.smartCapsuleTheme = smartCapsuleTheme
+        s.smartCapsuleHeightOffset = smartCapsuleHeightOffset
+        s.smartCapsuleWidthOffset = smartCapsuleWidthOffset
         s.hideHdVolte = hideHdVolte
         s.hideHdVowifi = hideHdVowifi
         s.ccSliderLongPress = ccSliderLongPress
@@ -1947,6 +1962,9 @@ class ModuleSettings {
             Prefs.KEY_SHADE_WEATHER_CLICK -> shadeWeatherClick = src.shadeWeatherClick
             Prefs.KEY_EFFECTIVE_SCOPE -> effectiveScope = src.effectiveScope
             Prefs.KEY_CAPSULE_NO_SCALE -> capsuleNoScale = src.capsuleNoScale
+            Prefs.KEY_SMART_CAPSULE_THEME -> smartCapsuleTheme = src.smartCapsuleTheme
+            Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET -> smartCapsuleHeightOffset = src.smartCapsuleHeightOffset
+            Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET -> smartCapsuleWidthOffset = src.smartCapsuleWidthOffset
             Prefs.KEY_HIDE_HD_VOLTE -> hideHdVolte = src.hideHdVolte
             Prefs.KEY_HIDE_HD_VOWIFI -> hideHdVowifi = src.hideHdVowifi
             Prefs.KEY_CC_SLIDER_LONG_PRESS -> ccSliderLongPress = src.ccSliderLongPress
@@ -2130,6 +2148,9 @@ class ModuleSettings {
         putInt(Prefs.KEY_SHADE_WEATHER_CLICK, shadeWeatherClick)
         putInt(Prefs.KEY_EFFECTIVE_SCOPE, effectiveScope)
         putBoolean(Prefs.KEY_CAPSULE_NO_SCALE, capsuleNoScale)
+        putInt(Prefs.KEY_SMART_CAPSULE_THEME, smartCapsuleTheme)
+        putInt(Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET, smartCapsuleHeightOffset)
+        putInt(Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET, smartCapsuleWidthOffset)
         putBoolean(Prefs.KEY_HIDE_HD_VOLTE, hideHdVolte)
         putBoolean(Prefs.KEY_HIDE_HD_VOWIFI, hideHdVowifi)
         putBoolean(Prefs.KEY_CC_SLIDER_LONG_PRESS, ccSliderLongPress)
@@ -2284,6 +2305,9 @@ class ModuleSettings {
             // snapshot compares equal after a write and Compose skips the recomposition.
             shadeWeatherPosition == other.shadeWeatherPosition && shadeWeatherClick == other.shadeWeatherClick &&
             effectiveScope == other.effectiveScope && capsuleNoScale == other.capsuleNoScale &&
+            smartCapsuleTheme == other.smartCapsuleTheme &&
+            smartCapsuleHeightOffset == other.smartCapsuleHeightOffset &&
+            smartCapsuleWidthOffset == other.smartCapsuleWidthOffset &&
             hideHdVolte == other.hideHdVolte && hideHdVowifi == other.hideHdVowifi &&
             ccSliderLongPress == other.ccSliderLongPress &&
             btBatteryMode == other.btBatteryMode &&
@@ -2323,6 +2347,9 @@ class ModuleSettings {
         h = h * 31 + shadeWeatherPosition
         h = h * 31 + shadeWeatherClick
         h = h * 31 + (if (capsuleNoScale) 1 else 0)
+        h = h * 31 + smartCapsuleTheme
+        h = h * 31 + smartCapsuleHeightOffset
+        h = h * 31 + smartCapsuleWidthOffset
         h = h * 31 + (if (hideHdVolte) 1 else 0)
         h = h * 31 + (if (hideHdVowifi) 1 else 0)
         h = h * 31 + (if (ccSliderLongPress) 1 else 0)
