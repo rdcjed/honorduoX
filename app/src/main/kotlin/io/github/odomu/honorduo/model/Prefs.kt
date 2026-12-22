@@ -1091,6 +1091,7 @@ object Prefs {
 
     /** Hides the notification-management bell beside the shade's clock. */
     const val KEY_SHADE_HIDE_BELL = "shade_hide_notif_bell"
+    const val KEY_SHADE_SECONDS = "shade_seconds"
     /** Hides the charging/USB charging notification. */
     const val KEY_SHADE_HIDE_CHARGE_NOTIF = "shade_hide_charge_notif"
     /** Hides the mobile hotspot tethering notification. */
@@ -1513,6 +1514,7 @@ object Prefs {
     /** Off by default: the host's own shade and control center are left untouched. */
     const val DEF_SHADE_HIDE_POWER = false
     const val DEF_SHADE_HIDE_BELL = false
+    const val DEF_SHADE_SECONDS = false
     const val DEF_SHADE_HIDE_CHARGE_NOTIF = false
     const val DEF_SHADE_HIDE_HOTSPOT_NOTIF = false
     const val DEF_SHADE_HIDE_ADB_NOTIF = false

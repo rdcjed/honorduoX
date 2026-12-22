@@ -41,7 +41,7 @@
     <string name="settings_group_app">App management</string>
     <string name="settings_group_panel">Panel and shortcuts</string>
     <string name="settings_group_notifications">Notifications and call icons</string>
-    <string name="settings_group_calendar_weather">Lunar calendar and weather</string>
+    <string name="settings_group_calendar_weather">Date and weather</string>
     <string name="settings_group_battery">Battery icon</string>
     <string name="settings_group_value">Battery level</string>
     <string name="settings_group_charging">Charging animation</string>
@@ -216,6 +216,7 @@
     <string name="shade_hide_power_title">Hide power</string>
     <string name="shade_hide_power_summary">Removes the control center\'s power button; long-pressing the hardware key still opens it.</string>
     <string name="shade_hide_bell_title">Hide bell</string>
+    <string name="shade_seconds_summary">Show seconds on the large clock at the top of the notification shade. Updates stop when you close the shade.</string>
     <string name="shade_hide_bell_summary">Removes the notification-management entry beside the shade clock.</string>
     <string name="shade_lunar_title">Show lunar</string>
     <string name="shade_lunar_summary">Swipe down from the left to see the lunar date next to the date in notifications.</string>

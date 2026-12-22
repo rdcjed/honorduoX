@@ -442,6 +442,7 @@ internal object SystemBarHook {
                 ((scope and Prefs.SCOPE_BIT_KEYGUARD) != 0 && ScopeTracker.lockscreenActive)
             )
         StatusBarRowManager.setSuppressed(excluded)
+        ShadeClock.update()
         if (SystemUiHook.debugLog()) {
             SystemUiHook.log(
                 SystemUiHook.LOG_INFO,

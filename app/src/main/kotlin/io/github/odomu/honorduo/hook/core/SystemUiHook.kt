@@ -144,6 +144,7 @@ internal object SystemUiHook {
     private fun onScreenStateChanged(screenOn: Boolean) {
         StatusBarRowManager.onScreenStateChanged(screenOn)
         BarClockManager.onScreenStateChanged(screenOn)
+        ShadeClock.update()
         if (screenOn) {
             invalidateHosts()
         }

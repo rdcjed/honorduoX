@@ -292,6 +292,7 @@ class StatusAppearance(c: ModuleSettings) {
 
     /** Notification shade: the notification-management bell is hidden. */
     @JvmField val shadeHideBell: Boolean = enabled && c.shadeHideBell
+    @JvmField val shadeSeconds: Boolean = enabled && c.shadeSeconds
 
     /** Notification shade: the date line carries the lunar date. */
     @JvmField val shadeLunar: Boolean = enabled && c.shadeLunar

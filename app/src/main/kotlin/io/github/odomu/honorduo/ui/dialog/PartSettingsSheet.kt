@@ -113,7 +113,8 @@ internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
             ContentControl.ClockWeather, ContentControl.ClockStyle -> R.string.settings_group_weather_layout
             ContentControl.ShadeHideChargeNotif, ContentControl.ShadeHideHotspotNotif, ContentControl.ShadeHideAdbNotif,
             ContentControl.HideHdVolte, ContentControl.HideHdVowifi -> R.string.settings_group_notifications
-            ContentControl.ShadeLunar, ContentControl.ShadeWeather -> R.string.settings_group_calendar_weather
+            ContentControl.ShadeSeconds, ContentControl.ShadeLunar, ContentControl.ShadeWeather ->
+                R.string.settings_group_calendar_weather
             // The panel heading is drawn before its sliders.
             else -> null
         }

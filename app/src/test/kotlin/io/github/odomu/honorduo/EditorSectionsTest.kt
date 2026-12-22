@@ -40,6 +40,10 @@ class EditorSectionsTest {
     }
 
     @Test fun relatedControlsShareTheSameHeading() {
+        assertEquals(
+            listOf(ContentControl.ShadeSeconds, ContentControl.ShadeLunar, ContentControl.ShadeWeather),
+            editorSections(SettingsPart.Shade).getValue(R.string.settings_group_calendar_weather),
+        )
         val clock = editorSections(SettingsPart.Clock)
         val date = clock.getValue(R.string.settings_group_date)
         assertTrue(date.containsAll(listOf(ContentControl.ClockLunar, ContentControl.ClockDate, ContentControl.ClockWeekday)))

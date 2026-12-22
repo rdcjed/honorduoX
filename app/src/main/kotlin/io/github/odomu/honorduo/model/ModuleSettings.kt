@@ -398,6 +398,7 @@ class ModuleSettings {
 
     /** Notification shade: hide the bell that opens notification management. */
     @JvmField var shadeHideBell = Prefs.DEF_SHADE_HIDE_BELL
+    @JvmField var shadeSeconds = Prefs.DEF_SHADE_SECONDS
 
     /** Notification shade: append the lunar date to the date line. */
     @JvmField var shadeLunar = Prefs.DEF_SHADE_LUNAR
@@ -580,6 +581,7 @@ class ModuleSettings {
             clockDigitColorsOnLight = Prefs.decodeClockDigitColors(null)
             shadeHidePower = Prefs.DEF_SHADE_HIDE_POWER
             shadeHideBell = Prefs.DEF_SHADE_HIDE_BELL
+            shadeSeconds = Prefs.DEF_SHADE_SECONDS
             shadeLunar = Prefs.DEF_SHADE_LUNAR
             shadeWeather = Prefs.DEF_SHADE_WEATHER
             shadeWeatherPosition = Prefs.DEF_SHADE_WEATHER_POSITION
@@ -842,6 +844,7 @@ class ModuleSettings {
             s.clockDigitColorsOnLight = Prefs.decodeClockDigitColors(p.getString(Prefs.KEY_CLOCK_DIGIT_COLORS_LIGHT, null))
             s.shadeHidePower = p.getBoolean(Prefs.KEY_SHADE_HIDE_POWER, Prefs.DEF_SHADE_HIDE_POWER)
             s.shadeHideBell = p.getBoolean(Prefs.KEY_SHADE_HIDE_BELL, Prefs.DEF_SHADE_HIDE_BELL)
+            s.shadeSeconds = p.getBoolean(Prefs.KEY_SHADE_SECONDS, Prefs.DEF_SHADE_SECONDS)
             s.shadeLunar = p.getBoolean(Prefs.KEY_SHADE_LUNAR, Prefs.DEF_SHADE_LUNAR)
             s.shadeWeather = p.getBoolean(Prefs.KEY_SHADE_WEATHER, Prefs.DEF_SHADE_WEATHER)
             s.shadeWeatherPosition = p.getInt(Prefs.KEY_SHADE_WEATHER_POSITION, Prefs.DEF_SHADE_WEATHER_POSITION)
@@ -1222,6 +1225,7 @@ class ModuleSettings {
             s.clockDigitColorsOnLight = Prefs.decodeClockDigitColors(bundle.getString(Prefs.KEY_CLOCK_DIGIT_COLORS_LIGHT))
             s.shadeHidePower = bundle.getBoolean(Prefs.KEY_SHADE_HIDE_POWER, Prefs.DEF_SHADE_HIDE_POWER)
             s.shadeHideBell = bundle.getBoolean(Prefs.KEY_SHADE_HIDE_BELL, Prefs.DEF_SHADE_HIDE_BELL)
+            s.shadeSeconds = bundle.getBoolean(Prefs.KEY_SHADE_SECONDS, Prefs.DEF_SHADE_SECONDS)
             s.shadeLunar = bundle.getBoolean(Prefs.KEY_SHADE_LUNAR, Prefs.DEF_SHADE_LUNAR)
             s.shadeWeather = bundle.getBoolean(Prefs.KEY_SHADE_WEATHER, Prefs.DEF_SHADE_WEATHER)
             s.shadeWeatherStyle = bundle.getInt(Prefs.KEY_SHADE_WEATHER_STYLE, Prefs.DEF_SHADE_WEATHER_STYLE)
@@ -1721,6 +1725,7 @@ class ModuleSettings {
         s.clockDigitColorsOnLight = clockDigitColorsOnLight.copyOf()
         s.shadeHidePower = shadeHidePower
         s.shadeHideBell = shadeHideBell
+        s.shadeSeconds = shadeSeconds
         s.shadeLunar = shadeLunar
         s.shadeWeather = shadeWeather
         s.shadeWeatherStyle = shadeWeatherStyle
@@ -1934,6 +1939,7 @@ class ModuleSettings {
             Prefs.KEY_CLOCK_DIGIT_COLORS_LIGHT -> clockDigitColorsOnLight = src.clockDigitColorsOnLight.copyOf()
             Prefs.KEY_SHADE_HIDE_POWER -> shadeHidePower = src.shadeHidePower
             Prefs.KEY_SHADE_HIDE_BELL -> shadeHideBell = src.shadeHideBell
+            Prefs.KEY_SHADE_SECONDS -> shadeSeconds = src.shadeSeconds
             Prefs.KEY_SHADE_LUNAR -> shadeLunar = src.shadeLunar
             Prefs.KEY_SHADE_WEATHER -> shadeWeather = src.shadeWeather
             Prefs.KEY_SHADE_WEATHER_STYLE -> shadeWeatherStyle = src.shadeWeatherStyle
@@ -2116,6 +2122,7 @@ class ModuleSettings {
         putString(Prefs.KEY_CLOCK_DIGIT_COLORS_LIGHT, Prefs.encodeClockDigitColors(clockDigitColorsOnLight))
         putBoolean(Prefs.KEY_SHADE_HIDE_POWER, shadeHidePower)
         putBoolean(Prefs.KEY_SHADE_HIDE_BELL, shadeHideBell)
+        putBoolean(Prefs.KEY_SHADE_SECONDS, shadeSeconds)
         putBoolean(Prefs.KEY_SHADE_LUNAR, shadeLunar)
         putBoolean(Prefs.KEY_SHADE_WEATHER, shadeWeather)
         putInt(Prefs.KEY_SHADE_WEATHER_STYLE, shadeWeatherStyle)
@@ -2270,6 +2277,7 @@ class ModuleSettings {
             clockLunarGap == other.clockLunarGap && clockRowGap == other.clockRowGap && clockSize == other.clockSize &&
             clockWeight == other.clockWeight && hideStatusClock == other.hideStatusClock &&
             shadeHidePower == other.shadeHidePower && shadeHideBell == other.shadeHideBell &&
+            shadeSeconds == other.shadeSeconds &&
             shadeLunar == other.shadeLunar && shadeWeather == other.shadeWeather &&
             shadeWeatherStyle == other.shadeWeatherStyle && replaceWifiIcon == other.replaceWifiIcon &&
             // New pull-down panel appearance, capsule and signal keys: without these the

@@ -56,6 +56,8 @@ internal object NotifCenterHook {
     fun install(module: XposedModule, cl: ClassLoader): Int {
         var n = 0
         n += hookBell(module, cl)
+        n += ShadeClock.install(module, cl, CLS_NOTIF_INTERACTOR)
+        n += ShadeClockLayout.install(module, cl)
         n += hookDate(module, cl)
         n += hookDateClick(module, cl)
         n += hookNotificationFilter(module, cl)
@@ -83,15 +85,20 @@ internal object NotifCenterHook {
         val method = Refl.methodNamed(interactor, "getCurrentClockDate", 1) ?: return 0
         return SystemUiHook.hook(module, method, "honorduo-notif-date") { chain ->
             chain.thisObject?.let { owner ->
-                if (clockDateOwner?.get() !== owner) clockDateOwner = WeakReference(owner)
+                if (clockDateOwner?.get() !== owner) {
+                    clockDateOwner = WeakReference(owner)
+                    ShadeClock.bind(owner)
+                }
             }
             val line = chain.proceed() as? String
             val a = ModuleConfig.appearance()
-            if (!a.enabled || line.isNullOrEmpty() || (!a.shadeLunar && !a.shadeWeather)) {
+            val result = if (!a.enabled || line.isNullOrEmpty() || (!a.shadeLunar && !a.shadeWeather)) {
                 line
             } else {
                 decorateDate(line, a.shadeLunar, a.shadeWeather)
             }
+            ShadeClockLayout.dateLine = result.orEmpty()
+            result
         }
     }
 

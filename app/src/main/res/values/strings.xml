@@ -22,7 +22,7 @@
     <string name="settings_group_app">应用管理</string>
     <string name="settings_group_panel">面板与快捷操作</string>
     <string name="settings_group_notifications">通知与通话图标</string>
-    <string name="settings_group_calendar_weather">农历与天气</string>
+    <string name="settings_group_calendar_weather">日期和天气</string>
     <string name="settings_group_battery">电池图标</string>
     <string name="settings_group_value">电量数字</string>
     <string name="settings_group_charging">充电动画</string>
@@ -265,6 +265,7 @@
     <string name="shade_hide_power_title">隐藏关机</string>
     <string name="shade_hide_power_summary">收起控制中心（右侧下拉）右上角的电源按钮，关机仍可长按物理电源键。</string>
     <string name="shade_hide_bell_title">隐藏铃铛</string>
+    <string name="shade_seconds_summary">左侧下拉时，通知面板顶部的大时钟显示秒数。收起面板后停止刷新秒数。</string>
     <string name="shade_hide_bell_summary">移除通知面板（左侧下拉）大时间右侧的通知管理入口。</string>
     <string name="shade_lunar_title">显示农历</string>
     <string name="shade_lunar_summary">从屏幕左侧下拉，在通知栏日期后显示农历。</string>

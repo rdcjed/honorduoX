@@ -219,6 +219,7 @@ internal enum class ContentControl(val owner: SettingsPart) {
     ShadeHideAdbNotif(SettingsPart.Shade),
     HideHdVolte(SettingsPart.Shade),
     HideHdVowifi(SettingsPart.Shade),
+    ShadeSeconds(SettingsPart.Shade),
     ShadeLunar(SettingsPart.Shade),
     ShadeWeather(SettingsPart.Shade),
     ShadeWeatherStyle(SettingsPart.Shade),
@@ -645,6 +646,12 @@ private fun ContentControlBody(
             summaryRes = R.string.shade_hide_adb_notif_summary,
             dependencies = listOf(settings.enabled to R.string.master_module_title),
         ) { value -> update { it.setShadeHideAdbNotif(value) } }
+        ContentControl.ShadeSeconds -> ContentToggle(
+            checked = settings.shadeSeconds,
+            title = R.string.clock_seconds_title,
+            summaryRes = R.string.shade_seconds_summary,
+            dependencies = listOf(settings.enabled to R.string.master_module_title),
+        ) { value -> update { it.setShadeSeconds(value) } }
         ContentControl.ShadeLunar -> ContentToggle(
             checked = settings.shadeLunar,
             title = R.string.shade_lunar_title,
