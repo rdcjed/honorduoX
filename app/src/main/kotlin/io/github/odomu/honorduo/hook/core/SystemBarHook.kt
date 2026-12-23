@@ -270,6 +270,7 @@ internal object SystemBarHook {
             val self = chain.thisObject
             val mask = (chain.getArg(1) as? Number)?.toInt() ?: 0
             if (self is View && (mask and VISIBILITY_FLAGS) != 0) {
+                StatusBarIconManager.noteHostMobileVisibility(self)
                 StatusBarIconManager.enforceSuppression(self)
             }
             result

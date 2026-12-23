@@ -144,6 +144,7 @@ internal object StatusBarRowManager {
                     val r = ROWS.removeAt(i)
                     r.cancelSync()
                     r.cancelBurnIn()
+                    NativeMobileCompat.release(r.row)
                     // Remove visibility listeners so they don't accumulate if the same
                     // row is re-registered later (e.g. detach → re-attach lifecycle).
                     r.attachListener?.let { r.row.removeOnAttachStateChangeListener(it) }
@@ -339,6 +340,7 @@ internal object StatusBarRowManager {
             row.bar = null
         }
         if (!a.enabled) {
+            NativeMobileCompat.release(row.row)
             applySharedIconShift(row, enabled = false)
             SystemBarHook.updateNativeBatteryTint(row, 0)
             unmountGlyph(row)
@@ -354,6 +356,7 @@ internal object StatusBarRowManager {
         // module drew. Unmounting instead would reflow the row twice per pull-down,
         // which read as the bar blinking.
         if (suppressed) {
+            NativeMobileCompat.release(row.row)
             applySharedIconShift(row, enabled = false)
             SystemBarHook.updateNativeBatteryTint(row, 0)
             hideAll(row)
@@ -379,6 +382,12 @@ internal object StatusBarRowManager {
         syncBatteryIcon(row, a)
         StatusBarIconManager.settle(row.container, a)
         syncOutViews(row)
+        // Only hide alternate native mobile identities after the custom view exists.
+        val replacementMounted = a.stackedOut() && row.signal?.let {
+            it.parent === row.container && it.visibility == View.VISIBLE
+        } == true
+        NativeMobileCompat.settle(row.row, !a.showMobileIndicator || replacementMounted,
+            StatusBarIconManager.mobileId)
         StatusBarIconScale.applyGroups(row.row, row.container, a.statusIconScale)
         row.glyph?.let { StatusBarIconScale.apply(it, a.statusIconScale) }
         StatusIconSpacing.applyRight(row.container, a.statusRightIconSpacing)

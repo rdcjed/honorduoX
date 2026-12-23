@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.statusbar.StatusBarIconManager
+import io.github.odomu.honorduo.hook.statusbar.NativeMobileCompat
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.StatusState
 import java.lang.reflect.Field
@@ -114,10 +115,13 @@ internal object SignalIconHook {
      */
     private fun noteIcon(view: View?, idObj: Any?) {
         val id = (idObj as? Number)?.toInt() ?: return
+        if (view != null) NativeMobileCompat.noteSignalDrawable(view, id)
         if (id > 0) {
             StatusState.noteNativeDataActivity(view?.resources, id)
             StatusState.noteSignalIcon(view?.resources, id)
-            if (view != null) noteSlotType(view, id)
+            if (view != null) {
+                noteSlotType(view, id)
+            }
             SystemUiHook.invalidateHosts()
         }
     }

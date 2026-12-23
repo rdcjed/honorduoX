@@ -127,7 +127,23 @@ internal object StatusBarIconManager {
      */
     private val HIDDEN = ArrayList<Hidden>()
 
-    private class Hidden(val view: WeakReference<View>, val previous: Int)
+    private class Hidden(val view: WeakReference<View>, var previous: Int)
+
+    private val moduleVisibilityWrite = ThreadLocal<Boolean>()
+    private fun writeVisibility(view: View, visibility: Int) {
+        val prior = moduleVisibilityWrite.get()
+        moduleVisibilityWrite.set(true)
+        try { view.visibility = visibility } finally {
+            if (prior == null) moduleVisibilityWrite.remove() else moduleVisibilityWrite.set(prior)
+        }
+    }
+
+    /** Keep the current host intent for the two alternative mobile trees while hidden. */
+    fun noteHostMobileVisibility(view: View) {
+        if (moduleVisibilityWrite.get() == true) return
+        if (!(mobileId > 0 && view.id == mobileId) && !NativeMobileCompat.isTracked(view)) return
+        synchronized(HIDDEN) { HIDDEN.firstOrNull { it.view.get() === view }?.previous = view.visibility }
+    }
 
     /** Views hidden because of their slot, with the visibility they had before. */
     private val slotHidden = ArrayList<SlotHide>()
@@ -333,6 +349,8 @@ internal object StatusBarIconManager {
         else -> false
     }
 
+    internal fun nativeMobileSlot(view: View): String? = slotOf(view)
+
     private fun slotOf(view: View): String? {
         val cls = view.javaClass
         if (!cls.name.endsWith(STATUS_ICON_VIEW_SUFFIX)) return null
@@ -374,6 +392,9 @@ internal object StatusBarIconManager {
             resolveIds(view.resources)
         }
         val id = view.id
+        if (NativeMobileCompat.hasTargets() &&
+            (!a.showMobileIndicator || (a.stackedOut() && !(a.screenshotSignal && StatusState.airplaneMode()))) &&
+            NativeMobileCompat.enforce(view)) return
         val knownId = id == wifiId || id == mobileId || id == batteryId || id == clockId
         // Alarm, Bluetooth and the HD badges are not reachable by id: they arrive as a fresh
         // StatusBarIconView whenever the bar is rebuilt, the keyguard included. Their slot
@@ -511,7 +532,7 @@ internal object StatusBarIconManager {
         synchronized(HIDDEN) {
             for (entry in HIDDEN) {
                 val view = entry.view.get() ?: continue
-                if (view.visibility != entry.previous) view.visibility = entry.previous
+                if (view.visibility != entry.previous) writeVisibility(view, entry.previous)
             }
             HIDDEN.clear()
         }
@@ -529,7 +550,7 @@ internal object StatusBarIconManager {
     fun hide(view: View) {
         if (view.isGone) return
         rememberHidden(view)
-        view.visibility = View.GONE
+        writeVisibility(view, View.GONE)
     }
 
     fun release(view: View, a: StatusAppearance = ModuleConfig.appearance()) {
@@ -538,7 +559,7 @@ internal object StatusBarIconManager {
         // made the bar blink there.
         val previous = previousOf(view) ?: return
         val target = if (view.id == wifiId && !WifiPresence.isConnected) View.GONE else previous
-        if (view.visibility != target) view.visibility = target
+        if (view.visibility != target) writeVisibility(view, target)
     }
 
 
