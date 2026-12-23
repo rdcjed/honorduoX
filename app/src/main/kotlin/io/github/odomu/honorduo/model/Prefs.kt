@@ -1126,6 +1126,7 @@ object Prefs {
     const val KEY_SMART_CAPSULE_WIDTH_OFFSET = "smart_capsule_width_offset"
     const val KEY_SMART_CAPSULE_HEIGHT_OFFSET = "smart_capsule_height_offset"
     const val DEF_SMART_CAPSULE_OFFSET = 0
+    const val KEY_SMART_CAPSULE_MUSIC_PROGRESS = "smart_capsule_music_progress"
     const val KEY_SMART_CAPSULE_THEME = "smart_capsule_theme"
     const val SMART_CAPSULE_THEME_SYSTEM = 0
     val SMART_CAPSULE_THEME_IDS = listOf(0, 13, 14, 15, 21, 17, 18, 24, 20)

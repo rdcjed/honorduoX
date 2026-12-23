@@ -386,6 +386,14 @@ internal fun LazyListScope.appearanceSettingsTab(
             SmartCapsuleThemePicker(settings) { value -> update { it.setSmartCapsuleTheme(value) } }
         }
     }
+    item(key = "appearance-smart-capsule-music-progress") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            SwitchPreference(checked = settings.smartCapsuleMusicProgress,
+                onCheckedChange = { value -> update { it.setSmartCapsuleMusicProgress(value) } },
+                title = stringResource(R.string.smart_capsule_music_progress_title),
+                summary = stringResource(R.string.smart_capsule_music_progress_summary))
+        }
+    }
     item(key = "appearance-smart-capsule-size") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Column {

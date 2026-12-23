@@ -77,6 +77,7 @@ internal object SystemUiHook {
         hooked += CapsuleScaleHook.install(module, cl)
         hooked += SmartCapsuleSizeHook.install(module, cl)
         hooked += SmartCapsuleThemeHook.install(module, cl)
+        hooked += SmartCapsuleMusicProgressHook.install(module, cl)
         hooked += NativeSignalTweakHook.install(module, cl)
         hooked += NetworkSpeedHook.install(module, cl)
         log(
@@ -97,6 +98,7 @@ internal object SystemUiHook {
         StatusBarHeightHook.onConfigChanged(a)
         SmartCapsuleSizeHook.onConfigChanged()
         SmartCapsuleThemeHook.onConfigChanged()
+        SmartCapsuleMusicProgressHook.onConfigChanged()
         StatusBarRowManager.syncAll(a)
         StatusBarIconManager.applyIconVisibility(a)
         NetworkSpeedHook.updateConfig()

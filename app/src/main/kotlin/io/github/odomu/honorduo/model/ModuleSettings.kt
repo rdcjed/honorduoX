@@ -417,6 +417,7 @@ class ModuleSettings {
 
     /** Disables status bar scaling when a live capsule message is docked. */
     @JvmField var capsuleNoScale = Prefs.DEF_CAPSULE_NO_SCALE
+    @JvmField var smartCapsuleMusicProgress = false
     @JvmField var smartCapsuleTheme = Prefs.SMART_CAPSULE_THEME_SYSTEM
     @JvmField var smartCapsuleHeightOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
     @JvmField var smartCapsuleWidthOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
@@ -591,6 +592,7 @@ class ModuleSettings {
             shadeWeatherStyle = Prefs.DEF_SHADE_WEATHER_STYLE
             effectiveScope = Prefs.DEF_EFFECTIVE_SCOPE
             capsuleNoScale = Prefs.DEF_CAPSULE_NO_SCALE
+            smartCapsuleMusicProgress = false
             smartCapsuleTheme = Prefs.SMART_CAPSULE_THEME_SYSTEM
             smartCapsuleHeightOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
             smartCapsuleWidthOffset = Prefs.DEF_SMART_CAPSULE_OFFSET
@@ -859,6 +861,7 @@ class ModuleSettings {
                 p.getInt(Prefs.KEY_EFFECTIVE_SCOPE, Prefs.DEF_EFFECTIVE_SCOPE),
             )
             s.capsuleNoScale = p.getBoolean(Prefs.KEY_CAPSULE_NO_SCALE, Prefs.DEF_CAPSULE_NO_SCALE)
+            s.smartCapsuleMusicProgress = p.getBoolean(Prefs.KEY_SMART_CAPSULE_MUSIC_PROGRESS, false)
             s.smartCapsuleTheme = Prefs.normalizeSmartCapsuleTheme(p.getInt(Prefs.KEY_SMART_CAPSULE_THEME, 0))
             s.smartCapsuleHeightOffset = p.getInt(Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.MAX_SMART_CAPSULE_HEIGHT_OFFSET)
             s.smartCapsuleWidthOffset = p.getInt(Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_WIDTH_OFFSET, Prefs.MAX_SMART_CAPSULE_WIDTH_OFFSET)
@@ -1244,6 +1247,7 @@ class ModuleSettings {
                 bundle.getInt(Prefs.KEY_EFFECTIVE_SCOPE, Prefs.DEF_EFFECTIVE_SCOPE),
             )
             s.capsuleNoScale = bundle.getBoolean(Prefs.KEY_CAPSULE_NO_SCALE, Prefs.DEF_CAPSULE_NO_SCALE)
+            s.smartCapsuleMusicProgress = bundle.getBoolean(Prefs.KEY_SMART_CAPSULE_MUSIC_PROGRESS, false)
             s.smartCapsuleTheme = Prefs.normalizeSmartCapsuleTheme(bundle.getInt(Prefs.KEY_SMART_CAPSULE_THEME, 0))
             s.smartCapsuleHeightOffset = bundle.getInt(Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_HEIGHT_OFFSET, Prefs.MAX_SMART_CAPSULE_HEIGHT_OFFSET)
             s.smartCapsuleWidthOffset = bundle.getInt(Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET, Prefs.DEF_SMART_CAPSULE_OFFSET).coerceIn(Prefs.MIN_SMART_CAPSULE_WIDTH_OFFSET, Prefs.MAX_SMART_CAPSULE_WIDTH_OFFSET)
@@ -1745,6 +1749,7 @@ class ModuleSettings {
         s.shadeWeatherClick = shadeWeatherClick
         s.effectiveScope = effectiveScope
         s.capsuleNoScale = capsuleNoScale
+        s.smartCapsuleMusicProgress = smartCapsuleMusicProgress
         s.smartCapsuleTheme = smartCapsuleTheme
         s.smartCapsuleHeightOffset = smartCapsuleHeightOffset
         s.smartCapsuleWidthOffset = smartCapsuleWidthOffset
@@ -1962,6 +1967,7 @@ class ModuleSettings {
             Prefs.KEY_SHADE_WEATHER_CLICK -> shadeWeatherClick = src.shadeWeatherClick
             Prefs.KEY_EFFECTIVE_SCOPE -> effectiveScope = src.effectiveScope
             Prefs.KEY_CAPSULE_NO_SCALE -> capsuleNoScale = src.capsuleNoScale
+            Prefs.KEY_SMART_CAPSULE_MUSIC_PROGRESS -> smartCapsuleMusicProgress = src.smartCapsuleMusicProgress
             Prefs.KEY_SMART_CAPSULE_THEME -> smartCapsuleTheme = src.smartCapsuleTheme
             Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET -> smartCapsuleHeightOffset = src.smartCapsuleHeightOffset
             Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET -> smartCapsuleWidthOffset = src.smartCapsuleWidthOffset
@@ -2148,6 +2154,7 @@ class ModuleSettings {
         putInt(Prefs.KEY_SHADE_WEATHER_CLICK, shadeWeatherClick)
         putInt(Prefs.KEY_EFFECTIVE_SCOPE, effectiveScope)
         putBoolean(Prefs.KEY_CAPSULE_NO_SCALE, capsuleNoScale)
+        putBoolean(Prefs.KEY_SMART_CAPSULE_MUSIC_PROGRESS, smartCapsuleMusicProgress)
         putInt(Prefs.KEY_SMART_CAPSULE_THEME, smartCapsuleTheme)
         putInt(Prefs.KEY_SMART_CAPSULE_HEIGHT_OFFSET, smartCapsuleHeightOffset)
         putInt(Prefs.KEY_SMART_CAPSULE_WIDTH_OFFSET, smartCapsuleWidthOffset)
@@ -2305,6 +2312,7 @@ class ModuleSettings {
             // snapshot compares equal after a write and Compose skips the recomposition.
             shadeWeatherPosition == other.shadeWeatherPosition && shadeWeatherClick == other.shadeWeatherClick &&
             effectiveScope == other.effectiveScope && capsuleNoScale == other.capsuleNoScale &&
+            smartCapsuleMusicProgress == other.smartCapsuleMusicProgress &&
             smartCapsuleTheme == other.smartCapsuleTheme &&
             smartCapsuleHeightOffset == other.smartCapsuleHeightOffset &&
             smartCapsuleWidthOffset == other.smartCapsuleWidthOffset &&
@@ -2347,6 +2355,7 @@ class ModuleSettings {
         h = h * 31 + shadeWeatherPosition
         h = h * 31 + shadeWeatherClick
         h = h * 31 + (if (capsuleNoScale) 1 else 0)
+        h = h * 31 + (if (smartCapsuleMusicProgress) 1 else 0)
         h = h * 31 + smartCapsuleTheme
         h = h * 31 + smartCapsuleHeightOffset
         h = h * 31 + smartCapsuleWidthOffset
