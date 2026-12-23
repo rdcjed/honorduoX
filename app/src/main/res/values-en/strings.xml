@@ -944,7 +944,7 @@
     <string name="smart_capsule_height_title">Smart capsule height (experimental)</string>
     <string name="smart_capsule_height_summary">Adjust padding around the camera cutout without shrinking the cutout; reopen the capsule if the change is not immediate.</string>
     <string name="smart_capsule_music_progress_title">Music playback progress</string>
-    <string name="smart_capsule_music_progress_summary">Show real progress below the waveform in the native music capsule. Stop refreshing when paused, collapsed or screen off.</string>
+    <string name="smart_capsule_music_progress_summary">Show real playback progress in the native music capsule with a linear, circular or wave-ring style. Stop refreshing when paused, collapsed or screen off.</string>
     <string name="smart_capsule_settings_title">Smart capsule settings</string>
     <string name="smart_capsule_theme_title">Smart capsule style</string>
     <string name="smart_capsule_theme_system">System default</string>
@@ -958,4 +958,8 @@
     <string name="smart_capsule_theme_c21">Cloud rainbow</string>
     <string name="smart_capsule_theme_c24">Diamond core</string>
     <string name="smart_capsule_theme_c20">Origami wings</string>
+    <string name="smart_capsule_music_progress_style">Music progress style</string>
+    <string name="smart_capsule_music_progress_linear">Linear progress</string>
+    <string name="smart_capsule_music_progress_ring">Circular progress</string>
+    <string name="smart_capsule_music_progress_wave_ring">Wave ring</string>
 </resources>

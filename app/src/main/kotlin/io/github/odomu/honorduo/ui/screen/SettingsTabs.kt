@@ -61,6 +61,7 @@ import io.github.odomu.honorduo.ui.control.DecorControls
 import io.github.odomu.honorduo.ui.component.SettingTile
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.SmartCapsuleThemePicker
+import io.github.odomu.honorduo.ui.component.SmartCapsuleMusicProgressPicker
 import io.github.odomu.honorduo.ui.component.isDarkTheme
 import io.github.odomu.honorduo.ui.control.ContentControl
 import io.github.odomu.honorduo.ui.control.ContentControlRow
@@ -388,10 +389,15 @@ internal fun LazyListScope.appearanceSettingsTab(
     }
     item(key = "appearance-smart-capsule-music-progress") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            SwitchPreference(checked = settings.smartCapsuleMusicProgress,
-                onCheckedChange = { value -> update { it.setSmartCapsuleMusicProgress(value) } },
-                title = stringResource(R.string.smart_capsule_music_progress_title),
-                summary = stringResource(R.string.smart_capsule_music_progress_summary))
+            Column {
+                SwitchPreference(checked = settings.smartCapsuleMusicProgress,
+                    onCheckedChange = { value -> update { it.setSmartCapsuleMusicProgress(value) } },
+                    title = stringResource(R.string.smart_capsule_music_progress_title),
+                    summary = stringResource(R.string.smart_capsule_music_progress_summary))
+                if (settings.smartCapsuleMusicProgress) {
+                    SmartCapsuleMusicProgressPicker(settings) { value -> update { it.setSmartCapsuleMusicProgressStyle(value) } }
+                }
+            }
         }
     }
     item(key = "appearance-smart-capsule-size") {

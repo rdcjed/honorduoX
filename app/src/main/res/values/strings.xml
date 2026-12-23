@@ -940,7 +940,7 @@
     <string name="smart_capsule_height_title">智慧胶囊高度（实验）</string>
     <string name="smart_capsule_height_summary">微调摄像头上下留白，不缩小实际开孔；未立即生效时请收起胶囊后重新开启。</string>
     <string name="smart_capsule_music_progress_title">音乐播放进度条</string>
-    <string name="smart_capsule_music_progress_summary">原生音乐胶囊显示时，在声波下方显示真实播放进度。暂停、收起或熄屏时停止刷新。</string>
+    <string name="smart_capsule_music_progress_summary">在原生音乐胶囊显示真实播放进度，可选线性、环形或波浪圆环；暂停、折叠或息屏时停止刷新。</string>
     <string name="smart_capsule_settings_title">智慧胶囊设置</string>
     <string name="smart_capsule_theme_title">智慧胶囊样式</string>
     <string name="smart_capsule_theme_system">系统默认</string>
@@ -954,4 +954,8 @@
     <string name="smart_capsule_theme_c21">云朵幻彩</string>
     <string name="smart_capsule_theme_c24">钻石星核</string>
     <string name="smart_capsule_theme_c20">折纸锐翼</string>
+    <string name="smart_capsule_music_progress_style">音乐进度样式</string>
+    <string name="smart_capsule_music_progress_linear">线性进度</string>
+    <string name="smart_capsule_music_progress_ring">环形进度</string>
+    <string name="smart_capsule_music_progress_wave_ring">波浪圆环</string>
 </resources>
