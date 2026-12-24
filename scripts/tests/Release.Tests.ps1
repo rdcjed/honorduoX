@@ -195,4 +195,38 @@ Test-Case 'read-only verification performs no writes' {
     Test-PublishedRelease 'example/module' 'v1.2.17' 'HonorDuoX 1.2.17' 'Release notes' $script:apk @{} | Out-Null
     Assert-Equal 0 $script:sim.Events.Count 'Read only'
 }
+Test-Case 'module docs preserve tagged UTF-8 bytes' {
+    $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+    $fixture = Join-Path $tempRoot ('honorduox-docs-test-' + [Guid]::NewGuid().ToString('N'))
+    $repo = Join-Path $fixture 'repo'
+    $destination = Join-Path $fixture 'module'
+    try {
+        New-Item -ItemType Directory -Force -Path (Join-Path $repo 'docs'),$destination | Out-Null
+        Invoke-ReleaseNative git @('-C',$repo,'init','--quiet') | Out-Null
+        $encoding = [Text.UTF8Encoding]::new($false)
+        $chinese = -join @([char]0x8363,[char]0x8000,[char]0x72B6,[char]0x6001,[char]0x680F)
+        $readme = Join-Path $repo 'module-README.md'
+        $summary = Join-Path $repo 'docs/module-SUMMARY.txt'
+        [IO.File]::WriteAllText($readme,"# $chinese`n`n**MagicOS**`n",$encoding)
+        [IO.File]::WriteAllText($summary,"$chinese`n",$encoding)
+        $readmeHash = (Get-FileHash -LiteralPath $readme -Algorithm SHA256).Hash
+        $summaryHash = (Get-FileHash -LiteralPath $summary -Algorithm SHA256).Hash
+        Invoke-ReleaseNative git @('-C',$repo,'-c','core.autocrlf=false','add','--','module-README.md','docs/module-SUMMARY.txt') | Out-Null
+        Invoke-ReleaseNative git @('-C',$repo,'-c','user.name=Release Test','-c','user.email=release-test@example.invalid',
+            '-c','commit.gpgsign=false','commit','--quiet','-m','Fixture') | Out-Null
+        Invoke-ReleaseNative git @('-C',$repo,'tag','v0.0.1') | Out-Null
+        [IO.File]::WriteAllText($readme,'Different working tree',$encoding)
+        Copy-ReleaseModuleDocs $repo 'v0.0.1' $destination
+        Assert-Equal $readmeHash (Get-FileHash -LiteralPath (Join-Path $destination 'README.md') -Algorithm SHA256).Hash 'README tagged byte equality'
+        Assert-Equal $summaryHash (Get-FileHash -LiteralPath (Join-Path $destination 'SUMMARY') -Algorithm SHA256).Hash 'SUMMARY tagged byte equality'
+    } finally {
+        if (Test-Path -LiteralPath $fixture) {
+            $resolved = (Resolve-Path -LiteralPath $fixture).Path
+            if ($resolved -ne [IO.Path]::GetFullPath($fixture) -or -not $resolved.StartsWith($tempRoot,[StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Unexpected fixture cleanup path.'
+            }
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+        }
+    }
+}
 Write-Host "$script:passed offline release tests passed. No network requests were made."
