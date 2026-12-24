@@ -299,28 +299,39 @@ function Push-ReleaseSource {
     Invoke-ReleaseNative git @('-C',$Root,'push','--atomic','origin',"HEAD:refs/heads/$($Config.branch)","refs/tags/$($Version.SourceTag)") | Out-Null
 }
 
-# Copy the tagged Git blobs without decoding Git's native stdout.
-# Windows PowerShell may decode UTF-8 text using the active console code page.
+# Read the tagged Git blob through its binary stdout stream. Do not decode
+# it with PowerShell's console code page or apply checkout line-ending filters.
 function Copy-ReleaseModuleDocs {
     param([string]$Root, [string]$SourceTag, [string]$Destination)
-    $archive = [IO.Path]::GetTempFileName()
-    try {
-        Invoke-ReleaseNative git @('-C',$Root,'archive','--format=zip',"--output=$archive",$SourceTag,'--',
-            'module-README.md','docs/module-SUMMARY.txt') | Out-Null
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+    foreach ($entry in @(@('module-README.md','README.md'),@('docs/module-SUMMARY.txt','SUMMARY'))) {
+        $expected = (Invoke-ReleaseNative git @('-C',$Root,'rev-parse',"${SourceTag}:$($entry[0])")).Output
+        if ($expected -notmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') {
+            throw "Invalid module documentation blob: $($entry[0])"
+        }
+        $start = [Diagnostics.ProcessStartInfo]::new()
+        $start.FileName = 'git'
+        $start.WorkingDirectory = $Root
+        $start.Arguments = "cat-file blob $expected"
+        $start.UseShellExecute = $false
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $start.CreateNoWindow = $true
+        $process = [Diagnostics.Process]::Start($start)
+        $buffer = [IO.MemoryStream]::new()
         try {
-            foreach ($entry in @(@('module-README.md','README.md'),@('docs/module-SUMMARY.txt','SUMMARY'))) {
-                $source = $zip.GetEntry($entry[0])
-                if (-not $source) { throw "Missing module documentation in source tag: $($entry[0])" }
-                $target = Join-Path $Destination $entry[1]
-                [IO.Compression.ZipFileExtensions]::ExtractToFile($source,$target,$true)
-                $expected = (Invoke-ReleaseNative git @('-C',$Root,'rev-parse',"${SourceTag}:$($entry[0])")).Output
-                $actual = (Invoke-ReleaseNative git @('-C',$Root,'hash-object','--no-filters',$target)).Output
-                if ($actual -ne $expected) { throw "Module documentation byte verification failed: $($entry[1])" }
-            }
-        } finally { $zip.Dispose() }
-    } finally { Remove-Item -LiteralPath $archive -Force }
+            $errors = $process.StandardError.ReadToEndAsync()
+            $process.StandardOutput.BaseStream.CopyTo($buffer)
+            $process.WaitForExit()
+            if ($process.ExitCode -ne 0) { throw "Reading module documentation blob failed: $($errors.GetAwaiter().GetResult())" }
+            $target = Join-Path $Destination $entry[1]
+            [IO.File]::WriteAllBytes($target,$buffer.ToArray())
+            $actual = (Invoke-ReleaseNative git @('-C',$Root,'hash-object','--no-filters',$target)).Output
+            if ($actual -ne $expected) { throw "Module documentation byte verification failed: $($entry[1])" }
+        } finally {
+            $buffer.Dispose()
+            $process.Dispose()
+        }
+    }
 }
 
 function Sync-ReleaseModuleDocs {
