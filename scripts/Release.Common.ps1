@@ -299,6 +299,30 @@ function Push-ReleaseSource {
     Invoke-ReleaseNative git @('-C',$Root,'push','--atomic','origin',"HEAD:refs/heads/$($Config.branch)","refs/tags/$($Version.SourceTag)") | Out-Null
 }
 
+# Copy the tagged Git blobs without decoding Git's native stdout.
+# Windows PowerShell may decode UTF-8 text using the active console code page.
+function Copy-ReleaseModuleDocs {
+    param([string]$Root, [string]$SourceTag, [string]$Destination)
+    $archive = [IO.Path]::GetTempFileName()
+    try {
+        Invoke-ReleaseNative git @('-C',$Root,'archive','--format=zip',"--output=$archive",$SourceTag,'--',
+            'module-README.md','docs/module-SUMMARY.txt') | Out-Null
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+        try {
+            foreach ($entry in @(@('module-README.md','README.md'),@('docs/module-SUMMARY.txt','SUMMARY'))) {
+                $source = $zip.GetEntry($entry[0])
+                if (-not $source) { throw "Missing module documentation in source tag: $($entry[0])" }
+                $target = Join-Path $Destination $entry[1]
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($source,$target,$true)
+                $expected = (Invoke-ReleaseNative git @('-C',$Root,'rev-parse',"${SourceTag}:$($entry[0])")).Output
+                $actual = (Invoke-ReleaseNative git @('-C',$Root,'hash-object','--no-filters',$target)).Output
+                if ($actual -ne $expected) { throw "Module documentation byte verification failed: $($entry[1])" }
+            }
+        } finally { $zip.Dispose() }
+    } finally { Remove-Item -LiteralPath $archive -Force }
+}
+
 function Sync-ReleaseModuleDocs {
     param([string]$Root, $Version, $Config)
     $directory = Join-Path $Root '.local/release-module-repo'
@@ -313,10 +337,7 @@ function Sync-ReleaseModuleDocs {
         throw 'The module metadata checkout is on an unexpected branch.'
     }
     Invoke-ReleaseNative git @('-C',$directory,'pull','--ff-only','origin',$Config.branch) | Out-Null
-    foreach ($entry in @(@('module-README.md','README.md'),@('docs/module-SUMMARY.txt','SUMMARY'))) {
-        $content = (Invoke-ReleaseNative git @('-C',$Root,'show',"$($Version.SourceTag):$($entry[0])")).Output
-        [IO.File]::WriteAllText((Join-Path $directory $entry[1]), $content + [char]10, [Text.UTF8Encoding]::new($false))
-    }
+    Copy-ReleaseModuleDocs $Root $Version.SourceTag $directory
     if ((Invoke-ReleaseNative git @('-C',$directory,'status','--porcelain')).Output) {
         Invoke-ReleaseNative git @('-C',$directory,'add','--','README.md','SUMMARY') | Out-Null
         $name = (Invoke-ReleaseNative git @('-C',$Root,'log','-1','--format=%an')).Output
