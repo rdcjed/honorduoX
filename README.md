@@ -12,7 +12,7 @@
 
 ## 最新版本
 
-**1.2.22 · 2026-12-14** 修复双卡 4G/5G 显示和跨网格桌面恢复问题，优化信号强度读数，统一设置页的分组标题。[查看更新说明](docs/release-notes/release-notes-1.2.22.md) · [下载安装包](https://github.com/rdcjed/honorduoX/releases/tag/v1.2.22) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
+[下载最新正式版](https://github.com/rdcjed/honorduoX/releases/latest) · [查看更新记录](docs/release-notes) · [官方模块仓库](https://github.com/Xposed-Modules-Repo/io.github.rdcjed.honorduox)
 
 ## 效果展示
 
