@@ -27,41 +27,41 @@
 
 **深色背景** · 音乐播放时的实机效果。
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/statusbar-current.png" width="100%" alt="音乐播放时的状态栏，左侧显示时间、天气和农历，中间是智慧胶囊，右侧显示蓝牙耳机、双卡信号、网速和电量">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/statusbar-current.png" width="100%" alt="音乐播放时的状态栏，左侧显示时间、天气和农历，中间是智慧胶囊，右侧显示蓝牙耳机、双卡信号、网速和电量">
 
 **浅色背景** · 三合一圆环样式。
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/statusbar-ring.png" width="100%" alt="圆环样式，Wi-Fi 位于电量圆环顶部">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/statusbar-ring.png" width="100%" alt="圆环样式，Wi-Fi 位于电量圆环顶部">
 
 **个性化状态栏** · 彩色智慧胶囊、波浪圆环音乐进度、蓝牙耳机、Wi-Fi、双卡堆叠信号及网速。
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/statusbar-personalized.png" width="100%" alt="彩色智慧胶囊与波浪圆环音乐进度的实机状态栏">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/statusbar-personalized.png" width="100%" alt="彩色智慧胶囊与波浪圆环音乐进度的实机状态栏">
 
 ### 个性化图标样式
 
 **电池图标（8 款）**
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/battery-icons.png" width="100%" alt="8 款电池图标样式">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/battery-icons.png" width="100%" alt="8 款电池图标样式">
 
 **Wi-Fi 图标（12 款）**
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/wifi-icons.png" width="100%" alt="12 款 Wi-Fi 图标样式">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/wifi-icons.png" width="100%" alt="12 款 Wi-Fi 图标样式">
 
 **移动信号（10 款）**
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/signal-icons.png" width="100%" alt="10 款移动信号图标样式">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/signal-icons.png" width="100%" alt="10 款移动信号图标样式">
 
 **蓝牙及蓝牙设备（各 8 款）**
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/bluetooth-icons.png" width="100%" alt="蓝牙图标与蓝牙设备图标各 8 款">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/bluetooth-icons.png" width="100%" alt="蓝牙图标与蓝牙设备图标各 8 款">
 
 **智慧胶囊（9 款）**
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/capsule-icons.png" width="100%" alt="9 款智慧胶囊样式">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/capsule-icons.png" width="100%" alt="9 款智慧胶囊样式">
 
 **音乐进度（3 款）**
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/music-progress-icons.png" width="100%" alt="线性进度、环形进度、波浪圆环">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/music-progress-icons.png" width="100%" alt="线性进度、环形进度、波浪圆环">
 
 ### 桌面设置
 
