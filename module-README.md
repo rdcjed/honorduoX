@@ -25,34 +25,58 @@
 
 ### 状态栏
 
-**深色背景** · 两套时钟、蓝牙设备和电池配色。第一张为音乐播放时的实机效果。
+**深色背景** · 音乐播放时的实机效果。
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/statusbar-current.png" width="100%" alt="音乐播放时的状态栏，左侧显示时间、天气和农历，中间是灵动岛，右侧显示蓝牙耳机、双卡信号、网速和电量">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/statusbar-current.png" width="100%" alt="音乐播放时的状态栏，左侧显示时间、天气和农历，中间是智慧胶囊，右侧显示蓝牙耳机、双卡信号、网速和电量">
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/statusbar-dark.png" width="100%" alt="深色状态栏实拍，浅黄色时间、粉色耳机与设备电量、双排双卡信号和绿色电池">
+**浅色背景** · 三合一圆环样式。
 
-**浅色背景** · 从上到下依次为圆环、胶囊和独立图标。
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/statusbar-ring.png" width="100%" alt="圆环样式，Wi-Fi 位于电量圆环顶部">
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/statusbar-ring.png" width="100%" alt="圆环样式，Wi-Fi 位于电量圆环顶部">
+**个性化状态栏** · 彩色智慧胶囊、波浪圆环音乐进度、蓝牙耳机、Wi-Fi、双卡堆叠信号及网速。
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/statusbar-capsule.png" width="100%" alt="胶囊样式，Wi-Fi 位于横向电量胶囊顶部">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/statusbar-personalized.png" width="100%" alt="彩色智慧胶囊与波浪圆环音乐进度的实机状态栏">
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/statusbar-separate.png" width="100%" alt="独立图标样式，Wi-Fi、双卡信号和电池分开显示">
+### 个性化图标样式
+
+**电池图标（8 款）**
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/battery-icons.png" width="100%" alt="8 款电池图标样式">
+
+**Wi-Fi 图标（12 款）**
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/wifi-icons.png" width="100%" alt="12 款 Wi-Fi 图标样式">
+
+**移动信号（10 款）**
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/signal-icons.png" width="100%" alt="10 款移动信号图标样式">
+
+**蓝牙及蓝牙设备（各 8 款）**
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/bluetooth-icons.png" width="100%" alt="蓝牙图标与蓝牙设备图标各 8 款">
+
+**智慧胶囊（9 款）**
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/capsule-icons.png" width="100%" alt="9 款智慧胶囊样式">
+
+**音乐进度（3 款）**
+
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/music-progress-icons.png" width="100%" alt="线性进度、环形进度、波浪圆环">
 
 ### 桌面设置
 
-左图为 6×8 桌面网格、5×7 文件夹网格和 480 dp 最小宽度。右图为 Dock 栏的尺寸、圆角、透明度和底部距离设置。
+左图为 5×8 桌面网格、5×7 文件夹网格和 480 dp 最小宽度。右图为新版 Dock 预览、行列、尺寸、圆角、透明度和底部距离设置。
 
 <p>
-  <img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/desktop-grid.png" width="49%" alt="自定义桌面网格、文件夹网格和最小宽度">
-  <img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/desktop-dock.png" width="49%" alt="桌面底栏 Dock 自定义选项">
+  <img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/desktop-grid.png" width="49%" alt="自定义桌面网格、文件夹网格和最小宽度">
+  <img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/desktop-dock.png" width="49%" alt="桌面底栏 Dock 自定义选项">
 </p>
 
 ### 桌面布局备份与恢复
 
 在「设置 → 桌面设置」底部可以一起备份图标位置、桌面网格和文件夹网格。恢复前会显示网格变化，并自动保存当前布局。旧备份未记录文件夹网格，恢复时保留当前文件夹设置。系统不支持原网格时可能重新排版。操作需要 Root，建议先用荣耀云备份桌面。
 
-<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/v1.2.22/docs/images/showcase/desktop-backup.png" width="100%" alt="备份与恢复桌面布局入口，下方并排显示适配桌面版本和目前桌面版本">
+<img src="https://raw.githubusercontent.com/rdcjed/honorduoX/main/docs/images/showcase/desktop-backup.png" width="100%" alt="备份与恢复桌面布局入口，下方并排显示适配桌面版本和目前桌面版本">
 
 当两个版本不一致时，「目前桌面版本」会显示为橘黄色，备份和恢复仍可使用。
 
