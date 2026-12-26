@@ -544,6 +544,9 @@ class StatusAppearance(c: ModuleSettings) {
         (screenshotSignal || (signalOutOfRing && stackedSignal) ||
             (!glyph && (hasRingPart(Prefs.PART_MOBILE) || hasRingPart(Prefs.PART_SIM_1) || hasRingPart(Prefs.PART_SIM_2))))
 
+    /** All stacked styles yield to the system airplane icon together. */
+    internal fun drawsStackedSignal(): Boolean = stackedOut() && !StatusState.airplaneMode()
+
     /** Explicit outside dots are independent of the two in-ring component switches. */
     fun outsideDots(): Boolean = showMobileIndicator && !screenshotSignal &&
         signalOutOfRing && stackedSignal && stackStyle == Prefs.STACK_STYLE_DOTS

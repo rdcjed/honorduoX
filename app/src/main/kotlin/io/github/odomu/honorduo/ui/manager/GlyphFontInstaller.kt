@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
+import java.util.UUID
 
 /**
  * Copies a font the user picked into a place the hooked SystemUI process can
@@ -16,11 +17,8 @@ import java.io.InputStream
  */
 internal object GlyphFontInstaller {
 
-    /** Subdirectory under the app's external media dir. */
+    /** App-specific external storage. Keep Android's own storage access policy. */
     private const val DIR_NAME = "fonts"
-
-    /** Read permission for everyone: the hooked process is a different uid. */
-    private const val WORLD_READ = true
 
     internal sealed interface Result {
         /** [path] is where the font now lives; [name] is what to show for it. */
@@ -46,39 +44,49 @@ internal object GlyphFontInstaller {
                     val dir = destinationDir(context)
                         ?: return@withContext Result.Failed("external storage is unavailable")
                     val name = displayName(context, source)
-                    val target = File(dir, name)
-                    writeVerified(stream, target)?.let { why ->
-                        return@withContext Result.Failed(why)
+                    // SystemUI caches by path. Publish a new path even for a same-name replacement.
+                    val revision = File(dir, UUID.randomUUID().toString())
+                    check(revision.mkdir())
+                    val pending = File(revision, ".pending")
+                    try {
+                        pending.outputStream().use { stream.copyTo(it) }
+                        if (Typeface.Builder(pending).build() == null) return@withContext Result.NotAFont
+                        val target = File(revision, name)
+                        check(pending.renameTo(target))
+                        Result.Installed(target.absolutePath, name)
+                    } finally {
+                        if (pending.exists()) pending.delete()
+                        if (revision.list()?.isEmpty() == true) revision.delete()
                     }
-                    target.setReadable(WORLD_READ, false)
-                    dir.setReadable(WORLD_READ, false)
-                    dir.setExecutable(true, false)
-                    Result.Installed(target.absolutePath, name)
                 }
             } catch (t: Throwable) {
                 Result.Failed(t.message ?: t.javaClass.simpleName)
             }
         }
 
-    internal suspend fun remove(path: String) = withContext(Dispatchers.IO) {
+    internal suspend fun remove(context: Context, path: String) = withContext(Dispatchers.IO) {
         if (path.isBlank()) return@withContext
         try {
-            val file = File(path)
+            val file = File(path).canonicalFile
             val dir = file.parentFile ?: return@withContext
-            if (dir.name == DIR_NAME) {
-                file.delete()
+            // Also allow removing fonts installed by the old internal fallback.
+            val root = listOfNotNull(context.getExternalFilesDir(null), context.filesDir)
+                .map { File(it, DIR_NAME).canonicalFile }
+                .firstOrNull { dir == it || dir.parentFile == it } ?: return@withContext
+            if (file.isFile && (dir == root || dir.parentFile == root)) {
+                if (file.delete() && dir != root) dir.delete()
             }
         } catch (_: Throwable) {
         }
     }
 
     private fun displayName(context: Context, source: Uri): String {
-        val raw = queryName(context, source) ?: "font"
+        val raw = queryName(context, source) ?: source.lastPathSegment ?: "font"
         val cleaned = raw.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("[^A-Za-z0-9._\\u4e00-\\u9fff-]"), "_")
             .take(64)
         return when {
-            cleaned.isBlank() -> "font.ttf"
+            cleaned.isBlank() || cleaned in setOf(".", "..", ".pending") -> "font.ttf"
             cleaned.contains('.') -> cleaned
             else -> "$cleaned.ttf"
         }
@@ -94,40 +102,13 @@ internal object GlyphFontInstaller {
     }
 
     private fun destinationDir(context: Context): File? {
-        val root = context.getExternalFilesDir(null) ?: context.filesDir
+        // Internal app files cannot be accessed by the SystemUI uid.
+        val root = context.getExternalFilesDir(null) ?: return null
         val dir = File(root, DIR_NAME)
         return if (dir.isDirectory || dir.mkdirs()) dir else null
     }
 
-    private fun writeVerified(input: InputStream, target: File): String? {
-        try {
-            target.outputStream().use { out ->
-                input.copyTo(out)
-                out.flush()
-            }
-        } catch (t: Throwable) {
-            return "cannot write " + target.absolutePath + ": " + (t.message ?: t.javaClass.simpleName)
-        }
-        val length = if (target.isFile) target.length() else -1L
-        if (length <= 0L) {
-            return StringBuilder("the copy did not land: ")
-                .append(target.absolutePath)
-                .append(" readable=").append(target.isFile)
-                .append(" length=").append(length)
-                .toString()
-        }
-        return try {
-            Typeface.createFromFile(target)
-            null
-        } catch (t: Throwable) {
-            StringBuilder("the copied file is not a usable font (length=")
-                .append(length)
-                .append("): ")
-                .append(t.message ?: t.javaClass.simpleName)
-                .toString()
-        }
-    }
-
+    /** Reject unrelated files before attempting the full typeface parse. */
     private fun isFont(input: InputStream): Boolean {
         input.mark(MARK_LIMIT)
         val head = ByteArray(4)

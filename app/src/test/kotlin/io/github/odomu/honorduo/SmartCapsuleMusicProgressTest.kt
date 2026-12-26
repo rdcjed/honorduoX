@@ -3,6 +3,28 @@ import io.github.odomu.honorduo.hook.core.SmartCapsuleMusicProgressHook
 import org.junit.Assert.*
 import org.junit.Test
 class SmartCapsuleMusicProgressTest {
+    @Test fun transientErrorsBackOffAndStopUntilSessionOrSettingChanges() {
+        val recovery = SmartCapsuleMusicProgressHook.Recovery()
+        val error = IllegalStateException("stale media session")
+        assertEquals(500L, recovery.failed(error, 0L))
+        assertEquals(2_000L, recovery.failed(error, 600L))
+        assertNull(recovery.failed(error, 2800L))
+        assertTrue(recovery.paused)
+        assertNull(recovery.failed(error, 60_000L))
+        recovery.resetSession()
+        assertFalse(recovery.paused)
+        assertEquals(500L, recovery.failed(error, 61_000L))
+        assertEquals(500L, recovery.failed(error, 100_000L))
+    }
+
+    @Test fun missingNativeMembersNeverTriggerARetryLoop() {
+        val recovery = SmartCapsuleMusicProgressHook.Recovery()
+        assertNull(recovery.failed(NoSuchFieldException(), 1L))
+        recovery.resetSession()
+        assertTrue(recovery.incompatible)
+        assertNull(recovery.failed(IllegalStateException(), 2L))
+    }
+
     @Test fun ringFitsNativeWaveSlot() {
         val ring = SmartCapsuleMusicProgressHook.ringGeometry(80f,42f,2.8f)!!
         assertEquals(40f,ring.cx,.001f)

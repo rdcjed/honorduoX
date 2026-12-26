@@ -18,6 +18,7 @@ import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -68,8 +69,17 @@ internal object WeatherManager {
         private set
 
     @Volatile private var started = false
-    @Volatile private var lastFetchTime = 0L
-    private const val CACHE_EXPIRY_MS = 30 * 60 * 1000L // 30 minutes
+    private val cache = WeatherRefresh()
+    private var retry: Runnable? = null
+    private val expire = Runnable {
+        if (cache.expired(SystemClock.elapsedRealtime())) publish(null)
+    }
+
+    private fun cancelRetry() {
+        main.removeCallbacks(expire)
+        retry?.let { main.removeCallbacks(it) }
+        retry = null
+    }
 
     fun start(context: Context) {
         if (started) return
@@ -84,9 +94,7 @@ internal object WeatherManager {
             app.contentResolver.registerContentObserver(WEATHER_URI, true, object : ContentObserver(main) {
                 override fun onChange(selfChange: Boolean) {
                     logDebug("ContentObserver onChange triggered, screenOn=${ScreenStateTracker.isScreenOn}")
-                    if (ScreenStateTracker.isScreenOn && BarVisibility.shown) {
-                        fetchAsync(app, force = true)
-                    }
+                    fetchAsync(app, force = true)
                 }
             })
         } catch (t: Throwable) {
@@ -107,9 +115,7 @@ internal object WeatherManager {
                     if (act == Prefs.ACTION_WEATHER_CHANGE && intent.getIntExtra("status", 0) != 1) return
                     // A query is a provider round trip plus a JSON parse; with the bar hidden
                     // nothing draws it, and the bar's return asks again through onScreenOn.
-                    if (ScreenStateTracker.isScreenOn && BarVisibility.shown) {
-                        fetchAsync(app, force = true)
-                    }
+                    fetchAsync(app, force = true)
                 }
             }
             ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
@@ -118,79 +124,84 @@ internal object WeatherManager {
         }
 
         ScreenStateTracker.addListener { on ->
-            if (on) {
-                logDebug("Screen turned ON, checking weather staleness")
-                onScreenOn(app)
-            }
+            if (on) onScreenOn(app) else cancelRetry()
         }
-        // The bar's return is the other moment a reading becomes drawable: a cold start and
-        // a fullscreen app both leave it hidden, and fetches are suspended until it is back.
         BarVisibility.addListener { shown ->
-            if (shown) onScreenOn(app)
+            if (shown) onScreenOn(app) else cancelRetry()
         }
-
         fetchAsync(app)
     }
 
-    fun onScreenOn(context: Context) {
-        // Not forced: the stamp also covers the no-data case, so an unlock loop on a ROM
-        // whose provider refuses does not become a query loop.
-        fetchAsync(context)
+    fun onScreenOn(context: Context) = fetchAsync(context)
+
+    fun onConfigChanged(context: Context) = fetchAsync(context)
+
+    /** Reuse the existing connectivity signal. A healthy cache never queries on Wi-Fi handoff. */
+    fun onNetworkRestored(context: Context) {
+        if (started && cache.needsRecovery()) fetchAsync(context, force = true)
     }
 
-    fun onConfigChanged(context: Context) {
+    private fun wanted(): Boolean {
         val a = ModuleConfig.appearance()
-        logDebug("onConfigChanged: enabled=${a.enabled}, clockWeather=${a.clockWeather}, shadeWeather=${a.shadeWeather}, currentData=$data")
-        if (a.enabled && (a.clockWeather || a.shadeWeather)) {
-            fetchAsync(context)
-        }
+        return ScreenStateTracker.isScreenOn && BarVisibility.shown && a.enabled && (a.clockWeather || a.shadeWeather)
     }
 
+    /** All cache transitions run on the main thread. Only the provider call runs on the worker. */
     fun fetchAsync(context: Context, force: Boolean = false) {
-        if (!ScreenStateTracker.isScreenOn || !BarVisibility.shown) {
-            logDebug("fetchAsync skipped: screen off or bar hidden")
+        val app = context.applicationContext ?: context
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { fetchAsync(app, force) }
             return
         }
-        val a = ModuleConfig.appearance()
-        if (!a.enabled || (!a.clockWeather && !a.shadeWeather)) {
-            logDebug("fetchAsync skipped: weather features disabled")
+        if (force) cache.invalidate()
+        cancelRetry()
+        if (!wanted()) return
+        val now = SystemClock.elapsedRealtime()
+        if (cache.expired(now)) publish(null)
+        if (!cache.begin(now)) {
+            scheduleRetry(app, now)
             return
         }
-        val now = System.currentTimeMillis()
-        // The stamp alone answers "did we try recently", so a failed or still-empty read is
-        // not re-attempted on every caller. It used to require `data != null`, which meant
-        // the cache never applied to the one case that needed it: no data yet.
-        if (!force && now - lastFetchTime < CACHE_EXPIRY_MS) {
-            logDebug("fetchAsync skipped: cached (${now - lastFetchTime}ms old)")
-            return
-        }
-        lastFetchTime = now
-        logDebug("fetchAsync scheduled, force=$force")
+        // Keep the stale-data deadline even if the provider blocks in a binder call.
+        scheduleRetry(app, now)
         executor.execute {
-            if (!ScreenStateTracker.isScreenOn) {
-                logDebug("fetchAsync background skipped: screen turned OFF")
+            if (!wanted()) {
+                main.post {
+                    cache.cancel()
+                    if (wanted()) fetchAsync(app)
+                }
                 return@execute
             }
-            try {
-                val queried = queryWeather(context)
-                logDebug("queryWeather result: $queried")
-                if (queried != null && queried != data) {
-                    data = queried
-                    currentWeather = queried.text()
-                    StatusState.sWeather = queried.text()
-                    // Repaint only on a real change: an unchanged answer still cost the
-                    // clock a requestLayout plus two reflective TimeManager invokes.
-                    main.post {
-                        BarClockManager.sync(ModuleConfig.appearance())
-                        NotifCenterHook.onWeatherChanged()
-                    }
-                    logDebug("Weather updated: ${queried.text()}")
-                } else {
-                    logDebug("no weather answer; the stamp backs the next attempt off")
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "fetchAsync failed with error", t)
+            val answer = runCatching { queryWeather(app) }
+                .onFailure { Log.w(TAG, "Weather query failed", it) }.getOrNull()
+            main.post {
+                val finished = SystemClock.elapsedRealtime()
+                cache.finish(finished, answer != null)
+                if (answer != null || cache.expired(finished)) publish(answer)
+                if (wanted()) scheduleRetry(app, finished)
             }
+        }
+    }
+
+    private fun scheduleRetry(app: Context, now: Long) {
+        cancelRetry()
+        if (data != null) cache.expiresIn(now)?.let { main.postDelayed(expire, it.coerceAtLeast(0L)) }
+        val delay = cache.retryDelay(now) ?: return
+        val task = Runnable { fetchAsync(app) }
+        retry = task
+        main.postDelayed(task, delay)
+    }
+
+    private fun publish(next: WeatherData?) {
+        if (data == next) return
+        data = next
+        currentWeather = next?.text().orEmpty()
+        StatusState.sWeather = currentWeather
+        if (wanted()) {
+            runCatching { BarClockManager.sync(ModuleConfig.appearance()) }
+                .onFailure { Log.w(TAG, "Weather clock refresh failed", it) }
+            runCatching { NotifCenterHook.onWeatherChanged() }
+                .onFailure { Log.w(TAG, "Weather panel refresh failed", it) }
         }
     }
 
@@ -215,30 +226,46 @@ internal object WeatherManager {
             logDebug("queryFromCall: key_home_city_weather is null or empty")
             return null
         }
-        val root = org.json.JSONObject(json)
+        parseWeather(org.json.JSONObject(json), System.currentTimeMillis())
+    }.onFailure {
+        Log.w(TAG, "queryFromCall threw exception", it)
+    }.getOrNull()
+
+    internal fun parseWeather(root: org.json.JSONObject, now: Long): WeatherData? {
         val days = root.optJSONArray("weather") ?: return null
         val dayItems = (0 until days.length()).mapNotNull { days.optJSONObject(it) }
         val today = dayItems.firstOrNull { it.optInt("day_index") == 1 } ?: return null
 
-        val now = System.currentTimeMillis()
         val sunrise = today.optLong("sunrise_time")
         val sunset = today.optLong("sunset_time")
         val isNight = sunrise > 0L && sunset > 0L && (now < sunrise || now > sunset)
         val prefix = if (isNight) "night_" else ""
 
-        val temp = today.optDouble("${prefix}current_temperature", Double.NaN)
-            .takeIf { !it.isNaN() } ?: return null
-        val fahrenheit = root.optString("temp_unit").equals("F", true)
+        val tempC = temperatureC(today.optString("${prefix}current_temperature"), root.optString("temp_unit"))
+            ?: return null
         val condition = today.optString("${prefix}weather_native_des").trim()
-            .takeIf { it.isNotEmpty() }
+            .takeIf { it.isNotEmpty() && !it.equals("null", true) }
             ?: mapIconToCondition(today.optInt("${prefix}weather_icon", -1))
+            ?: return null
 
-        val tempC = if (fahrenheit) ((temp - 32.0) * 5.0 / 9.0).roundToInt() else temp.roundToInt()
-        logDebug("queryFromCall parsed: $condition $tempC°C (raw temp=$temp, fahr=$fahrenheit)")
-        WeatherData(condition, tempC)
-    }.onFailure {
-        Log.w(TAG, "queryFromCall threw exception", it)
-    }.getOrNull()
+        logDebug("queryFromCall parsed: $condition $tempC°C")
+        return WeatherData(condition, tempC)
+    }
+
+    // Both sources default to Celsius. A hot day alone is not evidence of Fahrenheit.
+    internal fun temperatureC(raw: String?, unit: String? = null): Int? {
+        val text = raw?.trim() ?: return null
+        val suffix = text.lastOrNull()?.uppercaseChar()
+        val fahrenheit = when (suffix) {
+            'F', '℉' -> true
+            'C', '℃' -> false
+            else -> unit?.trim()?.uppercase() in listOf("F", "°F", "℉")
+        }
+        val value = text.trimEnd('C', 'c', 'F', 'f', '°', '℃', '℉').trimEnd()
+            .toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+        val degrees = if (fahrenheit) (value - 32.0) * 5.0 / 9.0 else value
+        return degrees.roundToInt().takeIf { it in -100..70 }
+    }
 
     /** Fallback query via ContentProvider table cursor. */
     private fun queryFromCursor(context: Context): WeatherData? {
@@ -256,19 +283,13 @@ internal object WeatherManager {
                 val textIdx = cursor.getColumnIndex("weather_text")
                 val linkIdx = cursor.getColumnIndex("mobile_link")
 
-                val tempVal = if (tempIdx >= 0 && !cursor.isNull(tempIdx)) cursor.getFloat(tempIdx) else Float.NaN
-                if (tempVal.isNaN()) return null
-
-                val tempC = if (tempVal > 45f) {
-                    ((tempVal - 32f) * 5f / 9f).roundToInt()
-                } else {
-                    tempVal.roundToInt()
-                }
+                if (tempIdx < 0 || cursor.isNull(tempIdx)) return null
+                val tempC = temperatureC(cursor.getString(tempIdx)) ?: return null
 
                 var condition: String? = null
                 if (textIdx >= 0 && !cursor.isNull(textIdx)) {
                     val t = cursor.getString(textIdx)
-                    if (!t.isNullOrBlank()) condition = t.trim()
+                    if (!t.isNullOrBlank() && !t.trim().equals("null", true)) condition = t.trim()
                 }
 
                 if (condition == null && linkIdx >= 0 && !cursor.isNull(linkIdx)) {
@@ -279,8 +300,9 @@ internal object WeatherManager {
                     condition = mapIconToCondition(cursor.getInt(iconIdx))
                 }
 
-                logDebug("queryFromCursor parsed: ${condition ?: "晴"} $tempC°C")
-                WeatherData(condition ?: "晴", tempC)
+                if (condition == null) return null
+                logDebug("queryFromCursor parsed: $condition $tempC°C")
+                WeatherData(condition, tempC)
             }
         }.onFailure {
             Log.w(TAG, "queryFromCursor threw exception", it)
@@ -298,7 +320,7 @@ internal object WeatherManager {
         return WEATHER_KEYWORDS.firstOrNull { decoded.contains(it) }
     }
 
-    private fun mapIconToCondition(icon: Int): String = when (icon) {
+    private fun mapIconToCondition(icon: Int): String? = when (icon) {
         1, 2, 33 -> "晴"
         3, 4, 34, 47 -> "多云"
         7, 8, 35, 46 -> "阴"
@@ -308,6 +330,6 @@ internal object WeatherManager {
         in 21..25 -> "雪"
         in 26..29 -> "沙尘"
         in 30..32 -> "霾"
-        else -> "晴"
+        else -> null
     }
 }

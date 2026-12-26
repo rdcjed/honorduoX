@@ -33,7 +33,7 @@ internal object SpeedSampler {
     }
 
     fun subscribe(client: Listener, context: Context, settings: DecorSettings) {
-        connectivity = context.getSystemService(ConnectivityManager::class.java)
+        connectivity = (context.applicationContext ?: context).getSystemService(ConnectivityManager::class.java)
         clients[client] = true
         if (!options.sameSpeedSampling(settings)) {
             options = settings
@@ -52,8 +52,19 @@ internal object SpeedSampler {
 
     private fun stop() {
         main.removeCallbacks(tick)
+        val hadMeter = meter != null
         meter = null
-        clients.keys.forEach { it.onSpeed(null) }
+        if (clients.isEmpty()) connectivity = null
+        if (hadMeter) dispatch(null)
+    }
+
+    private fun dispatch(value: Speed?) {
+        // A detached view may unsubscribe or replace the meter from its callback.
+        val generation = meter
+        for (listener in clients.keys.toList()) {
+            if (meter !== generation) break
+            if (clients.containsKey(listener)) runCatching { listener.onSpeed(value) }
+        }
     }
 
     private fun sync() {
@@ -76,8 +87,10 @@ internal object SpeedSampler {
                     if (!needed()) stop()
                     else {
                         val value = active.sample(counters, config)
-                        clients.keys.forEach { it.onSpeed(value) }
-                        main.postDelayed(tick, config[Decor.Interval] * 1000L)
+                        dispatch(value)
+                        if (active === meter && needed()) {
+                            main.postDelayed(tick, config[Decor.Interval] * 1000L)
+                        } else if (active === meter) stop()
                     }
                 }
             }

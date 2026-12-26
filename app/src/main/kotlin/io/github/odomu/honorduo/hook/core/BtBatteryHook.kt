@@ -11,13 +11,21 @@
 
 package io.github.odomu.honorduo.hook.core
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
+import io.github.odomu.honorduo.hook.tracker.BarVisibility
+import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Prefs
@@ -25,6 +33,7 @@ import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.StatusState
 import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import java.lang.reflect.Field
+import java.lang.ref.WeakReference
 
 /**
  * Bluetooth headset battery, read from the cache the stock icon already fills.
@@ -59,6 +68,8 @@ internal object BtBatteryHook {
 
     // Main-thread only. The timeout is also the identity of this particular proxy request.
     private var pendingSeed: Runnable? = null
+    private var lastPolicy = WeakReference<Any>(null)
+    private var deferred = false
 
     fun install(module: XposedModule, cl: ClassLoader): Int {
         val policy = Refl.cls(CLS_POLICY, cl) ?: return 0
@@ -75,11 +86,36 @@ internal object BtBatteryHook {
     }
 
     private fun onUpdateBluetooth(policy: Any) {
+        if (lastPolicy.get() !== policy) {
+            pendingSeed?.let { finishSeed(it) }
+            lastPolicy = WeakReference(policy)
+        }
         val level = readLevel(policy)
         if (level != -1) pendingSeed?.let { finishSeed(it) }
         publish(level ?: -1)
+        deferred = level == -1 && pendingSeed == null
+        if (deferred) onDemandChanged()
+    }
+
+    private fun wantsProxy(): Boolean {
+        if (!ScreenStateTracker.isScreenOn || !BarVisibility.shown) return false
         val a = ModuleConfig.appearance()
-        if (level == -1 && (hasReadout(a) || a.decor.on(Decor.BtAlert))) seed(policy)
+        return a.enabled && (hasReadout(a) || a.decor.on(Decor.BtAlert))
+    }
+
+    fun onDemandChanged() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { onDemandChanged() }
+            return
+        }
+        runCatching {
+            if (!wantsProxy()) {
+                if (pendingSeed != null) deferred = true
+                pendingSeed?.let { finishSeed(it) }
+            } else if (deferred) {
+                lastPolicy.get()?.let { seed(it) }
+            }
+        }
     }
 
     private fun publish(level: Int) {
@@ -116,6 +152,39 @@ internal object BtBatteryHook {
         if (level in 0..100) publish(level)
     }
 
+    /** Prefer a live call, then routed media, then the active headset profile. */
+    internal fun <T : Any> selectHeadset(
+        connected: List<T>, call: List<T>, media: List<T>, headset: T?,
+    ): T? {
+        val active = when {
+            call.isNotEmpty() -> call.singleOrNull()
+            media.isNotEmpty() -> media.singleOrNull()
+            else -> headset ?: connected.singleOrNull()
+        }
+        return active?.takeIf { it in connected }
+    }
+
+    internal fun canConnect(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    // The caller is the SystemUI host, not the settings APK. Check its permission
+    // before binding and again on delivery. A revoked permission invalidates the entire read.
+    @SuppressLint("MissingPermission")
+    private fun activeHeadset(context: Context, adapter: BluetoothAdapter, proxy: BluetoothProfile): BluetoothDevice? {
+        if (!canConnect(context)) return null
+        val devices = proxy.connectedDevices.orEmpty()
+        if (devices.isEmpty()) return null
+        val calls = if (proxy is BluetoothHeadset) devices.filter {
+            proxy.isAudioConnected(it)
+        } else emptyList()
+        val media = Refl.invoke(
+            Refl.method(adapter.javaClass, "getActiveDevices", Integer.TYPE), adapter, BluetoothProfile.A2DP,
+        ) as? List<*>
+        val active = Refl.invoke(Refl.method(proxy.javaClass, "getActiveDevice"), proxy) as? BluetoothDevice
+        return selectHeadset(devices, calls, media.orEmpty().filterIsInstance<BluetoothDevice>(), active)
+    }
+
     /**
      * Reads the level through the HEADSET proxy while the native cache is empty.
      *
@@ -126,12 +195,16 @@ internal object BtBatteryHook {
      */
     private fun seed(policy: Any) {
         if (pendingSeed != null) return
-        val adapter = runCatching { BluetoothAdapter.getDefaultAdapter() }.getOrNull()
-        if (adapter == null || !runCatching { adapter.isEnabled }.getOrDefault(false)) return
         val contextField = sContextField
             ?: Refl.field(policy.javaClass, "mContext")?.also { sContextField = it }
             ?: return
-        val context = Refl.get(contextField, policy) as? Context ?: return
+        val host = Refl.get(contextField, policy) as? Context ?: return
+        val context = host.applicationContext ?: host
+        if (!canConnect(context)) return
+        val adapter = context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return
+        if (!adapter.isEnabled) return
+        deferred = false
+        val owner = lastPolicy
         val request = object : Runnable {
             override fun run() = finishSeed(this)
         }
@@ -140,17 +213,24 @@ internal object BtBatteryHook {
         val accepted = runCatching {
             adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-                    var level = -1
-                    if (profile == BluetoothProfile.HEADSET) {
-                        val device = runCatching { proxy.connectedDevices?.firstOrNull() }.getOrNull()
-                        level = device?.let {
-                            runCatching {
-                                it.javaClass.getMethod("getBatteryLevel").invoke(it) as Int
-                            }.getOrDefault(-1)
-                        } ?: -1
+                    mainHandler.post {
+                        try {
+                            if (pendingSeed !== request || profile != BluetoothProfile.HEADSET) return@post
+                            val current = owner.get() ?: return@post
+                            if (!wantsProxy()) { deferred = true; return@post }
+                            val native = readLevel(current) ?: return@post
+                            val level = if (native != -1) native else {
+                                val device = activeHeadset(context, adapter, proxy) ?: return@post
+                                device.javaClass.getMethod("getBatteryLevel").invoke(device) as Int
+                            }
+                            finishSeed(request, level)
+                        } catch (_: Exception) {
+                            // Disconnected service or permission revoked while resolving the route.
+                        } finally {
+                            finishSeed(request)
+                            runCatching { adapter.closeProfileProxy(profile, proxy) }
+                        }
                     }
-                    runCatching { adapter.closeProfileProxy(profile, proxy) }
-                    mainHandler.post { finishSeed(request, level) }
                 }
 
                 override fun onServiceDisconnected(profile: Int) {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.LauncherGridSettings
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import kotlinx.coroutines.CoroutineScope
@@ -34,9 +35,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
-import java.io.BufferedReader
+import org.json.JSONTokener
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStreamReader
+import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,11 +103,21 @@ class BackupManager(
 
     internal fun handleImport(uri: Uri?) {
         if (uri == null) return
+        importSettings { ConfigBackupManager.importFromJson(context, uri, repository) }
+    }
+
+    suspend fun hasPreviousConfig(): Boolean = withContext(Dispatchers.IO) {
+        File(context.noBackupFilesDir, ConfigBackupManager.RECOVERY_FILE).isFile
+    }
+
+    fun restorePreviousConfig() {
+        importSettings { ConfigBackupManager.restorePrevious(context, repository) }
+    }
+
+    private fun importSettings(load: () -> Int) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    ConfigBackupManager.importFromJson(context, uri, repository)
-                }
+                runCatching(load)
             }
             result.fold(
                 onSuccess = { count -> onImportSuccess(count) },
@@ -153,6 +165,7 @@ internal object ConfigBackupManager {
 
     private const val FILE_PREFIX = "${Prefs.TAG}_Backup_"
     private const val BACKUP_VERSION = 2
+    private const val MAX_IMPORT_BYTES = 4 * 1024 * 1024
 
     fun createBackupFileName(): String {
         val date = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
@@ -200,11 +213,27 @@ internal object ConfigBackupManager {
      * @return Count of restored keys, or throws on read/parse error.
      */
     fun importFromJson(context: Context, uri: Uri, repository: SettingsStore): Int {
-        val jsonString = context.contentResolver.openInputStream(uri)?.use { stream ->
-            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-        } ?: throw IllegalArgumentException("Cannot open backup file")
+        val root = context.contentResolver.openInputStream(uri)?.use(::readBackup)
+            ?: throw IllegalArgumentException("Cannot open backup file")
+        return restore(context, root, repository)
+    }
 
-        return restore(context, JSONObject(jsonString), repository)
+    private fun readBackup(stream: InputStream): JSONObject {
+        // The picker also accepts arbitrary files from providers without a known length.
+        val buffer = ByteArray(8192)
+        val bytes = ByteArrayOutputStream()
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            require(count > 0 && bytes.size() + count <= MAX_IMPORT_BYTES) { "Invalid backup size" }
+            bytes.write(buffer, 0, count)
+        }
+        val text = bytes.toByteArray().decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+        require('\u0000' !in text) { "Invalid backup text" }
+        val reader = JSONTokener(text)
+        val root = reader.nextValue() as? JSONObject ?: throw IllegalArgumentException("Invalid backup format")
+        require(reader.nextClean() == '\u0000') { "Unexpected data after backup" }
+        return root
     }
 
     /** Applies the bundled appearance snapshot while preserving this installation's app state. */
@@ -219,12 +248,16 @@ internal object ConfigBackupManager {
         if (local.contains("app_first_launch")) {
             data.put("app_first_launch", local.getBoolean("app_first_launch", false))
         }
-        return restore(context, root, repository, afterApply)
+        return restore(context, root, repository, afterApply = afterApply)
     }
 
     private fun decode(root: JSONObject, packageName: String): Map<String, Any> {
         val version = root.opt("version") ?: 1
         require(version is Int && version in 1..BACKUP_VERSION) { "Unsupported backup version" }
+        // Early exports and the bundled author preset may omit the package.
+        val owner = root.opt("package")
+        require(owner == null || owner == packageName ||
+            owner == "io.github.odomu.honorduo" || owner == "com.honor.duo") { "Unrelated backup" }
         require(!root.has("launcherIconHidden") || root.get("launcherIconHidden") is Boolean)
         val data = root.optJSONObject("preferences")
             ?: throw IllegalArgumentException("Invalid backup format: missing preferences object")
@@ -258,12 +291,20 @@ internal object ConfigBackupManager {
 
     // Exercise the same typed reads as the app, including inactive styles, before
     // notifying any listeners or replacing the active SharedPreferences file.
-    private fun validate(context: Context, prefs: SharedPreferences, values: Map<String, Any>) {
+    private fun validate(context: Context, prefs: SharedPreferences, values: Map<String, Any>, hasPackage: Boolean) {
+        // Count actual reads by the settings parsers, including style-specific keys.
+        // Default values alone must never validate an unrelated preferences object.
+        var recognized = false
         val staged = object : SharedPreferences by prefs {
+            private fun value(key: String?): Any? {
+                val item = values[key] ?: return null
+                if (hasPackage || key !in genericKeys) recognized = true
+                return item
+            }
             override fun contains(key: String?) = key in values
-            override fun getInt(key: String?, defValue: Int) = (values[key] ?: defValue) as Int
-            override fun getBoolean(key: String?, defValue: Boolean) = (values[key] ?: defValue) as Boolean
-            override fun getString(key: String?, defValue: String?) = (values[key] ?: defValue) as String?
+            override fun getInt(key: String?, defValue: Int) = (value(key) ?: defValue) as Int
+            override fun getBoolean(key: String?, defValue: Boolean) = (value(key) ?: defValue) as Boolean
+            override fun getString(key: String?, defValue: String?) = (value(key) ?: defValue) as String?
         }
         try {
             val density = context.resources.displayMetrics.density
@@ -279,6 +320,12 @@ internal object ConfigBackupManager {
                 Prefs.MIN_STATUS_ICON_SCALE..Prefs.MAX_STATUS_ICON_SCALE) { "Invalid status icon scale" }
             staged.getString(Prefs.KEY_IGNORE_UPDATE_VERSION, "")
             staged.getBoolean("app_first_launch", false)
+            if (staged.contains(LauncherGridSettings.KEY_FOLDER)) {
+                requireNotNull(LauncherGridSettings.readFolder(staged)) { "Invalid folder grid" }
+            }
+            if (staged.contains(LauncherGridSettings.KEY_WORKSPACE)) {
+                requireNotNull(LauncherGridSettings.readWorkspace(staged)) { "Invalid workspace grid" }
+            }
             if (staged.contains(Prefs.KEY_SMALLEST_DISPLAY_WIDTH)) {
                 require(staged.getInt(Prefs.KEY_SMALLEST_DISPLAY_WIDTH, 0) in smallestWidthRange) {
                     "Invalid display width"
@@ -295,6 +342,7 @@ internal object ConfigBackupManager {
                     require(value in option.range) { "Invalid appearance value for $key" }
                 }
             }
+            require(values.isEmpty() || recognized) { "No recognized HonorDuoX settings" }
         } catch (error: ClassCastException) {
             throw IllegalArgumentException("Invalid setting type", error)
         }
@@ -318,27 +366,42 @@ internal object ConfigBackupManager {
 
     internal const val RECOVERY_FILE = "HonorDuoX_before_import.json"
 
+    private val genericKeys = setOf(Prefs.KEY_ENABLED, Prefs.KEY_APP_LANGUAGE, Prefs.KEY_DEBUG_LOG,
+        Prefs.KEY_LOG_LEVEL, Prefs.KEY_IGNORE_UPDATE_VERSION, "app_first_launch")
+
+    @Synchronized
+    internal fun restorePrevious(context: Context, repository: SettingsStore, afterApply: () -> Unit = {}): Int {
+        val backup = AtomicFile(File(context.noBackupFilesDir, RECOVERY_FILE))
+        val root = backup.openRead().use(::readBackup)
+        return restore(context, root, repository, recovering = true, afterApply = afterApply)
+    }
+
     @Synchronized
     private fun restore(
-        context: Context, root: JSONObject, repository: SettingsStore, afterApply: () -> Unit = {},
+        context: Context, root: JSONObject, repository: SettingsStore,
+        recovering: Boolean = false, afterApply: () -> Unit = {},
     ): Int {
         val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
         val values = decode(root, context.packageName)
-        validate(context, prefs, values)
+        validate(context, prefs, values, root.has("package"))
         val previous = prefs.all
         val hidden = isLauncherIconHidden(context)
         val backup = AtomicFile(File(context.noBackupFilesDir, RECOVERY_FILE))
         val bytes = exportToJson(context).toByteArray(Charsets.UTF_8)
-        val output = backup.startWrite()
-        try {
-            output.write(bytes)
-            backup.finishWrite(output)
-        } catch (failure: Throwable) {
-            backup.failWrite(output)
-            throw failure
+        require(bytes.size <= MAX_IMPORT_BYTES) { "Recovery backup is too large" }
+        fun writeRecovery() {
+            val output = backup.startWrite()
+            try {
+                output.write(bytes)
+                backup.finishWrite(output)
+            } catch (failure: Throwable) {
+                backup.failWrite(output)
+                throw failure
+            }
+            check(backup.readFully().contentEquals(bytes)) { "Could not verify recovery backup" }
         }
-
-        check(backup.readFully().contentEquals(bytes)) { "Could not verify recovery backup" }
+        // Keep the recovery source intact until a restore from that source succeeds.
+        if (!recovering) writeRecovery()
         val target = root.opt("launcherIconHidden") as? Boolean ?: hidden
         try {
             replace(prefs, values)
@@ -348,6 +411,7 @@ internal object ConfigBackupManager {
             }
             repository.syncAllToFramework(requireCommit = true)
             afterApply()
+            if (recovering) writeRecovery()
         } catch (failure: Throwable) {
             val rollback = runCatching { replace(prefs, previous) }
             if (target != hidden) setLauncherIconHidden(context, hidden)

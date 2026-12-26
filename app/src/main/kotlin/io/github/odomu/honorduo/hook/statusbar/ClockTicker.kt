@@ -53,7 +53,7 @@ import android.text.format.DateFormat as AndroidDateFormat
  *   fraction of a second after the real one, drifting further every tick.
  * - **Nothing is formatted unless the time is on screen.** The ticker runs once
  *   per process, but each tick asks what is drawn first, so an install on any
- *   other style pays one cheap check a minute rather than a format and a repaint.
+ *   other style leaves the glyph ticker stopped until visibility or settings change.
  */
 internal object ClockTicker {
 
@@ -134,10 +134,8 @@ internal object ClockTicker {
             }
         }
         BarVisibility.addListener { shown ->
-            if (shown && isScreenOn) {
-                main.removeCallbacks(tickRunnable)
-                main.post(tickRunnable)
-            }
+            main.removeCallbacks(tickRunnable)
+            if (shown && isScreenOn) main.post(tickRunnable)
         }
         main.post(tickRunnable)
     }
@@ -179,7 +177,9 @@ internal object ClockTicker {
 
     fun formatLunar(now: Date): String {
         return try {
-            val cal = ChineseCalendar()
+            // ICU can retain the previous zone after the Java default has changed.
+            val zone = android.icu.util.TimeZone.getTimeZone(TimeZone.getDefault().id)
+            val cal = ChineseCalendar(zone)
             cal.time = now
             val month = cal.get(ChineseCalendar.MONTH)
             val day = cal.get(ChineseCalendar.DAY_OF_MONTH)
@@ -198,6 +198,43 @@ internal object ClockTicker {
         }
     }
 
+    internal data class DayText(val date: String, val weekday: String, val lunar: String)
+    private val emptyDay = DayText("", "", "")
+    private var dayText = emptyDay
+    private var cachedDay = Long.MIN_VALUE
+    private var cachedZone = ""
+    private var cachedLocale: Locale? = null
+    private var cachedDateFormat: Int? = null
+    private var cachedDatePattern = ""
+    private var cachedWeekdayFormat: Int? = null
+
+    /** Shared by the glyph, the bar and the preview. Keep only the last local day. */
+    @Synchronized
+    internal fun dayTextAt(now: Date, dateFormat: Int?, pattern: String, weekdayFormat: Int?, lunar: Boolean): DayText {
+        if (dateFormat == null && weekdayFormat == null && !lunar) return emptyDay
+        val zone = TimeZone.getDefault()
+        val day = Math.floorDiv(now.time + zone.getOffset(now.time), 86_400_000L)
+        val locale = Locale.getDefault()
+        val sameDay = day == cachedDay && cachedZone == zone.id && cachedLocale == locale
+        val dynamic = dateFormat != null && ClockPattern.changesWithinDay(pattern)
+        val sameDate = sameDay && !dynamic && cachedDateFormat == dateFormat && cachedDatePattern == pattern
+        val sameWeekday = sameDay && cachedWeekdayFormat == weekdayFormat
+        val sameLunar = sameDay && lunar == dayText.lunar.isNotEmpty()
+        if (sameDate && sameWeekday && sameLunar) return dayText
+        dayText = DayText(
+            if (sameDate) dayText.date else dateFormat?.let { formatDate(now, it, pattern) }.orEmpty(),
+            if (sameWeekday) dayText.weekday else weekdayFormat?.let { formatWeekday(now, it) }.orEmpty(),
+            if (!lunar) "" else if (sameLunar) dayText.lunar else formatLunar(now),
+        )
+        cachedDay = day
+        cachedZone = zone.id
+        cachedLocale = locale
+        cachedDateFormat = dateFormat
+        cachedDatePattern = pattern
+        cachedWeekdayFormat = weekdayFormat
+        return dayText
+    }
+
     /**
      * `[time, date, weekday, lunar]` for the module's bar clock; an entry is empty when it was
      * not asked for. `lunar` defaults to false so callers that don't need it skip the
@@ -212,20 +249,17 @@ internal object ClockTicker {
         lunar: Boolean = false,
         appearance: StatusAppearance = ModuleConfig.appearance(),
     ): Array<String> {
-        val now = Calendar.getInstance().time
-        return arrayOf(
-            format(now, appearance),
-            if (date) formatDate(now, dateFormatType, appearance.clockDatePattern) else "",
-            if (weekday) formatWeekday(now, weekdayFormatType) else "",
-            if (lunar) formatLunar(now) else "",
-        )
+        val now = Date()
+        val day = dayTextAt(now, dateFormatType.takeIf { date }, appearance.clockDatePattern,
+            weekdayFormatType.takeIf { weekday }, lunar)
+        return arrayOf(format(now, appearance), day.date, day.weekday, day.lunar)
     }
 
     /** Formats and repaints now, so a just-placed clock is not blank for a minute. */
     fun refresh() {
         try {
             publishNow()
-            if (started && isScreenOn && ModuleConfig.appearance().clockTicksEverySecond) {
+            if (started && isScreenOn && BarVisibility.shown && usesClock()) {
                 main.removeCallbacks(tickRunnable)
                 main.postDelayed(tickRunnable, millisToNextTick())
             }
@@ -236,10 +270,10 @@ internal object ClockTicker {
     private val tickRunnable = Runnable { tick() }
 
     private fun tick() {
-        if (!isScreenOn) return
+        if (!isScreenOn || !BarVisibility.shown || !usesClock()) return
         var delay = MAX_LATENESS_MS
         try {
-            if (BarVisibility.shown && !StatusBarRowManager.suppressed && timeFormat != null && usesClock()) publishNow()
+            if (!StatusBarRowManager.suppressed && timeFormat != null) publishNow()
             // Recomputed either way: the style can be switched at any moment and
             // the next tick should already be aligned to the boundary.
             delay = millisToNextTick()
@@ -288,11 +322,13 @@ internal object ClockTicker {
      * The glyph keeps its compact default. An explicit pattern can include seconds.
      */
     private fun publishNow() {
-        val now = Calendar.getInstance().time
+        val now = Date()
         val a = ModuleConfig.appearance()
-        StatusState.sClockDate = formatDate(now, a.clockDateFormat, a.clockDatePattern)
-        StatusState.sClockWeekday = formatWeekday(now, a.clockWeekdayFormat)
-        StatusState.sClockLunar = formatLunar(now)
+        val day = dayTextAt(now, a.clockDateFormat.takeIf { a.clockDate }, a.clockDatePattern,
+            a.clockWeekdayFormat.takeIf { a.clockWeekday }, a.clockLunar)
+        StatusState.sClockDate = day.date
+        StatusState.sClockWeekday = day.weekday
+        StatusState.sClockLunar = day.lunar
         if (timeFormat == null) return
         val format = timeFormat ?: return
         val time = ClockPattern.format(a.clockTimePattern, now) ?: format.localText(now)

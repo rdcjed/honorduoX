@@ -32,7 +32,7 @@ import io.github.odomu.honorduo.ui.render.IconRenderer
 import io.github.odomu.honorduo.ui.render.IconZones
 import io.github.odomu.honorduo.ui.render.OutSignalRenderer
 import io.github.odomu.honorduo.ui.render.geometry.IconGeometry
-import java.util.Calendar
+import java.util.Date
 
 /**
  * Renders the status glyph for the settings app's live preview.
@@ -105,13 +105,15 @@ class StatusPreviewView @JvmOverloads constructor(
 
     fun setSettings(value: ModuleSettings?) {
         settings = value ?: ModuleSettings.defaults()
-        val today = Calendar.getInstance().time
+        val today = Date()
         val customTime = ClockPattern.format(settings.clockTimePattern, today)
         StatusState.sClockText = customTime ?: "00:01"
         StatusState.sClockBarText = customTime ?: if (settings.clockSeconds) "00:01:01" else "00:01"
-        StatusState.sClockDate = ClockTicker.formatDate(today, settings.clockDateFormat, settings.clockDatePattern)
-        StatusState.sClockWeekday = ClockTicker.formatWeekday(today, settings.clockWeekdayFormat)
-        StatusState.sClockLunar = ClockTicker.formatLunar(today)
+        val day = ClockTicker.dayTextAt(today, settings.clockDateFormat.takeIf { settings.clockDate },
+            settings.clockDatePattern, settings.clockWeekdayFormat.takeIf { settings.clockWeekday }, settings.clockLunar)
+        StatusState.sClockDate = day.date
+        StatusState.sClockWeekday = day.weekday
+        StatusState.sClockLunar = day.lunar
         StatusState.sChargePowerW = PREVIEW_POWER_W
         // A frame rate to draw: the preview has no ticker of its own, and a reading that
         // previews blank would look broken rather than switched off.

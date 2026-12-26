@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import io.github.odomu.honorduo.hook.core.SystemUiHook
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
 import io.github.odomu.honorduo.model.ChargeMode
@@ -113,7 +114,9 @@ internal object BatteryPresence {
             val needed = readouts ?: return
             if (!barVisible()) return
             refresh(context, needed)
-            main.postDelayed(this, intervalMs)
+            if (readouts === needed && barVisible() && !main.hasCallbacks(this)) {
+                main.postDelayed(this, intervalMs)
+            }
         }
     }
 
@@ -236,8 +239,9 @@ internal object BatteryPresence {
                 if (needed.current) current else StatusState.CURRENT_UNKNOWN,
                 if (needed.voltage) voltage else StatusState.VOLTAGE_UNKNOWN,
             )
-        } catch (_: RuntimeException) {
+        } catch (error: RuntimeException) {
             // Permissions or ROM differences must never crash SystemUI.
+            if (ModuleConfig.debugLog()) android.util.Log.w("HonorDuoX-Battery", "Reading failed", error)
         }
     }
 
@@ -258,37 +262,63 @@ internal object BatteryPresence {
         StatusState.THERMAL_UNKNOWN
     }
 
-    /** The battery current in microamperes or milliamperes, or [StatusState.CURRENT_UNKNOWN] when unknown. */
-    private fun currentNow(context: Context): Int {
+    // Some Honor HALs expose BOTH charge and current in mAh/mA. Estimate full capacity
+    // from the counter and SOC once, independently of how small the instantaneous current is.
+    internal class CurrentUnits(honor: Boolean) {
+        private var scale = if (honor) 0 else 1
+        private var retryAt = 0L
+
+        fun microamps(raw: Int, battery: BatteryManager): Int {
+            if (raw == StatusState.CURRENT_UNKNOWN || raw == 0) return raw
+            // A mixed-unit HAL delivering >50 A in supposed mA is already reporting µA.
+            if (abs(raw.toLong()) > 50_000L) scale = 1
+            if (scale == 0 && SystemClock.elapsedRealtime() >= retryAt) {
+                retryAt = SystemClock.elapsedRealtime() + 60_000L
+                try {
+                    val percent = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    val charge = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+                    if (percent in 1..100 && charge > 0) {
+                        val full = charge * 100L / percent
+                        if (full in 500L..30_000L) scale = 1000
+                        if (full >= 500_000L) scale = 1
+                    }
+                } catch (_: RuntimeException) {
+                    // Keep the Android default and retry only on a later requested sample.
+                }
+            }
+            return if (scale == 1000) raw * 1000 else raw
+        }
+    }
+
+    private val currentUnits = CurrentUnits(Build.MANUFACTURER.equals("HONOR", ignoreCase = true))
+
+    internal fun currentNow(context: Context): Int {
         val bm = batteryManager ?: context.getSystemService(BatteryManager::class.java) ?: return StatusState.CURRENT_UNKNOWN
         val now = try {
             bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         } catch (_: RuntimeException) {
             StatusState.CURRENT_UNKNOWN
         }
-        if (now != StatusState.CURRENT_UNKNOWN && now != 0) return now
+        // A full battery can report a real zero while the rolling average is still high.
+        if (now != StatusState.CURRENT_UNKNOWN) return currentUnits.microamps(now, bm)
 
-        // Fallback to average current when instantaneous current is 0 or unreadable
-        val avg = try {
+        val average = try {
             bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
         } catch (_: RuntimeException) {
             StatusState.CURRENT_UNKNOWN
         }
-        if (avg != StatusState.CURRENT_UNKNOWN && avg != 0) return avg
-        return now
+        return currentUnits.microamps(average, bm)
     }
 
     /**
      * The power going into the battery, in watts, from its own current and voltage.
      */
-    private fun wattsOf(currentUnits: Int, voltageMilliVolts: Int): Float {
-        if (currentUnits == StatusState.CURRENT_UNKNOWN || voltageMilliVolts <= 0) {
+    internal fun wattsOf(currentUa: Int, voltageMilliVolts: Int): Float {
+        if (currentUa == StatusState.CURRENT_UNKNOWN || voltageMilliVolts <= 0) {
             return StatusState.POWER_UNKNOWN
         }
-        val absCurrent = abs(currentUnits).toFloat()
-        val milliamps = if (absCurrent > 10_000f) absCurrent / 1_000f else absCurrent
-        val volts = voltageMilliVolts / 1_000f
-        return (milliamps * volts) / 1_000f
+        // µA × mV = nW. Keep the conversion continuous down to trickle currents.
+        return (abs(currentUa.toLong()) * voltageMilliVolts / 1_000_000_000.0).toFloat()
     }
 
     private fun publish(

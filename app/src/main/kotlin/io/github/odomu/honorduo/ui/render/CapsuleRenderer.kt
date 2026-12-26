@@ -1112,8 +1112,7 @@ internal object CapsuleRenderer {
         }
         // A card that is not in service gets an empty row of its own, never the data
         // card's level: -2 maps to zero lit dots in levelMapped().
-        if (slot in 0..1 && !StatusState.slotEnabled(slot)) return -2
-        return levels?.getOrNull(slot)?.takeIf { it >= 0 } ?: fallback
+        return StatusState.placedSignalLevel(slot, levels, fallback)
     }
 
     /**
@@ -1129,9 +1128,7 @@ internal object CapsuleRenderer {
         fg: Int, a: StatusAppearance, cap: StatusAppearance.Capsule?, left: Float, right: Float,
     ) {
         val dataSlot = StatusState.sDataSlot
-        val dataLevel = if (slotLevels != null && dataSlot in slotLevels.indices && slotLevels[dataSlot] >= 0) {
-            slotLevels[dataSlot]
-        } else level
+        val dataLevel = slotLevels?.getOrNull(dataSlot) ?: level
         val topPart = cap?.dotParts?.get(Prefs.ZONE_TOP) ?: Prefs.PART_NONE
         val bottomPart = cap?.dotParts?.get(Prefs.ZONE_BOTTOM) ?: Prefs.PART_NONE
         val top = capsuleSignalLevel(topPart, 0, dataLevel, slotLevels, dual)
@@ -1197,8 +1194,8 @@ internal object CapsuleRenderer {
         }
         if (leftFlank || rightFlank) {
             val capCy = (CapsuleGeometry.CAP_TOP + CapsuleGeometry.CAP_BOTTOM) * 0.5f
-            val sim1Level = if (slotLevels != null && slotLevels.isNotEmpty() && slotLevels[0] >= 0) slotLevels[0] else dataLevel
-            val sim2Level = if (slotLevels != null && slotLevels.size > 1 && slotLevels[1] >= 0) slotLevels[1] else dataLevel
+            val sim1Level = StatusState.placedSignalLevel(0, slotLevels, dataLevel)
+            val sim2Level = StatusState.placedSignalLevel(1, slotLevels, dataLevel)
             val capR = CapsuleGeometry.CAP_RADIUS
             val halfDiv = (columns - 1) * 0.5f
             val arcHalfAngle = Math.toRadians(55.0).toFloat()

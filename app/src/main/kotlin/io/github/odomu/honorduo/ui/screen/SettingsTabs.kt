@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -196,16 +198,15 @@ internal fun LazyListScope.settingsTab(
         item(key = "settings-search-results") {
             val context = LocalContext.current
             val needle = query.trim()
-            // Recompute only when the trimmed query changes, not on every recomposition
-            // (e.g. theme change or parent scroll). searchableSettings() allocates ~200
-            // SearchSetting objects; filtering iterates all of them with string ops.
-            val results = remember(needle) {
+            val resources = LocalResources.current
+            // Resources can keep their identity across an in-place language change.
+            val results = remember(needle, LocalConfiguration.current.locales, resources) {
                 searchableSettings(context).filter { entry ->
                     settingSearchMatches(
                         needle,
-                        context.getString(entry.titleRes),
-                        entry.summaryRes?.let(context::getString).orEmpty(),
-                        context.getString(entry.part.labelRes),
+                        resources.getString(entry.titleRes),
+                        entry.summaryRes?.let(resources::getString).orEmpty(),
+                        resources.getString(entry.part.labelRes),
                     )
                 }
             }
@@ -215,7 +216,7 @@ internal fun LazyListScope.settingsTab(
                 dock,
             )
             val links = (listOf(trio) + desktopLinks + backup).filter {
-                settingSearchMatches(needle, context.getString(it.title), context.getString(it.summary))
+                settingSearchMatches(needle, resources.getString(it.title), resources.getString(it.summary))
             }
             if (results.isEmpty() && links.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 56.dp), contentAlignment = Alignment.Center) {

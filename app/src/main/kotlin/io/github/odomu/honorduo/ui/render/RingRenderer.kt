@@ -242,7 +242,7 @@ internal object RingRenderer {
                     val columns = a.signalColumns.coerceIn(4, 5)
                     val baseDotR = RingGeometry.arcRowDotR(z, a.ringStroke, width, a.dotScaleFactor())
 
-                    val dataLevel = StatusState.dataSimSignalLevel()
+                    val dataLevel = mobileLevel
                     val sim1Level = slotLevel(0, levels, dataLevel)
                     val sim2Level = slotLevel(1, levels, dataLevel)
 
@@ -351,7 +351,7 @@ internal object RingRenderer {
         }
         if (hasLeftDots || hasRightDots) {
             val columns = a.signalColumns.coerceIn(4, 5)
-            val dataLevel = StatusState.dataSimSignalLevel()
+            val dataLevel = mobileLevel
             val sim1Level = slotLevel(0, levels, dataLevel)
             val sim2Level = slotLevel(1, levels, dataLevel)
             val dotR = RingGeometry.flankDotR(columns, a.dotScaleFactor()) * a.outBarWidthFactor()
@@ -932,11 +932,7 @@ internal object RingRenderer {
      * SIM's reading - which is what made a switched-off card look active.
      */
     private fun slotLevel(slot: Int, levels: IntArray?, dataLevel: Int): Int =
-        if (!StatusState.slotEnabled(slot)) {
-            -2
-        } else {
-            levels?.getOrNull(slot)?.takeIf { it >= 0 } ?: dataLevel
-        }
+        StatusState.placedSignalLevel(slot, levels, dataLevel)
 
 
 

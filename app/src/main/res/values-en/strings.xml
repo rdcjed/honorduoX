@@ -713,6 +713,7 @@
     <string name="launcher_grid_module_disabled">Enable the module on Home before applying launcher settings.</string>
     <string name="launcher_grid_applied">Settings saved. If the grid is unchanged, start recording under About → Logs, reapply the layout and export the logs.</string>
     <string name="launcher_grid_apply_failed">Check the LSPosed scope and root permission, then try again</string>
+    <string name="launcher_grid_rollback_failed">Could not fully restore the previous grid. Check the LSPosed connection and reapply the grid settings.</string>
     <string name="launcher_grid_customization">Grid customization</string>
     <string name="launcher_workspace_title">Custom home screen grid</string>
     <string name="launcher_workspace_summary">Choose rows and columns per page and keep the system icon size control</string>
@@ -731,6 +732,9 @@
     <string name="author_config_success">Author configuration applied</string>
     <string name="import_config_file_title">Restore parameters from a file</string>
     <string name="import_config_file_summary">Choose an exported configuration file</string>
+    <string name="backup_previous_title">Restore pre-import settings</string>
+    <string name="backup_previous_summary">Use the automatic local backup. You can switch back again after restoring.</string>
+    <string name="backup_previous_confirm">Replace current settings with the pre-import backup?</string>
     <string name="desktop_layout_backup">Back up desktop layout</string>
     <string name="desktop_layout_group">Desktop layout backup and restore</string>
     <string name="desktop_layout_restore">Restore desktop layout</string>

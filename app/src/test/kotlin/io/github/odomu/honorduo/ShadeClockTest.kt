@@ -21,6 +21,28 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class ShadeClockTest {
+    @Test fun closingOrReopeningInsideDisplayDoesNotLeaveAnOrphanTick() {
+        val handler = Handler(Looper.getMainLooper())
+        lateinit var ticker: ShadeClockTicker
+        var close = true
+        var calls = 0
+        ticker = ShadeClockTicker(handler) { seconds ->
+            if (seconds) {
+                calls++
+                if (close) ticker.setActive(false)
+            }
+            true
+        }
+        repeat(50) { ticker.setActive(true) }
+        assertEquals(50, calls)
+        assertFalse(handler.hasCallbacks(ticker))
+        close = false
+        ticker.setActive(true)
+        assertTrue(handler.hasCallbacks(ticker))
+        ticker.setActive(false)
+        assertFalse(handler.hasCallbacks(ticker))
+    }
+
     @Test fun shadeSecondsAreIndependentAndSurvivePreferenceAndBundleChanges() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("shadeClock", 0)
         prefs.edit().putBoolean(Prefs.KEY_CLOCK_SECONDS, true).commit()

@@ -117,6 +117,7 @@ internal object SystemUiHook {
         SystemBarHook.updateEffectiveScopeState()
         FpsTicker.onDemandChanged()
         BatteryPresence.onConfigChanged()
+        BtBatteryHook.onDemandChanged()
         StatusState.onDataActivityDemandChanged()
         StatusState.appContext()?.let { WeatherManager.onConfigChanged(it) }
     }
@@ -135,6 +136,7 @@ internal object SystemUiHook {
         // callbacks, so replaying one turn later is what makes the single repaint
         // show the readings the hidden interval accumulated instead of the old ones.
         BarVisibility.addListener { shown ->
+            BtBatteryHook.onDemandChanged()
             BarClockManager.onVisibilityChanged(shown)
             if (!shown) return@addListener
             Handler(Looper.getMainLooper()).post {
@@ -150,6 +152,7 @@ internal object SystemUiHook {
     }
 
     private fun onScreenStateChanged(screenOn: Boolean) {
+        BtBatteryHook.onDemandChanged()
         StatusBarRowManager.onScreenStateChanged(screenOn)
         BarClockManager.onScreenStateChanged(screenOn)
         ShadeClock.update()

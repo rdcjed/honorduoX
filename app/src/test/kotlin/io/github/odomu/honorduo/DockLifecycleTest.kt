@@ -28,7 +28,7 @@ class DockLifecycleTest {
     }
 
     class Host : FrameLayout(RuntimeEnvironment.getApplication()) {
-        val icons = FrameLayout(context)
+        var icons = FrameLayout(context)
         fun getCountX() = icons.childCount
         init {
             addView(icons)
@@ -74,6 +74,71 @@ class DockLifecycleTest {
     private fun Host.children() = List(icons.childCount) { icons.getChildAt(it) }
     private fun Host.positions() = children().associate { it.tag to listOf(it.left, it.top, it.scaleX, it.scaleY) }
     private fun Host.applyRows() = DockSlots.apply(this, options, 640f, 192f)
+
+    @Test fun aThousandRebuildsLeaveNoDockEntriesEvenBeforeGarbageCollection() {
+        val maps = listOf("layouts", "clipState", "edges", "saved").map { name ->
+            DockSlots::class.java.getDeclaredField(name).apply { isAccessible = true }.get(DockSlots) as Map<*, *>
+        }
+        val baseline = maps.map { it.size }
+        val detach = DockSlots::class.java.getDeclaredField("hostDetach").apply { isAccessible = true }
+            .get(DockSlots) as View.OnAttachStateChangeListener
+        repeat(1_000) {
+            val dock = host(saved.keys.toList())
+            dock.applyRows()
+            dock.applyRows()
+            detach.onViewDetachedFromWindow(dock)
+            assertEquals(baseline, maps.map { it.size })
+            dock.assertRanks()
+        }
+    }
+
+    @Test fun replacingIconContainerAndDetachingHostRestoresBothTrees() {
+        val dock = host(saved.keys.toList())
+        val original = dock.positions()
+        val old = dock.icons
+        dock.applyRows()
+        assertNotEquals(original, dock.positions())
+        dock.removeView(old)
+        dock.icons = FrameLayout(dock.context)
+        dock.addView(dock.icons)
+        dock.icons.layout(0, 0, 720, 240)
+        saved.keys.forEach { dock.bindIcon(it) }
+        dock.applyRows()
+        assertTrue(old.clipChildren)
+        assertEquals(60, old.getChildAt(0).top)
+        assertEquals(1f, old.getChildAt(0).scaleX, 0f)
+        val detach = DockSlots::class.java.getDeclaredField("hostDetach").apply { isAccessible = true }
+            .get(DockSlots) as View.OnAttachStateChangeListener
+        repeat(20) {
+            dock.applyRows()
+            detach.onViewDetachedFromWindow(dock)
+            assertEquals(original, dock.positions())
+            assertTrue(dock.clipChildren)
+            assertTrue(dock.icons.clipChildren)
+            dock.assertRanks()
+        }
+    }
+
+    @Test fun cancelledDragReleasesOnlyItsOwnHostAndCannotAffectAnotherDock() {
+        val first = host(saved.keys.toList())
+        val second = host(saved.keys.toList())
+        val field = DockSlots::class.java.getDeclaredField("activePlan").apply { isAccessible = true }
+        val select = DockSlots::class.java.getDeclaredMethod(
+            "selectRank", View::class.java, Integer.TYPE, Integer.TYPE,
+        ).apply { isAccessible = true }
+        select.invoke(DockSlots, first, 2, 5)
+        val old = field.get(DockSlots) as View.OnAttachStateChangeListener
+        select.invoke(DockSlots, second, 1, 5)
+        val active = field.get(DockSlots) as View.OnAttachStateChangeListener
+        old.onViewDetachedFromWindow(first)
+        DockSlots.restore(first)
+        assertSame(active, field.get(DockSlots))
+        active.onViewDetachedFromWindow(second)
+        assertNull(field.get(DockSlots))
+        select.invoke(DockSlots, first, 3, 5)
+        DockSlots.restore(first)
+        assertNull(field.get(DockSlots))
+    }
     private fun Host.assertRanks() = assertEquals(saved, children().associate {
         it.tag to (it.layoutParams as Cell).cellX
     })

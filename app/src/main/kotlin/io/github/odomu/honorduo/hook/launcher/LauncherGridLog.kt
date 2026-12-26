@@ -14,10 +14,11 @@ import io.github.odomu.honorduo.model.DesktopFolderSummary
 import io.github.odomu.honorduo.model.DesktopLayoutArchive
 import io.github.odomu.honorduo.model.LauncherGrid
 import io.github.odomu.honorduo.model.Prefs
+import java.lang.ref.WeakReference
 
 /** Package-ready runs before the launcher Application is available. */
 internal object LauncherGridLog {
-    private var app: Context? = null
+    private var app = WeakReference<Context>(null)
     private var prefs: SharedPreferences? = null
     private val startup = ArrayList<String>()
 
@@ -26,8 +27,9 @@ internal object LauncherGridLog {
     }
 
     fun attach(application: Context) {
-        app = application
-        startup.forEach { LogManager.sendGridEvent(application, it) }
+        val context = application.applicationContext ?: application
+        app = WeakReference(context)
+        startup.forEach { LogManager.sendGridEvent(context, it) }
         startup.clear()
     }
 
@@ -35,7 +37,7 @@ internal object LauncherGridLog {
 
     /** Query only numeric columns on the log worker. Never delay or retry a launcher bind. */
     fun layout(stage: String, grid: LauncherGrid? = null) {
-        val context = app ?: return
+        val context = app.get() ?: return
         if (!recording()) return
         LogManager.sendGridEvent(context) {
             val suffix = grid?.storedValue().orEmpty()
@@ -50,7 +52,7 @@ internal object LauncherGridLog {
 
     /** A populated favorites table does not prove that the launcher bound or drew the cards. */
     fun visiblePages(workspace: ViewGroup, grid: LauncherGrid) {
-        val context = app ?: return
+        val context = app.get() ?: return
         if (!recording()) return
         runCatching {
             val summary = runCatching { describePages(workspace) }
@@ -102,7 +104,7 @@ internal object LauncherGridLog {
         runCatching {
             if (prefs?.getBoolean(Prefs.KEY_DEBUG_LOG, false) != true) return
             val detail = if (error == null) message else "$message，${error.javaClass.simpleName}"
-            val context = app
+            val context = app.get()
             if (context != null) LogManager.sendGridEvent(context, detail.take(512))
             else if (startup.size < 12) startup.add(detail.take(512))
         }.onFailure { Log.w("HonorDuoXLauncher", "Cannot forward grid event", it) }

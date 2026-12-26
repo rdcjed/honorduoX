@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.SharedPreferences
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -11,7 +12,9 @@ import android.os.Bundle
 import io.github.odomu.honorduo.model.DesktopLayoutArchive
 import io.github.odomu.honorduo.model.LauncherGrid
 import io.github.odomu.honorduo.model.LauncherGridSettings
-import io.github.odomu.honorduo.ui.manager.withRestoreGrid
+import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.ui.manager.applyGridChange
+import io.github.odomu.honorduo.ui.manager.GridRollbackFailure
 import io.github.odomu.honorduo.model.DesktopFolderSummary
 import io.github.odomu.honorduo.model.DesktopLayoutProgressReporter
 import io.github.odomu.honorduo.tools.DesktopLayoutTool
@@ -247,21 +250,76 @@ class DesktopLayoutBackupTest {
         rejects { DesktopLayoutArchive.validate(archive) }
     }
 
-    @Test fun failedGridSyncOrNativeRestoreCompensatesPreferences() {
-        val old = LauncherGridSettings(LauncherGrid(4, 6), LauncherGrid(6, 8))
-        val target = LauncherGridSettings(LauncherGrid(5, 7), LauncherGrid(5, 8))
-        for (failSync in listOf(true, false)) {
-            var actual = old
-            assertThrows(IllegalStateException::class.java) {
-                withRestoreGrid(old, target, { actual = it; check(!failSync || it == old) }) {
-                    assertFalse(failSync)
-                    assertEquals(target, actual)
-                    error("Native staging failed")
+    private fun failCommits(store: SharedPreferences, count: Int): SharedPreferences =
+        object : SharedPreferences by store {
+            var remaining = count
+            override fun edit(): SharedPreferences.Editor {
+                val delegate = store.edit()
+                return object : SharedPreferences.Editor by delegate {
+                    override fun commit() = delegate.commit() && remaining-- <= 0
                 }
             }
-            assertEquals(old, actual)
+        }
+
+    @Test fun failedGridSyncOrNativeRestoreCompensatesPreferences() {
+        val app = RuntimeEnvironment.getApplication()
+        val local = app.getSharedPreferences("grid-local", 0)
+        val remote = app.getSharedPreferences("grid-remote", 0)
+        val old = LauncherGridSettings(LauncherGrid(4, 6), LauncherGrid(6, 8))
+        val target = LauncherGridSettings(LauncherGrid(5, 7), LauncherGrid(5, 8))
+        local.edit().putBoolean(Prefs.KEY_ENABLED, true).also(old::writeTo).commit()
+        remote.edit().clear().putString("unrelated", "kept").commit()
+        val before = local.all
+        val remoteBefore = remote.all
+        for (failure in listOf("local", "remote", "restart")) {
+            var attempted = false
+            assertThrows(IllegalStateException::class.java) {
+                applyGridChange(
+                    if (failure == "local") failCommits(local, 1) else local,
+                    if (failure == "remote") failCommits(remote, 1) else remote, target,
+                ) {
+                    attempted = true
+                    assertEquals(target, LauncherGridSettings.read(local))
+                    assertEquals(target, LauncherGridSettings.read(remote))
+                    error("Restart or native restore failed")
+                }
+            }
+            assertEquals(failure == "restart", attempted)
+            assertEquals(before, local.all)
+            assertEquals(remoteBefore, remote.all)
+        }
+        assertThrows(GridRollbackFailure::class.java) {
+            applyGridChange(local, failCommits(remote, 2), target) { fail("Unexpected restart") }
+        }
+        assertEquals(before, local.all)
+        assertEquals("requested", applyGridChange(local, remote, target) { "requested" })
+        assertEquals(target, LauncherGridSettings.read(local))
+        assertEquals(target, LauncherGridSettings.read(remote))
+        assertTrue(remote.getBoolean(Prefs.KEY_ENABLED, false))
+    }
+    @Test fun gridRollbackRestoresDistinctRawValuesAndDoesNotTouchConcurrentChanges() {
+        val app = RuntimeEnvironment.getApplication()
+        val local = app.getSharedPreferences("legacy-local", 0)
+        val remote = app.getSharedPreferences("legacy-remote", 0)
+        local.edit().putString(LauncherGridSettings.KEY_WORKSPACE, "05x07").putBoolean(Prefs.KEY_ENABLED, true).commit()
+        remote.edit().putString(LauncherGridSettings.KEY_FOLDER, "6x6").putBoolean(Prefs.KEY_ENABLED, false).commit()
+        val target = LauncherGridSettings(LauncherGrid(4, 6), LauncherGrid(5, 8))
+        repeat(50) { i ->
+            assertThrows(IllegalStateException::class.java) {
+                applyGridChange(local, remote, target) {
+                    remote.edit().putInt("other", i).commit()
+                    error("Launcher rejected the grid")
+                }
+            }
+            assertEquals("05x07", local.getString(LauncherGridSettings.KEY_WORKSPACE, null))
+            assertFalse(local.contains(LauncherGridSettings.KEY_FOLDER))
+            assertEquals("6x6", remote.getString(LauncherGridSettings.KEY_FOLDER, null))
+            assertFalse(remote.contains(LauncherGridSettings.KEY_WORKSPACE))
+            assertFalse(remote.getBoolean(Prefs.KEY_ENABLED, true))
+            assertEquals(i, remote.getInt("other", -1))
         }
     }
+
     @Test fun restoresThroughNativeStagingBeforeCommit() {
         val provider = NativeProvider()
         nativeRestore(provider)

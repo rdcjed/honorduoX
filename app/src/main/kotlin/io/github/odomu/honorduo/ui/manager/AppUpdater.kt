@@ -13,6 +13,8 @@ package io.github.odomu.honorduo.ui.manager
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.getValue
@@ -29,8 +31,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -116,6 +120,7 @@ internal data class UpdateInfo(
     val apkSize: Long,
     /** The asset's numeric id, which is what the API download endpoint needs. */
     val assetId: Long,
+    val apkDigest: String? = null,
 )
 
 /**
@@ -260,7 +265,7 @@ internal class AppUpdater(private val context: Context) {
                 runCatching {
                     val dir = File(context.cacheDir, "updates").apply { mkdirs() }
                     val file = File(dir, sanitise(info.apkName, info.version))
-                    downloadFrom(info, file) { fraction ->
+                    downloadFrom(context, info, file) { fraction ->
                         scope.launch(Dispatchers.Main.immediate) {
                             state = UpdateState.Downloading(info, fraction)
                         }
@@ -443,6 +448,7 @@ internal fun parseRelease(json: JSONObject): UpdateInfo {
     var apkName = "HonorDuoX-$version.apk"
     var apkSize = 0L
     var assetId = 0L
+    var apkDigest: String? = null
     if (assets != null) {
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
@@ -452,6 +458,7 @@ internal fun parseRelease(json: JSONObject): UpdateInfo {
             apkName = name
             apkSize = asset.optLong("size")
             assetId = asset.optLong("id")
+            apkDigest = (asset.opt("digest") as? String)?.takeIf { it.isNotBlank() }
             break
         }
     }
@@ -466,6 +473,7 @@ internal fun parseRelease(json: JSONObject): UpdateInfo {
         apkName = apkName,
         apkSize = apkSize,
         assetId = assetId,
+        apkDigest = apkDigest,
     )
 }
 
@@ -490,7 +498,7 @@ private fun splitTag(tag: String): Pair<Int, String> {
  * Runs [block], retrying a failure up to [ATTEMPTS] times.
  *
  * Only for steps that are safe to repeat: both the metadata query and the APK
- * download are plain GETs, and a re-download overwrites its own `.part` file.
+ * download are plain GETs, and a re-download uses its own temporary file.
  */
 private inline fun <T> retry(block: () -> T): T {
     var last: Throwable? = null
@@ -498,6 +506,7 @@ private inline fun <T> retry(block: () -> T): T {
         try {
             return block()
         } catch (t: Throwable) {
+            if (t is IllegalArgumentException) throw t // Try a different source for invalid data.
             last = t
             // Backing off keeps a host that is refusing connections from being
             // hammered, which is what turns one flaky attempt into three.
@@ -518,13 +527,14 @@ private inline fun <T> retry(block: () -> T): T {
  * @throws IllegalStateException when every endpoint failed, carrying the last
  *   reason so the card can show something diagnostic.
  */
-private fun downloadFrom(info: UpdateInfo, target: File, onProgress: (Float) -> Unit) {
+private fun downloadFrom(context: Context, info: UpdateInfo, target: File, onProgress: (Float) -> Unit) {
+    require(info.apkSize > 0) { "Missing release APK size" }
     val urls = info.downloadUrls()
     if (urls.isEmpty()) throw IllegalStateException("no download URL")
     var last: Throwable? = null
     for (url in urls) {
         try {
-            retry { downloadToFile(url, target, onProgress) }
+            retry { downloadToFile(context, info, url, target, onProgress) }
             return
         } catch (t: Throwable) {
             last = t
@@ -536,10 +546,10 @@ private fun downloadFrom(info: UpdateInfo, target: File, onProgress: (Float) -> 
 /**
  * Streams [url] into [target], reporting progress in `0f..1f`.
  *
- * Writes to a sibling `.part` file and renames on success, so an interrupted
+ * Writes to a temporary file and renames on success, so an interrupted
  * download can never leave a truncated APK that later looks installable.
  */
-private fun downloadToFile(url: String, target: File, onProgress: (Float) -> Unit) {
+private fun downloadToFile(context: Context, info: UpdateInfo, url: String, target: File, onProgress: (Float) -> Unit) {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = CONNECT_TIMEOUT_MS
@@ -552,38 +562,67 @@ private fun downloadToFile(url: String, target: File, onProgress: (Float) -> Uni
         // Without this the API answers with JSON metadata instead of the bytes.
         setRequestProperty("Accept", "application/octet-stream")
     }
-    val part = File(target.parentFile, "${target.name}.part")
     try {
         if (connection.responseCode != HttpURLConnection.HTTP_OK) {
             throw IllegalStateException("HTTP ${connection.responseCode}")
         }
         val total = connection.contentLengthLong
-        var copied = 0L
+        require(total <= 0 || total == info.apkSize) { "APK size mismatch" }
         connection.inputStream.use { input ->
-            part.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    output.write(buffer, 0, read)
-                    copied += read
-                    if (total > 0) {
-                        onProgress((copied.toFloat() / total.toFloat()).coerceIn(0f, 1f))
-                    }
-                }
-                output.flush()
+            stageUpdate(info, target, input, onProgress) { file ->
+                val pm = context.packageManager
+                val flags = PackageManager.GET_SIGNING_CERTIFICATES
+                val archive = requireNotNull(pm.getPackageArchiveInfo(file.absolutePath, flags)) { "Invalid APK" }
+                verifyUpdateIdentity(info, pm.getPackageInfo(context.packageName, flags), archive)
             }
         }
-        if (total > 0 && copied != total) {
-            throw IllegalStateException("truncated: $copied/$total")
-        }
-        if (!part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
-        }
-        onProgress(1f)
     } finally {
         connection.disconnect()
+    }
+}
+
+/** Match every current signer. A past certificate alone cannot authorize an update. */
+internal fun verifyUpdateIdentity(info: UpdateInfo, installed: PackageInfo, archive: PackageInfo) {
+    require(archive.packageName == installed.packageName) { "APK package mismatch" }
+    require(archive.versionName == info.version && archive.longVersionCode > installed.longVersionCode &&
+        (info.versionCode == 0 || archive.longVersionCode == info.versionCode.toLong())) { "APK version mismatch" }
+    val trusted = installed.signingInfo?.apkContentsSigners?.toSet()
+    require(!trusted.isNullOrEmpty() && archive.signingInfo?.apkContentsSigners?.toSet() == trusted) {
+        "APK signing certificate mismatch"
+    }
+}
+
+/** The archive parser needs an .apk path. Only publish the file once all checks pass. */
+internal fun stageUpdate(
+    info: UpdateInfo, target: File, input: InputStream, onProgress: (Float) -> Unit, verify: (File) -> Unit,
+) {
+    require(info.apkSize > 0) { "Missing release APK size" }
+    val digest = info.apkDigest?.let { MessageDigest.getInstance("SHA-256") }
+    val part = File.createTempFile("pending-", ".apk", target.parentFile)
+    try {
+        var copied = 0L
+        part.outputStream().use { output ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                copied += read
+                require(copied <= info.apkSize) { "Oversized APK" }
+                output.write(buffer, 0, read)
+                digest?.update(buffer, 0, read)
+                if (copied < info.apkSize) onProgress(copied.toFloat() / info.apkSize)
+            }
+        }
+        require(copied == info.apkSize) { "Truncated APK" }
+        if (digest != null) {
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            require("sha256:$actual".equals(info.apkDigest, ignoreCase = true)) { "APK digest mismatch" }
+        }
+        verify(part)
+        check(part.renameTo(target)) { "Could not publish verified APK" }
+        onProgress(1f)
+    } finally {
+        part.delete()
     }
 }
 

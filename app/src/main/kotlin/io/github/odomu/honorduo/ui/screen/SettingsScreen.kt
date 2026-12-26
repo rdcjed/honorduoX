@@ -54,6 +54,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -313,10 +314,10 @@ fun SettingsScreen(repository: SettingsStore) {
             when (val result = GlyphFontInstaller.install(context, uri)) {
                 is GlyphFontInstaller.Result.Installed -> {
                     val previous = settingsState.value.fontPath
+                        update { it.setFontPath(result.path) }
                     if (previous.isNotEmpty() && previous != result.path) {
-                        GlyphFontInstaller.remove(previous)
+                            GlyphFontInstaller.remove(context, previous)
                     }
-                    update { it.setFontPath(result.path) }
                     showMessage(String.format(msgFontApplied, result.name))
                 }
                 GlyphFontInstaller.Result.NotAFont ->
@@ -534,7 +535,7 @@ fun SettingsScreen(repository: SettingsStore) {
                                     onChooseFont = { fontPicker.launch(arrayOf("*/*")) },
                                     onClearFont = { fontPath ->
                                         update { it.setFontPath("") }
-                                        scope.launch { GlyphFontInstaller.remove(fontPath) }
+                                        scope.launch { GlyphFontInstaller.remove(context, fontPath) }
                                     },
                                 ) { block -> update(block) }
                             }
@@ -593,8 +594,16 @@ fun SettingsScreen(repository: SettingsStore) {
                 )
             }
 
+            val recoveryAvailable by produceState(false, importConfigOpen) {
+                value = importConfigOpen && backupManager.hasPreviousConfig()
+            }
             ImportConfigDialog(
                 show = importConfigOpen,
+                recoveryAvailable = recoveryAvailable,
+                onRestorePrevious = {
+                    importConfigOpen = false
+                    backupManager.restorePreviousConfig()
+                },
                 onDismiss = { importConfigOpen = false },
                 onImportFile = {
                     importConfigOpen = false

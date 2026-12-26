@@ -50,11 +50,43 @@ internal object SmartCapsuleMusicProgressHook {
     private var access: NativeAccess? = null
     private var spectrum: WeakReference<Any>? = null
     private var token: MediaSession.Token? = null
-    private var binding: Binding? = null
+    // Attached views own their binding through the listeners below. Do not keep
+    // the view tree alive from the process singleton if a vendor skips detach.
+    private var bindingRef = WeakReference<Binding>(null)
+    private val binding: Binding? get() = bindingRef.get()
     private var observedImage: WeakReference<ImageView>? = null
     @Volatile private var enabled = false
     private var progressStyle = Prefs.SMART_CAPSULE_PROGRESS_LINEAR
-    private var faulted = false
+    internal class Recovery {
+        var incompatible = false
+            private set
+        var paused = false
+            private set
+        private var failures = 0
+        private var lastFailure = 0L
+
+        fun resetSession() {
+            failures = 0
+            paused = false
+        }
+
+        fun failed(error: Throwable, now: Long): Long? {
+            if (error is LinkageError || error is VirtualMachineError ||
+                error is NoSuchFieldException || error is NoSuchMethodException || error is IllegalAccessException) {
+                incompatible = true
+            }
+            if (incompatible || paused) return null
+            if (now - lastFailure > 30_000L) failures = 0
+            lastFailure = now
+            return when (++failures) {
+                1 -> 500L
+                2 -> 2_000L
+                else -> { paused = true; null }
+            }
+        }
+    }
+    private val recovery = Recovery()
+    private val recoverTask = Runnable { onConfigChanged() }
     private var diagnosticModule: XposedModule? = null
     private var lastDiagnostic = ""
     private fun diagnostic(message: String) {
@@ -153,8 +185,17 @@ internal object SmartCapsuleMusicProgressHook {
                         native.dataUser.getInt(data))) return@runCatching
                 handler.post {
                     safe {
+                        val changed = token != incoming
                         token = incoming
                         if (owner != null) spectrum = WeakReference(owner)
+                        if (changed) {
+                            // Release the previous session immediately. Its destroy callback
+                            // can arrive before the new card finishes its layout transition.
+                            detach()
+                            handler.removeCallbacks(recoverTask)
+                            recovery.resetSession()
+                            if (!enabled) onConfigChanged()
+                        }
                         if (enabled) scheduleSync()
                     }
                 }
@@ -163,7 +204,12 @@ internal object SmartCapsuleMusicProgressHook {
         }
         n += SystemUiHook.hook(module, native.removeMedia, "honorduo-music-progress-remove") { chain ->
             val result = chain.proceed()
-            runCatching { handler.post { safe { token = null; observedImage = null; detach() } } }
+            runCatching { handler.post { safe {
+                handler.removeCallbacks(recoverTask)
+                token = null
+                observedImage = null
+                detach()
+            } } }
             result
         }
         n += SystemUiHook.hook(module, native.updateRunState, "honorduo-music-progress-visible") { chain ->
@@ -182,7 +228,7 @@ internal object SmartCapsuleMusicProgressHook {
             if (enabled) runCatching { handler.post { safe { scheduleSync() } } }
             result
         }
-        if (n != 4) { faulted = true; diagnostic("native hooks=$n"); return n }
+        if (n != 4) { access = null; diagnostic("native hooks=$n"); return n }
         // Media image rebinding belongs to the progress feature, not to the
         // capsule spacing hook. It can occur after the native run-state callback.
         if (native.updateImage != null && native.recordKey != null) {
@@ -243,7 +289,13 @@ internal object SmartCapsuleMusicProgressHook {
         }
         safe {
             val settings = ModuleConfig.get()
-            val next = !faulted && access != null && settings.enabled && settings.smartCapsuleMusicProgress
+            val requested = settings.enabled && settings.smartCapsuleMusicProgress
+            if (!requested) {
+                handler.removeCallbacks(recoverTask)
+                recovery.resetSession()
+            }
+            val next = requested && access != null && !recovery.incompatible &&
+                !recovery.paused && !handler.hasCallbacks(recoverTask)
             val nextStyle = Prefs.normalizeSmartCapsuleProgressStyle(settings.smartCapsuleMusicProgressStyle)
             val styleChanged = progressStyle != nextStyle
             progressStyle = nextStyle
@@ -260,18 +312,20 @@ internal object SmartCapsuleMusicProgressHook {
 
     private inline fun safe(work: () -> Unit) {
         try { work() } catch (t: Throwable) {
-            if (faulted) return
-            faulted = true
+            val delay = recovery.failed(t, SystemClock.elapsedRealtime())
             enabled = false
             runCatching { detach() }
-            runCatching { SystemUiHook.log(SystemUiHook.LOG_WARN, "music progress disabled: ${t.javaClass.simpleName}") }
+            handler.removeCallbacks(recoverTask)
+            if (delay != null && token != null) handler.postDelayed(recoverTask, delay)
+            runCatching { SystemUiHook.log(SystemUiHook.LOG_WARN, "music progress detached: ${t.javaClass.simpleName}") }
         }
     }
 
     private fun scheduleSync() {
         // Coalesce on the first pending callback. Constant vendor updates must
         // not keep moving the deadline into the future.
-        if (!enabled || handler.hasCallbacks(syncTask)) return
+        if (!enabled || token == null || !ScreenStateTracker.isScreenOn || !BarVisibility.shown ||
+            handler.hasCallbacks(syncTask)) return
         handler.removeCallbacks(retryTask)
         handler.postDelayed(syncTask, 80L)
     }
@@ -335,11 +389,11 @@ internal object SmartCapsuleMusicProgressHook {
         val controller = MediaController(context,mediaToken)
         val line = ProgressLine(image.resources.displayMetrics.density)
         val next = Binding(image, mediaToken, controller, line)
-        binding = next
-        next.attachOverlay()
-        next.syncOverlayPosition()
+        bindingRef = WeakReference(next)
         image.addOnAttachStateChangeListener(next.attachListener)
         image.addOnLayoutChangeListener(next.layoutListener)
+        next.attachOverlay()
+        next.syncOverlayPosition()
         controller.registerCallback(next.callback,handler)
         // Only numeric duration and state; no artist/title/artwork or other sessions.
         next.duration = controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
@@ -374,7 +428,7 @@ internal object SmartCapsuleMusicProgressHook {
         }
         handler.removeCallbacks(tick)
         val current = binding ?: return
-        binding = null
+        bindingRef.clear()
         runCatching { current.controller.unregisterCallback(current.callback) }
         runCatching { current.view.removeOnAttachStateChangeListener(current.attachListener) }
         runCatching { current.view.removeOnLayoutChangeListener(current.layoutListener) }
@@ -465,7 +519,11 @@ internal object SmartCapsuleMusicProgressHook {
                 if (binding === this@Binding) { duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L; update() }
             } }
             override fun onSessionDestroyed() { safe {
-                if (binding === this@Binding) { SmartCapsuleMusicProgressHook.token = null; observedImage = null; detach() }
+                if (binding === this@Binding && SmartCapsuleMusicProgressHook.token == this@Binding.token) {
+                    SmartCapsuleMusicProgressHook.token = null
+                    observedImage = null
+                    detach()
+                }
             } }
         }
         val attachListener = object : View.OnAttachStateChangeListener {

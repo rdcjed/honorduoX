@@ -9,7 +9,6 @@ import io.github.odomu.honorduo.model.DesktopLayoutArchive
 import io.github.odomu.honorduo.model.DesktopLayoutProgress
 import io.github.odomu.honorduo.model.DesktopLayoutProgressReporter
 import io.github.odomu.honorduo.model.DesktopLayoutStage
-import io.github.odomu.honorduo.model.LauncherGridSettings
 import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
@@ -18,26 +17,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Semaphore
-
-internal fun <T> withRestoreGrid(
-    original: LauncherGridSettings,
-    target: LauncherGridSettings,
-    save: (LauncherGridSettings) -> Unit,
-    commit: () -> T,
-): T {
-    if (target == original) return commit()
-    try {
-        save(target)
-        return commit()
-    } catch (failure: Throwable) {
-        // saveLauncherGrid writes both local and remote preferences. Compensate even
-        // if the second write failed before the native restore was started.
-        try { save(original) } catch (rollback: Throwable) {
-            throw IllegalStateException("Grid rollback failed", failure).also { it.addSuppressed(rollback) }
-        }
-        throw failure
-    }
-}
 
 internal class DesktopLayoutManager(
     private val context: Context,
@@ -175,13 +154,14 @@ internal class DesktopLayoutManager(
         snapshot.delete()
         step("同步备份网格")
         event("桌面=${target.workspace?.storedValue() ?: "系统"}，文件夹=${target.folder?.storedValue() ?: "系统"}")
-        withRestoreGrid(original, target, repository::saveLauncherGrid) {
+        fun restoreLayout() {
             step("写入桌面临时表")
             tool("restore", input) {
                 if (it == 95) step("提交给荣耀桌面")
                 progress.range(if (it >= 95) DesktopLayoutStage.FINALIZING else DesktopLayoutStage.RESTORING, 40, 99, it)
             }
         }
+        if (target == original) restoreLayout() else repository.applyLauncherGrid(target, ::restoreLayout)
         event("系统提交完成，实际排版请对照桌面加载日志")
         input.delete()
         progress.report(DesktopLayoutStage.COMPLETE, 100)

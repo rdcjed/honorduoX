@@ -27,11 +27,16 @@ internal object ClockPattern {
         }
     }
 
-    fun usesSeconds(pattern: String): Boolean {
+    fun usesSeconds(pattern: String): Boolean = usesField(pattern, "sS")
+
+    // Hour, minute, AM/PM, fractions and zone names can all change within a local day.
+    fun changesWithinDay(pattern: String): Boolean = usesField(pattern, "aAbBhHkKmsSzZXxOvV")
+
+    private fun usesField(pattern: String, fields: String): Boolean {
         var quoted = false
         for (char in pattern) {
             if (char == '\'') quoted = !quoted
-            if (!quoted && (char == 's' || char == 'S')) return true
+            if (!quoted && char in fields) return true
         }
         return false
     }

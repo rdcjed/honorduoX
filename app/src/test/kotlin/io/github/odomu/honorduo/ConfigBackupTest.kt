@@ -348,6 +348,16 @@ class ConfigBackupTest {
         recovery.writeText("previous")
         val before = prefs.all
         for (bad in listOf(
+            """{"preferences":{"status_icon_scale":92}}{"preferences":{}}""",
+            """{"preferences":{"status_icon_scale":92}}trailing""",
+            """{"preferences":{"status_icon_scale":92}}""" + "\u0000",
+            """{"preferences":{"status_icon_scale":92,"unknown":"""" + "x".repeat(4 * 1024 * 1024) + "\"}}",
+            """{"package":"another.app","preferences":{"status_icon_scale":92}}""",
+            """{"package":null,"preferences":{"status_icon_scale":92}}""",
+            """{"package":"${context.packageName}","preferences":{"unknown":true}}""",
+            """{"preferences":{"unknown":1}}""",
+            """{"preferences":{"enabled":true}}""",
+            """{"preferences":{"launcher_workspace_grid":"999x999"}}""",
             """{"preferences":{}}""",
             """{"preferences":{"enabled":"false"}}""",
             """{"preferences":{"app_language":true}}""",
@@ -361,9 +371,18 @@ class ConfigBackupTest {
             """{"preferences":{"items":["a",1]}}""",
             """{"preferences":{"${Prefs.styledKey(Prefs.KEY_SHOW_WIFI, Prefs.STYLE_CAPSULE)}":3}}""",
         )) {
-            assertTrue(bad, runCatching { restore(context, bad) }.isFailure)
+            assertTrue(bad.take(100), runCatching { restore(context, bad) }.isFailure)
             assertEquals(before, prefs.all)
             assertEquals("previous", recovery.readText())
+        }
+    }
+
+    @Test
+    fun oldPackageNamesAndGridOnlyBackupsRemainImportable() {
+        val context = RuntimeEnvironment.getApplication()
+        for (owner in listOf("io.github.odomu.honorduo", "com.honor.duo")) {
+            assertEquals(1, restore(context, """{"package":"$owner","preferences":{"launcher_workspace_grid":"5x7"}}"""))
+            assertEquals("5x7", SettingsStore(context).readLauncherGrid().workspace?.storedValue())
         }
     }
 
@@ -377,6 +396,27 @@ class ConfigBackupTest {
         assertEquals(0, restore(context, defaults))
         assertTrue(prefs.all.isEmpty())
         assertTrue(SettingsStore(context).read().enabled)
+    }
+
+    @Test
+    fun recoveryPreservesItsSourceOnFailureAndCanBeUndone() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(Prefs.KEY_STATUS_ICON_SCALE, 78).commit()
+        restore(context, """{"version":2,"preferences":{"status_icon_scale":95}}""")
+        val recovery = File(context.noBackupFilesDir, ConfigBackupManager.RECOVERY_FILE)
+        val original = recovery.readText()
+        val failure = runCatching {
+            ConfigBackupManager.restorePrevious(context, store) { error("offline") }
+        }
+        assertEquals("offline", failure.exceptionOrNull()?.message)
+        assertEquals(95, prefs.getInt(Prefs.KEY_STATUS_ICON_SCALE, 0))
+        assertEquals(original, recovery.readText())
+        ConfigBackupManager.restorePrevious(context, store)
+        assertEquals(78, prefs.getInt(Prefs.KEY_STATUS_ICON_SCALE, 0))
+        ConfigBackupManager.restorePrevious(context, store)
+        assertEquals(95, prefs.getInt(Prefs.KEY_STATUS_ICON_SCALE, 0))
     }
 
     @Test

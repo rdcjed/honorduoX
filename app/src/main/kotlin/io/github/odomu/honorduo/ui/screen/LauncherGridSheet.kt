@@ -35,6 +35,7 @@ import io.github.odomu.honorduo.ui.component.LocalCompactSettings
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
 import io.github.odomu.honorduo.ui.manager.SettingsStore
+import io.github.odomu.honorduo.ui.manager.GridRollbackFailure
 import io.github.odomu.honorduo.ui.manager.runRootCommand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -197,14 +198,19 @@ internal fun LauncherGridSheet(
                                         record("HonorDuoX ${BuildConfig.VERSION_NAME} 申请应用网格，桌面作用域=$inScope，" +
                                             "桌面=${settings.workspace?.storedValue() ?: "系统"}，文件夹=${settings.folder?.storedValue() ?: "系统"}")
                                         check(inScope)
-                                        repository.saveLauncherGrid(settings)
-                                        val status = runRootCommand("if pidof $launcher >/dev/null; then killall -TERM $launcher && echo requested; else echo absent; fi")
+                                        val status = repository.applyLauncherGrid(settings) {
+                                            runRootCommand("if pidof $launcher >/dev/null; then killall -TERM $launcher && echo requested; else echo absent; fi")
+                                                .also { check(it.endsWith("requested") || it.endsWith("absent")) }
+                                        }
                                         record(if (status.endsWith("requested")) "已写入网格并请求重启桌面" else "已写入网格，等待桌面进程启动")
                                     }.onFailure { record("应用桌面网格失败：${it.javaClass.simpleName}") }
                                 }
                                 working = false
-                                message = if (result.isSuccess) R.string.launcher_grid_applied
-                                else R.string.launcher_grid_apply_failed
+                                message = when (result.exceptionOrNull()) {
+                                    null -> R.string.launcher_grid_applied
+                                    is GridRollbackFailure -> R.string.launcher_grid_rollback_failed
+                                    else -> R.string.launcher_grid_apply_failed
+                                }
                             }
                         },
                     ) { Text(stringResource(R.string.launcher_grid_apply)) }

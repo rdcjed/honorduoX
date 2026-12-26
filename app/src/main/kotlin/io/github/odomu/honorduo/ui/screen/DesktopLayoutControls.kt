@@ -73,7 +73,22 @@ internal fun DesktopLayoutControls(
     val launcherVersion = installed ?: stringResource(R.string.desktop_layout_version_unknown)
     val mismatch = desktopVersionMismatch(installed)
     val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
+    // Keep the result, not its translation. An operation can outlive a locale change.
+    var messageId by remember { mutableStateOf<Int?>(null) }
+    var failure by remember { mutableStateOf("") }
+    val message = messageId?.let { id ->
+        if (id != R.string.desktop_layout_failed) stringResource(id)
+        else {
+            val detail = when (failure.substringBefore(": ")) {
+                "Desktop schema differs from backup", "Unsupported native layout table" ->
+                    stringResource(R.string.desktop_layout_incompatible, failure.substringAfter(": ", ""))
+                "Invalid saved folder grid", "Invalid saved desktop grid" -> stringResource(R.string.desktop_layout_invalid_grid)
+                "Grid rollback failed" -> stringResource(R.string.desktop_layout_rollback_failed)
+                else -> failure
+            }
+            stringResource(id, detail)
+        }
+    }
     var pending by remember { mutableStateOf<JSONObject?>(null) }
     var chooseRestore by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf(false) }
@@ -83,7 +98,7 @@ internal fun DesktopLayoutControls(
 
     fun runOperation(success: Int, title: Int? = null, block: () -> Unit) {
         onBusy(true)
-        message = context.getString(R.string.desktop_layout_working)
+        messageId = R.string.desktop_layout_working
         progressTitle = title
         progressEvents.value = title?.let { DesktopLayoutProgress(DesktopLayoutStage.CHECKING, 0) }
         scope.launch {
@@ -91,17 +106,8 @@ internal fun DesktopLayoutControls(
             if (result.isSuccess && title == R.string.desktop_layout_restore) onRestored(repository.readLauncherGrid())
             onBusy(false)
             restoring = false
-            message = result.fold({ context.getString(success) }, {
-                val raw = it.message.orEmpty().substringBefore(" [")
-                val detail = when (raw.substringBefore(": ")) {
-                    "Desktop schema differs from backup", "Unsupported native layout table" ->
-                        context.getString(R.string.desktop_layout_incompatible, raw.substringAfter(": ", ""))
-                    "Invalid saved folder grid", "Invalid saved desktop grid" -> context.getString(R.string.desktop_layout_invalid_grid)
-                    "Grid rollback failed" -> context.getString(R.string.desktop_layout_rollback_failed)
-                    else -> raw
-                }
-                context.getString(R.string.desktop_layout_failed, detail)
-            })
+            failure = result.exceptionOrNull()?.message.orEmpty().substringBefore(" [")
+            messageId = if (result.isSuccess) success else R.string.desktop_layout_failed
             if (result.isFailure && title != null) {
                 progressEvents.value = DesktopLayoutProgress(DesktopLayoutStage.FAILED, progressEvents.value?.percent?.coerceAtMost(99) ?: 0)
             }

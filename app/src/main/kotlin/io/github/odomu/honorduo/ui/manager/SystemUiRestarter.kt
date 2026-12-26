@@ -21,6 +21,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * The process the module hooks, and therefore the one that has to come back for
@@ -39,15 +42,33 @@ import kotlinx.coroutines.withContext
  */
 private const val ROOT_SHELL = "su"
 
-internal fun runRootCommand(command: String): String {
-    val process = ProcessBuilder(ROOT_SHELL, "-c", command)
-        .redirectErrorStream(true)
-        .start()
-    // Drain the merged pipe before waiting so a full pipe cannot block the command.
-    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-    val exit = process.waitFor()
-    check(exit == 0) { output.ifBlank { "$ROOT_SHELL exited with code $exit" } }
-    return output
+internal fun runRootCommand(command: String): String = collectRootOutput(30_000L) { output ->
+    ProcessBuilder(ROOT_SHELL, "-c", command)
+        .redirectErrorStream(true).redirectOutput(output).start()
+}
+
+/** Small, non-interactive commands. Redirect before waiting so a full pipe or a
+ * descendant holding stdout open cannot defeat the timeout. Never replay a command. */
+internal fun collectRootOutput(timeoutMs: Long, start: (File) -> Process): String {
+    val output = File.createTempFile("honorduox-root-", ".tmp")
+    try {
+        val process = start(output)
+        try {
+            process.outputStream.close()
+            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                throw TimeoutException("Root command timed out after ${timeoutMs / 1000}s")
+            }
+            check(output.length() <= 64 * 1024) { "Unexpectedly large root response" }
+            val text = output.readText().trim()
+            val exit = process.exitValue()
+            check(exit == 0) { text.ifBlank { "$ROOT_SHELL exited with code $exit" } }
+            return text
+        } finally {
+            if (process.isAlive) runCatching { process.destroyForcibly() }
+        }
+    } finally {
+        output.delete()
+    }
 }
 
 /** Everything the restart sheet can be showing. */

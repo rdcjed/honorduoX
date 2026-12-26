@@ -709,6 +709,7 @@
     <string name="launcher_grid_module_disabled">请先在首页开启模块总开关，再应用桌面设置</string>
     <string name="launcher_grid_applied">配置已保存，请返回桌面检查布局。若未生效，请在「关于 → 日志查看」开启录制后重新应用并导出日志。</string>
     <string name="launcher_grid_apply_failed">应用失败，请检查 LSPosed 作用域和 Root 授权</string>
+    <string name="launcher_grid_rollback_failed">未能完整恢复原网格，请检查 LSPosed 连接后重新应用网格设置。</string>
     <string name="launcher_grid_customization">网格自定义</string>
     <string name="launcher_workspace_title">自定义桌面网格</string>
     <string name="launcher_workspace_summary">设置桌面每页的行列数，沿用荣耀图标大小设置</string>
@@ -727,6 +728,9 @@
     <string name="author_config_success">已应用作者配置参数</string>
     <string name="import_config_file_title">从文件恢复参数</string>
     <string name="import_config_file_summary">选择已导出的配置参数文件</string>
+    <string name="backup_previous_title">恢复上次导入前的配置</string>
+    <string name="backup_previous_summary">使用本机自动备份，恢复后可再次切回当前配置。</string>
+    <string name="backup_previous_confirm">用上次导入前的配置替换当前设置？</string>
     <string name="desktop_layout_backup">备份桌面布局</string>
     <string name="desktop_layout_group">桌面布局备份恢复</string>
     <string name="desktop_layout_restore">恢复桌面布局</string>

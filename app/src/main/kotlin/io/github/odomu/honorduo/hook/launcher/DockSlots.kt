@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.*
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
@@ -29,7 +30,14 @@ internal object DockSlots {
     private class DockPointer(val x: Float, val y: Float)
     private val dragPointer = ThreadLocal<DockPointer>()
     private val dropPhase = ThreadLocal<Boolean>()
-    private class ActivePlan(val host: View, val plan: DockDropPlan)
+    private class ActivePlan(host: View, val plan: DockDropPlan) : View.OnAttachStateChangeListener {
+        private val owner = WeakReference(host)
+        val host: View? get() = owner.get()
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) {
+            if (activePlan === this) clearGuide()
+        }
+    }
     private var activePlan: ActivePlan? = null
 
     private fun selectRank(host: View, candidate: Int, capacity: Int): Int? {
@@ -40,11 +48,13 @@ internal object DockSlots {
             current.plan.hover(candidate)
             return current.plan.target(capacity)
         }
-        activePlan = ActivePlan(host, DockDropPlan(candidate))
+        if (activePlan != null) clearGuide()
+        activePlan = ActivePlan(host, DockDropPlan(candidate)).also(host::addOnAttachStateChangeListener)
         return candidate
     }
 
-    private class Placement(val grid: DockGrid, val left: Float, val top: Float) {
+    private class Placement(val grid: DockGrid, val left: Float, val top: Float, children: ViewGroup) {
+        val containerRef = WeakReference(children)
         fun x(rank: Int) = left + grid.x(rank)
         fun y(rank: Int) = top + grid.y(rank)
         fun nearest(x: Float, y: Float, previous: Int = -1) = grid.nearest(x - left, y - top, previous)
@@ -58,6 +68,7 @@ internal object DockSlots {
         val old = guideHost.get()
         guideHost.clear()
         highlighted = -1
+        activePlan?.let { it.host?.removeOnAttachStateChangeListener(it) }
         activePlan = null
         (old?.parent as? View)?.invalidate()
     }
@@ -276,7 +287,10 @@ internal object DockSlots {
                     if (data != null) {
                         dragPointer.set(DockPointer(px.getInt(data).toFloat(), py.getInt(data).toFloat()))
                     }
-                    try { chain.proceed() } finally {
+                    try { chain.proceed() } catch (failure: Throwable) {
+                        clearGuide()
+                        throw failure
+                    } finally {
                         if (previous == null) dragPointer.remove() else dragPointer.set(previous)
                         if (phase == null) dropPhase.remove() else dropPhase.set(phase)
                     }
@@ -705,10 +719,17 @@ internal object DockSlots {
         child.removeOnAttachStateChangeListener(detach)
     }
 
+    private val hostDetach = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) { runCatching { restore(v) } }
+    }
+
     fun restore(host: View) {
-        if (layouts.remove(host) == null) return
+        if (activePlan?.host === host || guideHost.get() === host) clearGuide()
+        val previous = layouts.remove(host) ?: return
+        host.removeOnAttachStateChangeListener(hostDetach)
         if (host is ViewGroup) restoreClip(host)
-        val children = container?.invoke(host) as? ViewGroup ?: return
+        val children = previous.containerRef.get() ?: return
         restoreClip(children)
         edges.remove(children)?.restore(children, false)
         for (i in 0 until children.childCount) restoreChild(children.getChildAt(i))
@@ -724,7 +745,9 @@ internal object DockSlots {
     fun apply(host: View, d: DecorSettings, width: Float, height: Float) {
         if (!d.usesExperimentalDockGrid()) return restore(host)
         if (!ready || host.width <= 0 || host.height <= 0) return
-        val children = container?.invoke(host) as? ViewGroup ?: return
+        val children = container?.invoke(host) as? ViewGroup ?: return restore(host)
+        val previous = layouts[host]
+        if (previous != null && previous.containerRef.get() !== children) restore(host)
         val count = maxOf(children.childCount, countX?.invoke(host) as? Int ?: 0)
         if (children.childCount > 0) occupied = children.childCount
         if (count <= 0 || children.width <= 0 || children.height <= 0) return restore(host)
@@ -736,8 +759,8 @@ internal object DockSlots {
         val h = minOf(height, children.height.toFloat(), host.height.toFloat())
         val grid = DockGrid(count, d[Decor.DockRows], w, h, d[Decor.DockGapX] * density,
             d[Decor.DockGapY] * density, host.layoutDirection == View.LAYOUT_DIRECTION_RTL)
-        val p = Placement(grid, (host.width - w) / 2f, (host.height - h) / 2f)
-        layouts[host] = p
+        val p = Placement(grid, (host.width - w) / 2f, (host.height - h) / 2f, children)
+        if (layouts.put(host, p) == null) host.addOnAttachStateChangeListener(hostDetach)
         position(children, p)
     }
 

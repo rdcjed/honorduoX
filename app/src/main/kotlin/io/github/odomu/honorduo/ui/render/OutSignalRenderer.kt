@@ -58,10 +58,7 @@ internal object OutSignalRenderer {
      * Resolves the two readings the out-of-ring glyph draws: the capsule row, and
      * the dot row beneath it.
      *
-     * Row one is the first SIM that answered and row two the second, which is also
-     * why the dot row disappears when only one SIM answered. Four ascending bars is
-     * what a lone reading looks like, so a single SIM must not be split across two
-     * rows just to fill the space.
+     * Keep both slots in order when two SIMs are present, even if one has no level.
      *
      * [dataSimOnly] collapses the pair the other way: the reading that matters is
      * the data SIM's, and the other one is dropped whether or not it answered.
@@ -83,28 +80,14 @@ internal object OutSignalRenderer {
             slot0 = slotLevels[0]
             slot1 = slotLevels[1]
         }
-        val firstAnswered = if (slot0 >= 0) slot0 else slot1
-        var bars: Int
-        var dots = -1
-        if (dataSimOnly) {
-            bars = firstAnswered
-            if (dataSlot == 0 && slot0 >= 0) {
-                bars = slot0
-            } else if (dataSlot == 1 && slot1 >= 0) {
-                bars = slot1
-            }
-        } else if (slot0 >= 0 && sims >= 2) {
-            // The second card's row is drawn whenever that card exists, even unlit.
-            bars = slot0
-            dots = maxOf(0, slot1)
-        } else {
-            bars = firstAnswered
+        out[0] = when {
+            dataSimOnly -> slotLevels?.getOrNull(dataSlot) ?: mobileLevel
+            sims >= 2 -> maxOf(0, slot0)
+            slot0 >= 0 -> slot0
+            slot1 >= 0 -> slot1
+            else -> mobileLevel
         }
-        if (bars < 0) {
-            bars = mobileLevel
-        }
-        out[0] = bars
-        out[1] = dots
+        out[1] = if (!dataSimOnly && sims >= 2) maxOf(0, slot1) else -1
     }
 
 

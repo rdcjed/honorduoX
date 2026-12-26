@@ -15,6 +15,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -152,14 +153,15 @@ internal class StatusState(val host: View) {
         resolvePending(resourcesOf(host))
 
         // One telephony poll is enough for every host, so it is rate-limited here rather than expressed as a background subscription no host owns.
-        if (ModuleConfig.get().dualSim || ModuleConfig.appearance().drawsAnySimRow() ||
-            ModuleConfig.appearance().stackedOut() || ModuleConfig.appearance().perfSignal || sMobileLevel < 0
+        val appearance = ModuleConfig.appearance()
+        if (appearance.dualSim || appearance.foldsMobile() || appearance.perfSignal ||
+            (!sSlotKnown && sMobileLevel < 0)
         ) {
             sampleSimsIfDue()
         }
 
         wifiLevel = sWifiLevel
-        mobileLevel = sMobileLevel
+        mobileLevel = dataSimSignalLevel()
         wifiPresent = sWifiPresent
         // The radio is the answer; the icon name only refines it and is the fallback
         // when telephony has no reading for the card. Trusting the icon alone made the
@@ -178,15 +180,11 @@ internal class StatusState(val host: View) {
         // right after a SIM was re-enabled - the other card's dots disappeared with it.
         sims = (if (slotHasRow(0, slots[0])) 1 else 0) + (if (slotHasRow(1, slots[1])) 1 else 0)
         val dataType = types.getOrNull(sDataSlot)?.takeIf { it.isNotEmpty() }
-        mobileType = dataType ?: if (sims < 2 || sDataSlot !in types.indices) {
+        mobileType = dataType ?: if (!sSlotKnown) {
             types.firstOrNull { it.isNotEmpty() } ?: shownLabel(sMobileType)
         } else ""
 
-        // A generic icon callback may have most recently updated the other card.
-        if (sDataSlot in 0 until SIM_SLOTS && slots[sDataSlot] >= 0) {
-            mobileLevel = slots[sDataSlot]
-        }
-        bluetoothBattery = if (ModuleConfig.appearance().btBatteryMode > 0) sBluetoothBatteryLevel else -1
+        bluetoothBattery = if (appearance.btBatteryMode > 0) sBluetoothBatteryLevel else -1
 
     }
 
@@ -377,8 +375,7 @@ internal class StatusState(val host: View) {
         fun currentText(unit: Int, positive: Boolean): String? {
             val raw = sCurrentUa
             if (raw == CURRENT_UNKNOWN) return null
-            val absRaw = abs(raw)
-            val milliamps = if (absRaw > 10_000) raw / 1_000f else raw.toFloat()
+            val milliamps = raw / 1_000f
             val shown = if (positive) abs(milliamps) else milliamps
             return if (unit == Prefs.CURRENT_UNIT_A) {
                 String.format(Locale.US, "%.2fA", shown / 1_000f)
@@ -418,7 +415,7 @@ internal class StatusState(val host: View) {
             if (level in 0..5) {
                 return "${level}格"
             }
-            return if (sMobileLevel in 0..5) "${sMobileLevel}格" else null
+            return null
         }
         /**
          * The platform's thermal status, or [THERMAL_UNKNOWN] before it is read.
@@ -552,12 +549,35 @@ internal class StatusState(val host: View) {
         @JvmStatic
         fun appContext(): Context? = sContextRef?.get()
 
-        /** Let SystemUI display its own airplane-mode indicator. */
-        fun airplaneMode(): Boolean = appContext()?.let { context ->
-            runCatching {
-                Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
-            }.getOrDefault(false)
-        } ?: false
+        // Visibility hooks run for many views. Read the setting only when it changes.
+        @Volatile private var airplaneEnabled: Boolean? = null
+
+        private fun readAirplaneMode(context: Context): Boolean =
+            Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+
+        fun airplaneMode(): Boolean = airplaneEnabled ?: runCatching {
+            appContext()?.let(::readAirplaneMode)
+        }.getOrNull() ?: false
+
+        internal fun observeAirplaneMode(app: Context) {
+            val observer = object : ContentObserver(sMainHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    runCatching {
+                        val next = readAirplaneMode(app)
+                        if (airplaneEnabled == next) return
+                        airplaneEnabled = next
+                        sSimsDueAt = 0L
+                        if (next) clearRadioReadings(airplane = true)
+                        // A removed signal view must be mounted again on exiting airplane mode.
+                        StatusBarRowManager.syncAll()
+                    }
+                }
+            }
+            app.contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.AIRPLANE_MODE_ON), false, observer,
+            )
+            airplaneEnabled = readAirplaneMode(app)
+        }
 
         @Volatile
         private var sSimsDueAt = 0L
@@ -596,6 +616,7 @@ internal class StatusState(val host: View) {
             try {
                 val app = context.applicationContext ?: context
                 sContextRef = WeakReference(app)
+                runCatching { observeAirplaneMode(app) }
                 LogManager.onSystemUiReady()
                 WifiPresence.start(app)
                 // The battery broadcast is not routed through the hooked views, so
@@ -725,8 +746,46 @@ internal class StatusState(val host: View) {
          * the icon is the refinement, the radio is the answer.
          */
         private var sRadioTypes = arrayOf("", "")
-        private val slotSubscriptions = IntArray(SIM_SLOTS) { SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+        private var slotSubscriptions = IntArray(SIM_SLOTS) { SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+        private var slotDbms = IntArray(SIM_SLOTS)
+        private var slotLevelAt = LongArray(SIM_SLOTS)
+        private var slotDbmAt = LongArray(SIM_SLOTS)
+        private var lastSimSnapshotAt = -1L
         private val slotDisplays = arrayOfNulls<DisplayType>(SIM_SLOTS)
+
+        private fun clearRadioReadings(airplane: Boolean) {
+            if (!airplane && !sSlotKnown) return // Keep the native fallback on unprivileged hosts.
+            if (airplane && sSlotKnown && sSlotEnabled.none { it } && slotDisplays.all { it == null } &&
+                sSlotTypes.all { it.isEmpty() } && sDataSlot < 0 && !sMobileDataEnabled) return
+            for (slot in slotDisplays.indices) setSlotType(slot, null, fromIcon = false)
+            slotDisplays.fill(null)
+            slotSubscriptions.fill(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+            slotDbms.fill(SIGNAL_DBM_UNKNOWN)
+            slotLevelAt.fill(0L)
+            slotDbmAt.fill(0L)
+            sSlotLevels = IntArray(SIM_SLOTS) { -1 }
+            sSlotEnabled = BooleanArray(SIM_SLOTS)
+            sSlotKnown = airplane
+            sDataSlot = -1
+            sSignalDbm = SIGNAL_DBM_UNKNOWN
+            sMobileDataEnabled = false
+            lastSimSnapshotAt = -1L
+            if (BarVisibility.shown) sMainHandler.post { SystemUiHook.invalidateHosts() }
+        }
+
+        private fun expireFailedSample() {
+            // Keep both row positions across a service outage, but not stale readings.
+            if (lastSimSnapshotAt < 0L ||
+                SystemClock.elapsedRealtime() - lastSimSnapshotAt <= 2 * SIMS_INTERVAL_MS) return
+            lastSimSnapshotAt = -1L
+            sSlotLevels = IntArray(SIM_SLOTS) { -1 }
+            slotDbms.fill(SIGNAL_DBM_UNKNOWN)
+            sSignalDbm = SIGNAL_DBM_UNKNOWN
+            sDataSlot = -1
+            sMobileDataEnabled = false
+            for (slot in slotDisplays.indices) setSlotType(slot, null, fromIcon = false)
+            if (BarVisibility.shown) sMainHandler.post { SystemUiHook.invalidateHosts() }
+        }
 
         private data class DisplayType(val subId: Int, val base: Int, val override: Int, val modern: Boolean) {
             @Suppress("DEPRECATION")
@@ -754,12 +813,19 @@ internal class StatusState(val host: View) {
                         ?: runCatching { SubscriptionManager.getSlotIndex(subId) }.getOrDefault(-1)
                 }
                 if (slot !in slotDisplays.indices) return@post
+                // A queued callback can outlive a SIM swap. Do not evict the current
+                // card's modern display override before checking ownership.
+                if (airplaneEnabled == true) return@post
+                if (slotSubscriptions[slot] >= 0 && slotSubscriptions[slot] != subId) {
+                    val liveSlot = runCatching { SubscriptionManager.getSlotIndex(subId) }.getOrDefault(-1)
+                    if (liveSlot != slot) return@post
+                }
                 val next = DisplayType(subId, base, override, modern)
                 val old = slotDisplays[slot]
                 if (old == next || (!modern && old?.subId == subId && old.modern)) return@post
                 slotDisplays[slot] = next
                 if (slotSubscriptions[slot] >= 0 && slotSubscriptions[slot] != subId) return@post
-                val label = next.label(subId) ?: return@post
+                val label = next.label(subId)
                 LogManager.d(Prefs.TAG, "SIM ${slot + 1} display=$label override=$override modern=$modern")
                 val previous = sSlotTypes
                 setSlotType(slot, label, fromIcon = false)
@@ -870,108 +936,111 @@ internal class StatusState(val host: View) {
          * the icons cannot say which SIM a level belongs to. The framework can, and
          * [SubscriptionInfo] is the one place that maps a subscription to its slot.
          *
-         * Every step is defensive: a missing permission or a dead radio leaves that slot
-         * at -1 and the caller falls back to a single row.
+         * Collect a complete sample before publishing. A temporary radio failure can
+         * reuse a recent reading only for the same subscription in the same slot.
          */
         private fun sampleSims(source: Context?) {
             val context = source ?: return
-            if (ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.READ_PHONE_STATE,
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
+            if (runCatching { readAirplaneMode(context) }.getOrDefault(false)) {
+                clearRadioReadings(airplane = true)
                 return
             }
-            val levels = intArrayOf(-1, -1)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) !=
+                PackageManager.PERMISSION_GRANTED) {
+                clearRadioReadings(airplane = false)
+                return
+            }
+
             val previousTypes = sSlotTypes
+            val levels = IntArray(SIM_SLOTS) { -1 }
             val dbms = IntArray(SIM_SLOTS)
-            var dataSlot = -1
-            var mobileDataEnabled = sMobileDataEnabled
-            var enabled = sSlotEnabled
-            var known = sSlotKnown
+            val ids = IntArray(SIM_SLOTS) { SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+            val radios = arrayOfNulls<String>(SIM_SLOTS)
+            val levelAt = LongArray(SIM_SLOTS)
+            val dbmAt = LongArray(SIM_SLOTS)
+            val enabled = BooleanArray(SIM_SLOTS)
+            val mobileDataEnabled: Boolean
+            val dataSlot: Int
             try {
                 val subs = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE)
-                        as? SubscriptionManager
-                val tel = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-                if (subs == null || tel == null) return
+                    as? SubscriptionManager ?: return expireFailedSample()
+                val tel = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return expireFailedSample()
                 val dataSubId = SubscriptionManager.getDefaultDataSubscriptionId()
-                mobileDataEnabled = runCatching {
+                val activeList = subs.activeSubscriptionInfoList ?: return expireFailedSample()
+                mobileDataEnabled = dataSubId >= 0 && runCatching {
                     tel.createForSubscriptionId(dataSubId).isDataEnabled
                 }.getOrElse {
                     Settings.Global.getInt(context.contentResolver, "mobile_data", 0) != 0
                 }
-                val activeList = subs.activeSubscriptionInfoList
-                // SystemUI itself decides "active" from HwTelephonyManager.getSubState,
-                // not from the active-subscription list: a deactivated SIM can still be
-                // listed there, and the list can be briefly empty while re-enabling.
-                // Use the same source so our rows agree with the native icons.
-                val hw0 = hwSlotActive(context, 0)
-                val hw1 = hwSlotActive(context, 1)
-                if (hw0 != null || hw1 != null) {
-                    known = true
-                    enabled = booleanArrayOf(hw0 ?: true, hw1 ?: true)
-                } else {
-                    known = activeList != null
-                    enabled = booleanArrayOf(!known, !known)
-                    activeList?.forEach { info ->
-                        val slot = info.simSlotIndex
-                        if (slot in 0 until SIM_SLOTS) enabled[slot] = true
-                    }
-                }
-                activeList?.forEach { info ->
-                    val subId = info.subscriptionId
+                for (info in activeList) {
                     val slot = info.simSlotIndex
-                    if (subId == dataSubId) dataSlot = slot
-                    if (slot in 0 until SIM_SLOTS && enabled[slot]) {
-                        val previous = slotSubscriptions[slot]
-                        if (previous != subId) {
-                            if (previous != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-                                setSlotType(slot, null, fromIcon = false)
-                            }
-                            slotSubscriptions[slot] = subId
-                        }
-                        // One read per card per poll: getSignalStrength() is a binder call
-                        // into the phone process, and the level and the dBm both come out
-                        // of the same answer.
-                        val sub = runCatching { tel.createForSubscriptionId(subId) }.getOrNull()
-                        val ss = runCatching { sub?.signalStrength }.getOrNull()
-                        levels[slot] = ss?.level?.takeIf { it in 0..4 } ?: -1
-                        // Prefer the same live per-subscription event used by the native
-                        // icon. The legacy ROM table may retain an old NSA override.
-                        val radio = slotDisplays[slot]?.label(subId) ?: typeOf(sub) ?: romSlotType(slot, subId)
-                            ?: if (activeList.size == 1 && subId == dataSubId) typeOf(tel) else null
-                        if (radio != null) {
-                            setSlotType(slot, radio, fromIcon = false)
-                        }
-                        val dbm = runCatching {
-                            ss?.cellSignalStrengths?.let { signalDbm(it, radio) }
-                        }.getOrNull()
-                        if (dbm != null) dbms[slot] = dbm
+                    if (slot in ids.indices) ids[slot] = info.subscriptionId
+                }
+                for (slot in ids.indices) {
+                    // MagicOS can list a disabled SIM or omit a SIM while re-enabling it.
+                    enabled[slot] = hwSlotActive(context, slot) ?: (ids[slot] >= 0)
+                    if (!enabled[slot]) ids[slot] = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                }
+                dataSlot = when {
+                    dataSubId >= 0 -> ids.indexOf(dataSubId)
+                    enabled.count { it } == 1 -> enabled.indexOf(true)
+                    else -> -1
+                }
+                val now = SystemClock.elapsedRealtime()
+                for (slot in ids.indices) {
+                    if (!enabled[slot]) continue
+                    val subId = ids[slot]
+                    if (subId < 0) continue
+                    val sub = runCatching { tel.createForSubscriptionId(subId) }.getOrNull()
+                    val radio = slotDisplays[slot]?.label(subId)
+                        ?: typeOf(sub) ?: romSlotType(slot, subId)
+                        ?: if (activeList.size == 1 && subId == dataSubId) typeOf(tel) else null
+                    radios[slot] = radio
+                    // One binder read per card for both bars and dBm.
+                    val ss = runCatching { sub?.signalStrength }.getOrNull()
+                    val level = runCatching { ss?.level }.getOrNull()?.takeIf { it in 0..4 }
+                    val dbm = runCatching { ss?.cellSignalStrengths?.let { signalDbm(it, radio) } }.getOrNull()
+                    val sameCard = slotSubscriptions[slot] == subId
+                    if (level != null) {
+                        levels[slot] = level
+                        levelAt[slot] = now
+                    } else if (sameCard && now - slotLevelAt[slot] <= 2 * SIMS_INTERVAL_MS) {
+                        levels[slot] = sSlotLevels[slot]
+                        levelAt[slot] = slotLevelAt[slot]
+                    }
+                    if (dbm != null) {
+                        dbms[slot] = dbm
+                        dbmAt[slot] = now
+                    } else if (sameCard && now - slotDbmAt[slot] <= 2 * SIMS_INTERVAL_MS) {
+                        dbms[slot] = slotDbms[slot]
+                        dbmAt[slot] = slotDbmAt[slot]
                     }
                 }
-                if (known) for (slot in enabled.indices) {
-                    if (!enabled[slot]) {
-                        slotSubscriptions[slot] = SubscriptionManager.INVALID_SUBSCRIPTION_ID
-                        slotDisplays[slot] = null
-                        setSlotType(slot, null, fromIcon = false)
-                    }
-                }
-                if (dataSlot !in 0 until SIM_SLOTS && !activeList.isNullOrEmpty()) {
-                    dataSlot = activeList[0].simSlotIndex
-                }
-                if (dataSlot in 0 until SIM_SLOTS && levels[dataSlot] >= 0) {
-                    sMobileLevel = levels[dataSlot]
-                }
-            } catch (_: Throwable) {
-                // Retain previous sampled values on transient telephony exceptions
+            } catch (_: RuntimeException) {
+                // Never publish a partially filled snapshot on a telephony service failure.
+                return expireFailedSample()
             }
 
+            lastSimSnapshotAt = SystemClock.elapsedRealtime()
+            for (slot in ids.indices) {
+                if (!enabled[slot] || slotSubscriptions[slot] != ids[slot]) {
+                    if (slotDisplays[slot]?.subId != ids[slot]) slotDisplays[slot] = null
+                    setSlotType(slot, null, fromIcon = false)
+                }
+                if (radios[slot] != null || (levels[slot] <= 0 && dbms[slot] == SIGNAL_DBM_UNKNOWN)) {
+                    setSlotType(slot, radios[slot], fromIcon = false)
+                }
+            }
+            slotSubscriptions = ids
+            slotDbms = dbms
+            slotLevelAt = levelAt
+            slotDbmAt = dbmAt
             val dbm = dbms.getOrNull(dataSlot) ?: SIGNAL_DBM_UNKNOWN
             val dbmChanged = dbm != sSignalDbm
-            if (dbmChanged) sSignalDbm = dbm
-            val enabledChanged = known != sSlotKnown || !enabled.contentEquals(sSlotEnabled)
+            sSignalDbm = dbm
+            val enabledChanged = !sSlotKnown || !enabled.contentEquals(sSlotEnabled)
             sSlotEnabled = enabled
-            sSlotKnown = known
+            sSlotKnown = true
             val changed = !previousTypes.contentEquals(sSlotTypes) ||
                 !sSlotLevels.contentEquals(levels) || sDataSlot != dataSlot ||
                 sMobileDataEnabled != mobileDataEnabled || enabledChanged ||
@@ -1003,14 +1072,15 @@ internal class StatusState(val host: View) {
          */
         @JvmStatic
         fun dataSimSignalLevel(): Int {
-            val slot = sDataSlot
-            val levels = sSlotLevels
-            if (slot in 0 until SIM_SLOTS && levels[slot] >= 0) {
-                return levels[slot]
-            }
-            if (levels[0] >= 0) return levels[0]
-            if (levels[1] >= 0) return levels[1]
-            return sMobileLevel
+            // The generic icon callback may have most recently updated the other card.
+            return sSlotLevels.getOrNull(sDataSlot) ?: if (!sSlotKnown) sMobileLevel else -1
+        }
+
+        internal fun placedSignalLevel(slot: Int, levels: IntArray?, fallback: Int): Int {
+            if (slot !in 0 until SIM_SLOTS) return fallback
+            if (!slotEnabled(slot)) return -2
+            // Only previews without per-slot readings may repeat a generic sample.
+            return if (levels == null) fallback else levels.getOrNull(slot) ?: -1
         }
 
         internal fun signalDbm(cells: List<CellSignalStrength>, type: String?): Int? {
@@ -1081,8 +1151,21 @@ internal class StatusState(val host: View) {
         @Suppress("DEPRECATION")
         private fun typeOf(sub: TelephonyManager?): String? {
             if (sub == null) return null
-            return runCatching { labelOfNetworkType(sub.dataNetworkType) }.getOrNull()
-                ?: runCatching { labelOfNetworkType(sub.networkType) }.getOrNull()
+            // Permission may be revoked between sampleSims' check and the binder call.
+            try {
+                labelOfNetworkType(sub.dataNetworkType)?.let { return it }
+            } catch (_: SecurityException) {
+                return null
+            } catch (_: RuntimeException) {
+                // Some ROMs only expose the older accessor for this subscription.
+            }
+            return try {
+                labelOfNetworkType(sub.networkType)
+            } catch (_: SecurityException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            }
         }
 
         private const val DATA_ACTIVITY_POLL_MS = 1_000L
@@ -1103,7 +1186,7 @@ internal class StatusState(val host: View) {
                 // dBm can change without changing bars, battery readings or FPS.
                 // Share the existing two-second SIM sampling budget with onDraw.
                 if (strength || appearance.screenshotSignal) sampleSimsIfDue()
-                val showArrows = activity && (!appearance.screenshotSignal || (sMobileDataEnabled && !airplaneMode()))
+                val showArrows = activity && !airplaneMode() && (!appearance.screenshotSignal || sMobileDataEnabled)
                 if (showArrows && !hasRecentNativeActivity(appearance)) {
                     // The callback can go quiet after changing data SIM. Keep this fallback
                     // for visible arrows and let the ROM's own image win when it reports one.

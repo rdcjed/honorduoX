@@ -183,6 +183,9 @@ internal fun LogViewerPage(
     val density = LocalDensity.current
 
     val contextGetStringExport = stringResource(R.string.log_export_copied)
+    val noResults by androidx.compose.runtime.rememberUpdatedState(stringResource(R.string.log_no_search_results))
+    val recordStarted = stringResource(R.string.log_record_started)
+    val recordStopped = stringResource(R.string.log_record_stopped)
 
     // History is available even when recording is off. Only live updates need polling.
     LaunchedEffect(recording) {
@@ -275,7 +278,7 @@ internal fun LogViewerPage(
                                     }
                                 }
                                 if (file == null) {
-                                    showMessage(context.getString(R.string.log_no_search_results))
+                                    showMessage(noResults)
                                     return@launch
                                 }
                                 val uri = FileProvider.getUriForFile(
@@ -389,9 +392,7 @@ internal fun LogViewerPage(
                                     repository.setLogFilter(currentLevel)
                                 }
                             }
-                            LogManager.recordAppEvent(context, context.getString(
-                                if (next) R.string.log_record_started else R.string.log_record_stopped,
-                            ))
+                            LogManager.recordAppEvent(context, if (next) recordStarted else recordStopped)
                             recording = next
                             initialScrollDone = false
                         },

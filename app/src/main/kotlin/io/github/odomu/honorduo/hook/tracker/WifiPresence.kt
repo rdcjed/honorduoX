@@ -53,7 +53,14 @@ internal object WifiPresence {
     val isConnected: Boolean
         get() = connected == true
 
-    private var pendingRefresh: Runnable? = null
+    private val recheck = Runnable { if (ScreenStateTracker.isScreenOn) appContext?.let(::refresh) }
+    private val reconcile = Runnable {
+        main.removeCallbacks(recheck)
+        if (ScreenStateTracker.isScreenOn) {
+            appContext?.let(::refresh)
+            main.postDelayed(recheck, RECHECK_MS)
+        }
+    }
 
     /** Framework state when it is known, the icon view's own state otherwise. */
     fun resolve(iconVisible: Boolean, cachedLevel: Int): Boolean =
@@ -61,16 +68,17 @@ internal object WifiPresence {
 
     @Synchronized
     fun start(context: Context) {
+        if (registered) return
         val app = context.applicationContext ?: context
-        appContext = app
-        ScreenStateTracker.addListener { screenOn ->
-            if (screenOn) {
-                main.post { scheduleRefresh(app) }
-            } else {
-                main.post { pendingRefresh?.let(main::removeCallbacks) }
+        if (appContext == null) {
+            ScreenStateTracker.addListener { screenOn ->
+                if (screenOn) scheduleRefresh() else {
+                    main.removeCallbacks(reconcile)
+                    main.removeCallbacks(recheck)
+                }
             }
         }
-        if (registered) return
+        appContext = app
 
         val filter = IntentFilter().apply {
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
@@ -80,8 +88,7 @@ internal object WifiPresence {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ignored: Context?, intent: Intent?) {
                 // Re-query the framework rather than trust broadcast extras.
-                refresh(context)
-                scheduleRefresh(context)
+                scheduleRefresh()
             }
         }
         try {
@@ -90,23 +97,23 @@ internal object WifiPresence {
                 // the system UID, so NOT_EXPORTED would drop them. Every action
                 // here is a protected broadcast and nothing is read from the
                 // delivery's extras, so EXPORTED grants nothing.
-                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+                app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             } else {
-                context.registerReceiver(receiver, filter)
+                app.registerReceiver(receiver, filter)
             }
             registered = true
-            refresh(context)
-            context.getSystemService(ConnectivityManager::class.java)?.registerNetworkCallback(
+            if (ScreenStateTracker.isScreenOn) refresh(app)
+            app.getSystemService(ConnectivityManager::class.java)?.registerNetworkCallback(
                 NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .build(),
                 object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) = scheduleRefresh(context)
-                    override fun onLost(network: Network) = scheduleRefresh(context)
+                    override fun onAvailable(network: Network) = scheduleRefresh()
+                    override fun onLost(network: Network) = scheduleRefresh()
                     override fun onCapabilitiesChanged(
                         network: Network,
                         capabilities: NetworkCapabilities,
-                    ) = scheduleRefresh(context)
+                    ) = scheduleRefresh()
                 },
             )
         } catch (_: RuntimeException) {
@@ -121,14 +128,9 @@ internal object WifiPresence {
      * snapshot, and the callbacks arrive after it; one recheck a second later
      * covers both orders without polling.
      */
-    private fun scheduleRefresh(context: Context) {
-        main.post {
-            refresh(context)
-            pendingRefresh?.let(main::removeCallbacks)
-            val again = Runnable { refresh(context) }
-            pendingRefresh = again
-            main.postDelayed(again, RECHECK_MS)
-        }
+    @Synchronized
+    private fun scheduleRefresh() {
+        if (ScreenStateTracker.isScreenOn && !main.hasCallbacks(reconcile)) main.post(reconcile)
     }
 
     @Suppress("DEPRECATION")
@@ -147,6 +149,7 @@ internal object WifiPresence {
 
             val next = network != null && network.isConnected
             publish(next)
+            val oldLevel = StatusState.sWifiLevel
             StatusState.sWifiLevel = if (!next) {
                 -1
             } else {
@@ -159,7 +162,7 @@ internal object WifiPresence {
                     StatusState.sWifiLevel
                 }
             }
-            SystemUiHook.invalidateHosts()
+            if (oldLevel != StatusState.sWifiLevel) SystemUiHook.invalidateHosts()
         } catch (_: RuntimeException) {
             // Permissions or ROM differences must never crash SystemUI.
         }
@@ -168,7 +171,10 @@ internal object WifiPresence {
     private fun publish(next: Boolean) {
         val changed = connected != next
         connected = next
-        if (changed) main.post { NetworkSpeedHook.updateConfig() }
+        if (changed) main.post {
+            NetworkSpeedHook.updateConfig()
+            if (next && connected == true) appContext?.let(WeatherManager::onNetworkRestored)
+        }
         if (!next) StatusState.sWifiLevel = -1
         if (StatusState.setWifiPresent(next)) SystemUiHook.invalidateHosts()
     }

@@ -202,7 +202,7 @@ internal object StatusBarIconManager {
         !a.enabled || StatusBarRowManager.suppressed -> false
         id == wifiId -> !a.showWifiIndicator || (a.glyph && a.ownsWifi())
         id == mobileId -> !a.showMobileIndicator ||
-            (!(a.screenshotSignal && StatusState.airplaneMode()) &&
+            (!StatusState.airplaneMode() &&
                 ((a.glyph && (a.signalDots() || a.drawsAnySimRow())) || a.stackedOut()))
         id == batteryId -> !a.showBatteryIndicator || a.glyph
         id == clockId -> false
@@ -393,7 +393,7 @@ internal object StatusBarIconManager {
         }
         val id = view.id
         if (NativeMobileCompat.hasTargets() &&
-            (!a.showMobileIndicator || (a.stackedOut() && !(a.screenshotSignal && StatusState.airplaneMode()))) &&
+            (!a.showMobileIndicator || a.drawsStackedSignal()) &&
             NativeMobileCompat.enforce(view)) return
         val knownId = id == wifiId || id == mobileId || id == batteryId || id == clockId
         // Alarm, Bluetooth and the HD badges are not reachable by id: they arrive as a fresh

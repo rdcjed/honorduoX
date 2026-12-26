@@ -516,7 +516,7 @@ internal object StatusBarRowManager {
 
     /** The stacked SIM reading, or nothing when the signal is handed back. */
     private fun syncSignal(row: Row, a: StatusAppearance) {
-        if (!a.stackedOut() || (a.screenshotSignal && StatusState.airplaneMode())) {
+        if (!a.drawsStackedSignal()) {
             remove(row, row.signal)
             row.signal = null
             return
@@ -548,25 +548,35 @@ internal object StatusBarRowManager {
                     reading[0] = native[slot]
                 }
                 reading[1] = -1
+            } else if (!StatusState.slotEnabled(0) || !StatusState.slotEnabled(1)) {
+                // Some ROMs keep both native child views after one SIM is disabled.
+                val active = when {
+                    StatusState.slotEnabled(0) -> 0
+                    StatusState.slotEnabled(1) -> 1
+                    else -> -1
+                }
+                reading[0] = native.getOrNull(active) ?: -1
+                reading[1] = -1
             } else {
                 reading[0] = native[0]
                 reading[1] = native[1]
             }
         }
         reading[1] = a.secondaryReading(reading[1])
-        val dataSlot = StatusState.sDataSlot.coerceIn(0, row.state.slotTypes.size - 1)
+        val dataSlot = StatusState.sDataSlot
         val slots = row.state.slotLevels
         val dual = reading[1] >= 0
         val firstSlot = when {
             a.dataSimOnly -> dataSlot
             dual -> 0
-            slots[0] >= 0 -> 0
+            StatusState.slotHasRow(0, slots[0]) -> 0
+            StatusState.slotHasRow(1, slots[1]) -> 1
             else -> dataSlot
         }
         val showType = !a.typeHideOnWifi || row.state.wifiLevel < 1
         val labelSlot = if (a.outsideDots() && dual) dataSlot else firstSlot
         // The last native type icon may belong to either card. Never copy it into both rows.
-        signal.type = if (showType) row.state.slotTypes[labelSlot].ifEmpty {
+        signal.type = if (showType) row.state.slotTypes.getOrNull(labelSlot).orEmpty().ifEmpty {
             row.state.mobileType.takeIf { !dual && row.state.sims < 2 && it.isNotEmpty() }
         } else null
         signal.type2 = if (showType && dual && !a.outsideDots()) row.state.slotTypes[1].ifEmpty { null } else null

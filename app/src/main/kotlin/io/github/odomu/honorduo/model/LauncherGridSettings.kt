@@ -32,8 +32,8 @@ internal data class LauncherGridSettings(
 
     companion object {
         const val PACKAGE = "com.hihonor.android.launcher"
-        private const val KEY_FOLDER = "launcher_folder_grid"
-        private const val KEY_WORKSPACE = "launcher_workspace_grid"
+        const val KEY_FOLDER = "launcher_folder_grid"
+        const val KEY_WORKSPACE = "launcher_workspace_grid"
         val folderColumns = 3..5
         val folderRows = 5..7
         val workspaceColumns = 4..6

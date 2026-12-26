@@ -28,6 +28,44 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BluetoothIconTest {
+    @Test fun proxyAccessTracksHostPermissionAndStopsAfterRevocation() {
+        val context = object : android.content.ContextWrapper(RuntimeEnvironment.getApplication()) {
+            var allowed = false
+            override fun checkSelfPermission(permission: String): Int {
+                assertEquals(android.Manifest.permission.BLUETOOTH_CONNECT, permission)
+                return if (allowed) android.content.pm.PackageManager.PERMISSION_GRANTED
+                    else android.content.pm.PackageManager.PERMISSION_DENIED
+            }
+        }
+        assertFalse(BtBatteryHook.canConnect(context))
+        context.allowed = true
+        assertTrue(BtBatteryHook.canConnect(context))
+        context.allowed = false
+        assertFalse(BtBatteryHook.canConnect(context))
+    }
+
+    @Test fun disconnectedOrConflictingRoutesNeverUseAnotherHeadsetsBattery() {
+        val devices = listOf("earbuds", "watch")
+        val none = emptyList<String>()
+        assertNull(BtBatteryHook.selectHeadset(devices, devices, listOf("watch"), "earbuds"))
+        assertNull(BtBatteryHook.selectHeadset(devices, listOf("removed"), none, "watch"))
+        assertNull(BtBatteryHook.selectHeadset(listOf("watch"), none, none, "earbuds"))
+        assertEquals("earbuds", BtBatteryHook.selectHeadset(devices.reversed(), none, listOf("earbuds"), "watch"))
+    }
+
+    @Test fun fallbackSelectsOnlyTheRoutedHeadsetAndNeverGuessesBetweenDevices() {
+        val both = listOf("first", "second")
+        val none = emptyList<String>()
+        assertEquals("second", BtBatteryHook.selectHeadset(both, none, listOf("second"), "first"))
+        assertEquals("first", BtBatteryHook.selectHeadset(both, listOf("first"), listOf("second"), "second"))
+        assertEquals("second", BtBatteryHook.selectHeadset(both, none, none, "second"))
+        assertNull(BtBatteryHook.selectHeadset(both, none, none, null))
+        assertNull(BtBatteryHook.selectHeadset(both, none, both, "first"))
+        assertNull(BtBatteryHook.selectHeadset(both, none, listOf("gone"), null))
+        assertEquals("first", BtBatteryHook.selectHeadset(listOf("first"), none, none, null))
+        assertNull(BtBatteryHook.selectHeadset(none, none, none, null))
+    }
+
     private class Controller(@JvmField var mIsBluetoothEarBattery: Boolean, @JvmField var mBluetoothBatteryLevel: Int)
     private class LegacyController(@JvmField var mBluetoothBatteryLevel: Int)
     private class Policy(@JvmField var mBluetooth: Any?)

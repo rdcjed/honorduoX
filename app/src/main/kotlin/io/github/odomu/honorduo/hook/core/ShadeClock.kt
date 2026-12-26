@@ -77,7 +77,8 @@ internal object ShadeClock {
     // host's own formatter and only the backing state of that particular clock.
     private fun createTicker(header: Any): ShadeClockTicker? {
         fun field(obj: Any, name: String) = Refl.get(Refl.field(obj.javaClass, name), obj)
-        val context = field(header, "appContext") as? Context ?: return null
+        val host = field(header, "appContext") as? Context ?: return null
+        val context = host.applicationContext ?: host
         val flow = field(header, "clockTime") ?: return null
         val state = field(flow, "\$\$delegate_0") ?: return null
         val read = Refl.method(state.javaClass, "getValue") ?: return null
@@ -125,7 +126,10 @@ internal class ShadeClockTicker(
             setActive(false)
             return
         }
-        handler.postDelayed(this, 1000L - System.currentTimeMillis() % 1000L)
+        // A flow observer can synchronously close or replace the header during show().
+        if (active && !handler.hasCallbacks(this)) {
+            handler.postDelayed(this, 1000L - System.currentTimeMillis() % 1000L)
+        }
     }
 
     private fun show(seconds: Boolean) = runCatching { display(seconds) }.getOrDefault(false)

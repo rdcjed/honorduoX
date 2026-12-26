@@ -29,6 +29,58 @@ import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.ReadoutPlacement
 import io.github.odomu.honorduo.ui.render.IconZones
 
+internal class GridRollbackFailure(cause: Throwable) : IllegalStateException("Grid rollback failed", cause)
+
+/** Snapshot each store separately. A failed commit can still change its in-memory values. */
+internal fun <T> applyGridChange(
+    local: SharedPreferences, remote: SharedPreferences, target: LauncherGridSettings, apply: () -> T,
+): T {
+    // Parsing can normalize or discard legacy strings. Restore their exact stored
+    // values, including absence, without changing unrelated preferences.
+    val keys = listOf(LauncherGridSettings.KEY_FOLDER, LauncherGridSettings.KEY_WORKSPACE)
+    val previousLocal = keys.associateWith { local.getString(it, null) }
+    val previousRemote = keys.associateWith { remote.getString(it, null) }
+    val enabled = local.getBoolean(Prefs.KEY_ENABLED, Prefs.DEF_ENABLED)
+    val previousEnabled = if (remote.contains(Prefs.KEY_ENABLED)) remote.getBoolean(Prefs.KEY_ENABLED, false) else null
+    fun write(store: SharedPreferences, values: Map<String, String?>, moduleEnabled: Boolean? = null) {
+        val editor = store.edit()
+        for ((key, value) in values) {
+            if (value == null) editor.remove(key) else editor.putString(key, value)
+        }
+        if (store === remote) {
+            if (moduleEnabled == null) editor.remove(Prefs.KEY_ENABLED)
+            else editor.putBoolean(Prefs.KEY_ENABLED, moduleEnabled)
+        }
+        check(editor.commit() && values.all { (key, value) -> store.getString(key, null) == value })
+        if (store === remote) {
+            check(if (moduleEnabled == null) !store.contains(Prefs.KEY_ENABLED)
+                else store.getBoolean(Prefs.KEY_ENABLED, !moduleEnabled) == moduleEnabled)
+        }
+    }
+    val values = mapOf(LauncherGridSettings.KEY_FOLDER to target.folder?.storedValue(),
+        LauncherGridSettings.KEY_WORKSPACE to target.workspace?.storedValue())
+    var remoteStarted = false
+    try {
+        write(local, values)
+        check(LauncherGridSettings.read(local) == target)
+        remoteStarted = true
+        write(remote, values, enabled)
+        return apply()
+    } catch (failure: Throwable) {
+        val localError = runCatching { write(local, previousLocal) }.exceptionOrNull()
+        val remoteError = if (remoteStarted) {
+            runCatching { write(remote, previousRemote, previousEnabled) }.exceptionOrNull()
+        } else null
+        if (localError != null || remoteError != null) {
+            throw GridRollbackFailure(failure).also { error ->
+                localError?.let(error::addSuppressed)
+                remoteError?.let(error::addSuppressed)
+            }
+        }
+        throw failure
+    }
+}
+
 /**
  * Reads and writes every setting, and mirrors each write to the Xposed
  * framework so the hooked SystemUI process sees it immediately.
@@ -68,18 +120,10 @@ class SettingsStore(val context: Context) {
         }
     }
 
-    internal fun saveLauncherGrid(settings: LauncherGridSettings) {
+    internal fun <T> applyLauncherGrid(settings: LauncherGridSettings, apply: () -> T): T {
         val bound = checkNotNull(service)
-        val local = preferences()
-        val editor = local.edit()
-        settings.writeTo(editor)
-        check(editor.commit())
         val remote = bound.getRemotePreferences(Prefs.NAME)
-        val enabled = local.getBoolean(Prefs.KEY_ENABLED, Prefs.DEF_ENABLED)
-        val changes = remote.edit().putBoolean(Prefs.KEY_ENABLED, enabled)
-        settings.writeTo(changes)
-        check(changes.commit())
-        check(LauncherGridSettings.read(remote) == settings && remote.getBoolean(Prefs.KEY_ENABLED, !enabled) == enabled)
+        return applyGridChange(preferences(), remote, settings, apply)
     }
 
     /** The current values, as the preview should render them. */
