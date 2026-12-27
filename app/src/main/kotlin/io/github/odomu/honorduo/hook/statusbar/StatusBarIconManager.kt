@@ -578,6 +578,7 @@ internal object StatusBarIconManager {
     /** Resolves ROM tint for the actual painted View, not a hidden battery's stale box. */
     fun foreground(view: View, fallback: Int): Int {
         val contents = contentsOf(view) ?: return fallback
+        BarStyle.ink(contents)?.let { return it }
         val tint = Refl.getInt(Refl.field(contents.javaClass, "mIconTint"), contents, fallback)
         val area = Refl.get(Refl.field(contents.javaClass, "mTintArea"), contents) ?: return tint
         val dispatcher = Refl.cls("com.android.systemui.plugins.DarkIconDispatcher", contents.javaClass.classLoader ?: return tint)

@@ -1,0 +1,336 @@
+package io.github.odomu.honorduo.hook.core
+
+import android.content.res.Configuration
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.isGone
+import androidx.core.view.isNotEmpty
+import android.graphics.Matrix
+import android.graphics.Rect
+import java.lang.ref.WeakReference
+import kotlin.math.roundToInt
+import io.github.libxposed.api.XposedModule
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.StatusAppearance
+import java.util.WeakHashMap
+
+/** MagicOS 11: keep the native grid model, editor, saved order and expansion animation intact. */
+internal object PanelTiles {
+    private const val PKG = "com.android.systemui.controllercenter"
+    private val bindings = WeakHashMap<ViewGroup, Binding>()
+    private val headers = WeakHashMap<View, PanelBackgrounds>()
+    private val buttons = arrayOf("mEditButton", "mPowerButton", "mSettingsButton")
+    private var style = DecorSettings.Default
+
+    private fun updateHeader(header: View) {
+        val layers = headers[header] ?: return
+        runCatching {
+            layers.update(style[Decor.PanelTopTransparency]) {
+                for (name in buttons) {
+                    val frame = Refl.get(Refl.field(header.javaClass, name), header) as? View ?: continue
+                    button(frame, Refl.get(Refl.field(frame.javaClass, "hnBlurView"), frame) as? View)
+                }
+            }
+        }.onFailure { layers.clear() }
+    }
+
+    fun registerHeader(header: View) {
+        if (headers.containsKey(header)) return
+        headers[header] = PanelBackgrounds()
+        header.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = updateHeader(v)
+            override fun onViewDetachedFromWindow(v: View) { headers[v]?.clear() }
+        })
+        header.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (style[Decor.PanelTopTransparency] != 0) updateHeader(v)
+        }
+        if (header.isAttachedToWindow) updateHeader(header)
+    }
+
+    fun install(module: XposedModule, loader: ClassLoader): Int {
+        val cls = Refl.cls("$PKG.HnControlCenterContainer", loader) ?: return 0
+        val layout = Refl.methodNamed(cls, "onLayout", 5)?.takeIf { it.declaringClass == cls } ?: return 0
+        val api = runCatching { Fields(cls, loader) }.getOrNull() ?: return 0
+        val scroll = Refl.cls("$PKG.HnControlCenterScrollView", loader)
+        val range = Refl.methodNamed(scroll, "getScrollRange\$1", 0)
+        val content = Refl.field(scroll, "mControlCenterView")
+        val scrollHook = if (range == null || content == null) 0 else
+            SystemUiHook.hook(module, range, "honorduox-tile-scroll-range") { chain ->
+                val native = chain.proceed() as Int
+                if (native <= 0 || style[Decor.PanelColumns] == 0) return@hook native
+                val panel = Refl.get(content, chain.thisObject) as? ViewGroup ?: return@hook native
+                (native - (bindings[panel]?.trimmed ?: 0)).coerceAtLeast(0)
+            }
+        val editorHooks = PanelEditor.install(module, cls) { panel, source ->
+            bindings[panel]?.let { if (source in it.moves) it.editor else null }
+        }
+        return scrollHook + editorHooks + SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
+            val result = chain.proceed()
+            val panel = chain.thisObject as? ViewGroup ?: return@hook result
+            val state = bindings.getOrPut(panel) { Binding().also { panel.addOnAttachStateChangeListener(it) } }
+            if (style[Decor.PanelTopTransparency] != 0 || state.upper != null) {
+                runCatching { state.updateTop(panel, api, style[Decor.PanelTopTransparency]) }
+                    .onFailure { state.clearTop() }
+            }
+            if (style[Decor.PanelColumns] != 0 || style.on(Decor.PanelSurface) || state.active) {
+                runCatching {
+                    val previous = state.trimmed
+                    state.layout(panel, api, style, scrollHook > 0, editorHooks == 3)
+                    state.alignBottom(panel, api, previous)
+                }.onFailure {
+                    if (SystemUiHook.debugLog()) Log.w("HonorDuoXTiles", "Native layout retained", it)
+                    state.reset()
+                }
+            }
+            result
+        }
+    }
+
+    fun configure(a: StatusAppearance) {
+        val next = if (a.effectiveScope and Prefs.SCOPE_BIT_CC == 0) a.decor else DecorSettings.Default
+        PanelBackdrop.configure(next)
+        PanelSliderGlass.configure(next[Decor.PanelTopTransparency])
+        val topChanged = next[Decor.PanelTopTransparency] != style[Decor.PanelTopTransparency]
+        if (!topChanged && next[Decor.PanelColumns] == style[Decor.PanelColumns] && next.on(Decor.PanelSurface) == style.on(Decor.PanelSurface) &&
+            next[Decor.PanelRadius] == style[Decor.PanelRadius] && next[Decor.PanelTransparency] == style[Decor.PanelTransparency]) return
+        style = next
+        if (topChanged) headers.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateHeader)
+        bindings.keys.toList().forEach { it.requestLayout() }
+    }
+
+    private class Fields(cls: Class<*>, loader: ClassLoader) {
+        val result = checkNotNull(Refl.field(cls, "gridTilesResult"))
+        val editing = checkNotNull(Refl.field(cls, "isEditMode"))
+        val gap = checkNotNull(Refl.field(cls, "mMarginBetweenCol"))
+        val split = checkNotNull(Refl.field(cls, "dragLineIndicatorPosition"))
+        val arrow = Refl.field(cls, "expandCollapseImageView")
+        val divider = Refl.field(cls, "expandIndicator")
+        val gradient = Refl.field(cls, "customGradientView")
+        val cancelFold = Refl.field(cls, "foldStartButton")
+        val dropFold = Refl.field(cls, "foldDropTargetButton")
+        val footer = Refl.field(cls, "mFooter")
+        val footerRoot = Refl.field(footer?.type, "mRootView")
+        val expansion = Refl.field(cls, "mQsExpansion")
+        val items = checkNotNull(Refl.field(result.type, "tiles"))
+        val item = checkNotNull(Refl.cls("$PKG.views.HnTileGridItem", loader))
+        val empty = checkNotNull(Refl.method(Refl.cls("$PKG.utils.MixSortHelper", loader), "isEmptyItem", item))
+        val row = checkNotNull(Refl.field(item, "row"))
+        val col = checkNotNull(Refl.field(item, "col"))
+        val container = checkNotNull(Refl.field(item, "gridItemContainer"))
+        val tile = checkNotNull(Refl.field(container.type, "tileView"))
+        val span = checkNotNull(Refl.field(container.type, "span"))
+        val rows = checkNotNull(Refl.field(span.type, "rowSpan"))
+        val cols = checkNotNull(Refl.field(span.type, "colSpan"))
+        val backgrounds = listOf("mTileBlurBg", "mTileBlurBgMock", "mBlurBg", "mActiveBg",
+            "mNegativeBg", "mCustomizeNegativeBg", "mBigActiveBg").mapNotNull { Refl.field(tile.type, it) }
+        val wideBackgrounds = backgrounds.filter { it.name in setOf("mTileBlurBg", "mTileBlurBgMock", "mBigActiveBg") }
+    }
+
+    // The ROM animates scale and translation on TileGridItemContainer. Place the
+    // hit frame in the new grid and scale only its content. Native findChildAt
+    // and Android dispatch now see identical bounds throughout the animation.
+    internal class Move(content: View, p: PanelGrid.Position, editor: Boolean = false) {
+        private val original = Rect(p.tile.left, p.tile.top, p.tile.left + p.tile.width, p.tile.top + p.tile.height)
+        private val target = Rect(p.left.roundToInt(), p.top.roundToInt(),
+            (p.left + p.tile.width * p.scale).roundToInt(), (p.top + p.tile.height * p.scale).roundToInt())
+        // Edit buttons are siblings of the card. Scale their offsets as well as
+        // the glyph so Android's inverse touch transform hits the visible button.
+        private val layers = if (editor && content is ViewGroup) {
+            List(content.childCount) { i ->
+                val child = content.getChildAt(i)
+                WeakReference(child) to Matrix().apply {
+                    setScale(p.scale, p.scale)
+                    postTranslate(child.left * (p.scale - 1), child.top * (p.scale - 1))
+                }
+            }
+        } else listOf(WeakReference(content) to Matrix().apply {
+            setScale(p.scale, p.scale)
+            postTranslate(-content.left.toFloat(), -content.top.toFloat())
+        })
+
+        fun available() = layers.all { (ref, _) -> ref.get()?.animationMatrix == null }
+
+        fun apply(view: View) {
+            view.setLeftTopRightBottom(target.left, target.top, target.right, target.bottom)
+            for ((ref, matrix) in layers) {
+                val child = ref.get() ?: continue
+                if (child.parent === view && child.animationMatrix != matrix) child.animationMatrix = matrix
+            }
+        }
+
+        fun restore(view: View) {
+            for ((ref, matrix) in layers) {
+                ref.get()?.let { if (it.animationMatrix == matrix) it.animationMatrix = null }
+            }
+            // A subsequent native layout may already have supplied new bounds.
+            if (view.left == target.left && view.top == target.top &&
+                view.right == target.right && view.bottom == target.bottom) {
+                view.setLeftTopRightBottom(original.left, original.top, original.right, original.bottom)
+            }
+        }
+    }
+
+    private class Binding : View.OnAttachStateChangeListener {
+        var upper: PanelBackgrounds? = null
+            private set
+
+        fun clearTop() {
+            upper?.clear()
+            upper = null
+        }
+
+        fun updateTop(panel: ViewGroup, api: Fields, percent: Int) {
+            if (percent == 0 || api.editing.getBoolean(panel)) return clearTop()
+            val layers = upper ?: PanelBackgrounds().also { upper = it }
+            layers.update(percent) {
+                for (i in 0 until panel.childCount) {
+                    val cell = panel.getChildAt(i)
+                    if (!api.container.type.isInstance(cell)) continue
+                    val span = api.span.get(cell) ?: continue
+                    if (api.cols.getInt(span) == 1 && api.rows.getInt(span) == 1) continue
+                    val tile = api.tile.get(cell)
+                    if (tile != null) {
+                        for (field in api.wideBackgrounds) layer(field.get(tile) as? View)
+                    } else {
+                        card(cell)
+                    }
+                }
+            }
+        }
+
+        val moves = WeakHashMap<View, Move>()
+        var editor: PanelEditor? = null
+            private set
+        private val surfaces = WeakHashMap<View, Unit>()
+        private var signature: Long? = null
+        private var trim: PanelGrid.Trim? = null
+        var trimmed = 0
+            private set
+        val active get() = signature != null || moves.isNotEmpty() || surfaces.isNotEmpty()
+
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) {
+            bindings.remove(v)
+            v.removeOnAttachStateChangeListener(this)
+            clearTop()
+            reset()
+        }
+
+        fun reset() {
+            editor?.clear()
+            editor = null
+            signature = null
+            trim = null
+            trimmed = 0
+            moves.forEach { (v, move) -> move.restore(v) }
+            moves.clear()
+            surfaces.keys.forEach { SurfaceStyle.update(it, false, 0, 0) }
+            surfaces.clear()
+        }
+
+        // Called immediately after native onLayout, which lays the arrow and footer out afresh.
+        fun alignBottom(panel: ViewGroup, api: Fields, previous: Int) {
+            val saved = trim ?: return
+            trimmed = if (editor != null) saved.at(1f) else saved.at(api.expansion?.getFloat(panel) ?: 0f)
+            if (trimmed <= 0) return
+            fun shift(v: View?) {
+                if (v?.parent === panel && !v.isGone) v.offsetTopAndBottom(-trimmed)
+            }
+            editor?.let {
+                it.offset(Refl.get(api.divider, panel) as? View, saved.before)
+                it.offset(Refl.get(api.gradient, panel) as? View, saved.before)
+                it.offset(Refl.get(api.dropFold, panel) as? View, saved.before)
+                it.offset(Refl.get(api.cancelFold, panel) as? View, trimmed)
+            } ?: shift(Refl.get(api.arrow, panel) as? View)
+            shift(Refl.get(api.footerRoot, Refl.get(api.footer, panel)) as? View)
+            // A setting change can leave the previous scroll offset outside the new range.
+            // Let the ROM update both its scroller and its internal scroll position.
+            val parent = panel.parent as? View ?: return
+            if (previous == trimmed || parent.scrollY <= 0) return
+            val limit = Refl.invoke(Refl.methodNamed(parent.javaClass, "getScrollRange\$1", 0), parent) as? Int ?: return
+            if (parent.scrollY > limit) {
+                Refl.invoke(Refl.methodNamed(parent.javaClass, "scrollNoAnim", 1), parent, limit)
+            }
+        }
+
+        fun layout(panel: ViewGroup, api: Fields, d: DecorSettings, adjustRange: Boolean, editReady: Boolean) {
+            val columns = if (d[Decor.PanelColumns] > 0) d[Decor.PanelColumns] + 3 else 0
+            val editing = api.editing.getBoolean(panel)
+            val decorate = !editing && d.on(Decor.PanelSurface)
+            if ((!decorate && columns == 0) || (editing && (!editReady || !adjustRange || api.divider == null)) ||
+                panel.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return reset()
+            val grid = api.result.get(panel) ?: return reset()
+            val items = api.items.get(grid) as? List<*> ?: return reset()
+            val gap = api.gap.getInt(panel)
+            val split = api.split.getInt(panel)
+            val rtl = panel.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            // Reuse the plan during panel motion. Never request another layout from onLayout.
+            var key = panel.width * 31L + gap
+            if (editing) key = key.inv()
+            key = ((key * 31 + split) * 31 + columns) * 31 + if (rtl) 1 else 0
+            if (decorate) key = key * 4999 + d[Decor.PanelRadius] * 101 + d[Decor.PanelTransparency] + 1
+            for (i in items.indices) {
+                val item = items[i] ?: return reset()
+                val v = api.container.get(item) as? View ?: return reset()
+                key = (key * 31 + System.identityHashCode(v)) * 31 + System.identityHashCode(api.tile.get(v))
+                key = ((key * 31 + v.left) * 31 + v.top) * 31 + v.visibility
+                key = (key * 31 + v.width) * 31 + v.height
+                if (editing && v is ViewGroup) {
+                    key = (key * 31 + api.row.getInt(item)) * 31 + api.col.getInt(item)
+                    for (j in 0 until v.childCount) key = key * 31 + System.identityHashCode(v.getChildAt(j))
+                }
+            }
+            if (signature == key) {
+                moves.forEach { (v, move) -> move.apply(v) }
+                for (bg in surfaces.keys) {
+                    if (!SurfaceStyle.current(bg)) SurfaceStyle.update(bg, true, d[Decor.PanelRadius], d[Decor.PanelTransparency])
+                }
+                return
+            }
+            reset()
+            val tiles = ArrayList<PanelGrid.Tile>()
+            val views = ArrayList<View>()
+            for (item in items) {
+                if (!editing && api.empty.invoke(null, item) == true) continue
+                val v = api.container.get(item) as? View ?: continue
+                if (v.parent !== panel || v.isGone || v.width == 0 || v.height == 0) continue
+                val span = api.span.get(v) ?: return reset()
+                val cell = PanelGrid.Tile(views.size, api.row.getInt(item), api.col.getInt(item),
+                    api.rows.getInt(span), api.cols.getInt(span), v.left, v.top, v.width, v.height)
+                views.add(v)
+                tiles.add(cell)
+                if (decorate && cell.small) {
+                    val tile = api.tile.get(v) ?: continue
+                    for (field in api.backgrounds) {
+                        val bg = field.get(tile) as? View ?: continue
+                        if (bg is ViewGroup && bg.isNotEmpty() || bg === tile) continue
+                        surfaces[bg] = Unit
+                        SurfaceStyle.update(bg, true, d[Decor.PanelRadius], d[Decor.PanelTransparency])
+                    }
+                }
+            }
+            if (columns != 0) {
+                val plan = if (editing) PanelGrid.editor(tiles, panel.width, columns, gap, split, rtl)
+                    else PanelGrid.measured(tiles, panel.width, columns, gap, split, rtl)
+                if (adjustRange && api.arrow != null && api.expansion != null && plan.isNotEmpty()) {
+                    trim = PanelGrid.trim(plan)
+                }
+                val placed = trim?.let { saved -> plan.map(saved::place) } ?: plan
+                if (editing && placed.isNotEmpty()) editor = PanelEditor(placed, gap)
+                for (position in placed) {
+                    val v = views[position.tile.index]
+                    val content = if (editing) v else api.tile.get(v) as? View ?: return reset()
+                    if (!editing && content.parent !== v) return reset()
+                    val move = Move(content, position, editing)
+                    if (!move.available()) return reset()
+                    moves[v] = move
+                }
+                moves.forEach { (v, move) -> move.apply(v) }
+            }
+            signature = key
+        }
+    }
+}

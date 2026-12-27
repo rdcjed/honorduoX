@@ -38,6 +38,21 @@ class CardFolderPreviewTest {
 
     private val fields = PreviewFields(Calculator::class.java)
 
+    @Test fun folderPreviewRespectsCellPitchAndLeavesShortCardsAlone() {
+        fun native() = Calculator().apply { mIconSize = 100; mIconSizeNotEdge = 90 }
+        val small = native()
+        fields.scale(small, 60)
+        assertEquals(60, small.mIconSize)
+        assertEquals(54, small.mIconSizeNotEdge)
+        val large = native()
+        fields.scale(large, 130)
+        assertTrue(large.mIconSize in 101..109)
+        assertTrue(large.mIconSizeNotEdge < large.mIconSize)
+        val shortcut = native().apply { mIsShortCard = true }
+        fields.scale(shortcut, 60)
+        assertEquals(100, shortcut.mIconSize)
+    }
+
     @Test fun sixColumnWidthMatchesTheLiveIconAndRestoresCollapsedCards() {
         // AAP-AN00 at 6x8: 200px cells, 144px visible icon, native padding 200px per side.
         val padding = CardFolderPreview.cardPadding(200f, 6, 200f, 144f, 2.65f)

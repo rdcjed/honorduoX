@@ -422,6 +422,12 @@ internal fun LazyListScope.appearanceSettingsTab(
             }
         }
     }
+    settingsGroupTitle(R.string.bar_style)
+    item(key = "appearance-bar-style") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            DecorControls(settings, update).StatusBarStyle()
+        }
+    }
     settingsGroupTitle(R.string.settings_appearance_icons)
     item(key = "appearance-icons") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {

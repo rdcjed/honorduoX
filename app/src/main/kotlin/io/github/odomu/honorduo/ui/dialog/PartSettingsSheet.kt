@@ -83,6 +83,15 @@ private val childControls = dependentControls.values.flatten().toSet()
 // Group only the current sheet's top-level rows. Children still follow their parent.
 internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
     .filterNot { it in childControls }
+    .let { controls ->
+        if (part != SettingsPart.Shade) controls else controls.sortedBy {
+            when (it) {
+                ContentControl.CcSliderLongPress -> 0
+                ContentControl.ShadeSeconds, ContentControl.ShadeLunar, ContentControl.ShadeWeather -> 1
+                else -> 2
+            }
+        }
+    }
     .groupBy { control ->
         when (control) {
             ContentControl.MergeIcons, ContentControl.Style, ContentControl.CapsuleThreeCentre ->
@@ -111,11 +120,12 @@ internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
             ContentControl.ClockLunar, ContentControl.ClockDate, ContentControl.ClockDateFormat,
             ContentControl.ClockWeekday -> R.string.settings_group_date
             ContentControl.ClockWeather, ContentControl.ClockStyle -> R.string.settings_group_weather_layout
-            ContentControl.ShadeHideChargeNotif, ContentControl.ShadeHideHotspotNotif, ContentControl.ShadeHideAdbNotif,
+            ContentControl.CcSliderLongPress -> R.string.settings_group_panel
+            ContentControl.ShadeHidePower, ContentControl.ShadeHideBell, ContentControl.ShadeHideChargeNotif,
+            ContentControl.ShadeHideHotspotNotif, ContentControl.ShadeHideAdbNotif,
             ContentControl.HideHdVolte, ContentControl.HideHdVowifi -> R.string.settings_group_notifications
             ContentControl.ShadeSeconds, ContentControl.ShadeLunar, ContentControl.ShadeWeather ->
                 R.string.settings_group_calendar_weather
-            // The panel heading is drawn before its sliders.
             else -> null
         }
     }
@@ -180,12 +190,12 @@ internal fun PartSettingsSheet(
                 ) {
                     preview?.invoke()
                     if (part == SettingsPart.NetworkSpeed) DecorControls(settings, update).SpeedControls()
-                    if (part == SettingsPart.Shade) {
-                        SettingsGroupTitle(R.string.settings_group_panel)
-                        rows.forEach { SliderRow(it, settings, update) }
-                    }
                     sections.forEach { (title, controls) ->
                         title?.let { SettingsGroupTitle(it) }
+                        if (title == R.string.settings_group_panel) {
+                            rows.forEach { SliderRow(it, settings, update) }
+                            DecorControls(settings, update).PanelStyle()
+                        }
                         controls.forEach { control ->
                             ContentControlRow(control, settings, update, ringSettings)
                             if (control == ContentControl.BatteryIconVertical) {

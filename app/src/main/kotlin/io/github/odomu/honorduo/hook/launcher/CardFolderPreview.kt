@@ -12,6 +12,23 @@ import kotlin.math.roundToInt
 
 /** Expanded folders on the home screen have a separate calculator from open folders. */
 internal object CardFolderPreview {
+    /** Scale the two native icon measurements together, before the launcher calculates gaps. */
+    fun installScale(module: XposedModule, loader: ClassLoader, prefs: SharedPreferences, percent: Int) {
+        val cls = checkNotNull(Refl.cls("${LauncherGridSettings.PACKAGE}.cardstyle.cardfolder.CardFolderCalculator", loader))
+        val fields = PreviewFields(cls)
+        val method = checkNotNull(Refl.method(cls, "calculateNewIconSize", Context::class.java, Int::class.javaPrimitiveType!!))
+        module.launcherHook(method).setId("honorduox-card-icon-scale").intercept { chain ->
+            val result = chain.proceed()
+            runCatching {
+                val context = chain.getArg(0) as? Context ?: return@runCatching
+                if (context.resources.isPhonePortrait() && prefs.launcherEnabled()) {
+                    fields.scale(chain.thisObject ?: return@runCatching, percent)
+                }
+            }
+            result
+        }
+    }
+
     fun install(module: XposedModule, loader: ClassLoader, prefs: SharedPreferences, app: Context, stockOptions: String?) {
         val pkg = LauncherGridSettings.PACKAGE
         val int = Int::class.javaPrimitiveType!!
@@ -166,6 +183,20 @@ internal class PreviewFields(type: Class<*>) {
     private val shortcut = checkNotNull(Refl.field(type, "mIsShortCard"))
 
     fun missing(card: Any) = !shortcut.getBoolean(card) && (content.getInt(card) <= 0 || icon.getInt(card) <= 0)
+
+    fun scale(card: Any, percent: Int) {
+        val inner = content.getInt(card)
+        val outer = icon.getInt(card)
+        val nx = cols.getInt(card)
+        val ny = rows.getInt(card)
+        if (inner <= 0 || outer <= 0 || nx <= 0 || ny <= 0 || shortcut.getBoolean(card)) return
+        val pitch = minOf((width.getInt(card) - 2 * horizontal.getInt(card)) / nx,
+            (height.getInt(card) - 2 * vertical.getInt(card)) / ny)
+        if (pitch <= 1) return
+        val factor = minOf(percent / 100f, maxOf(1f, pitch * .94f / maxOf(inner, outer)))
+        content.setInt(card, (inner * factor).roundToInt())
+        icon.setInt(card, (outer * factor).roundToInt())
+    }
 
     fun fit(card: Any, systemIcon: Int): Boolean {
         val original = base.getInt(card)

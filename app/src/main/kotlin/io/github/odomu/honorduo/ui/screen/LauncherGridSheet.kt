@@ -35,6 +35,8 @@ import io.github.odomu.honorduo.ui.component.LocalCompactSettings
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.SettingsItemMargin
 import io.github.odomu.honorduo.ui.manager.SettingsStore
+import io.github.odomu.honorduo.model.ModuleSettings
+import io.github.odomu.honorduo.ui.control.DecorControls
 import io.github.odomu.honorduo.ui.manager.GridRollbackFailure
 import io.github.odomu.honorduo.ui.manager.runRootCommand
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +54,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun LauncherGridSheet(
     repository: SettingsStore,
     service: XposedService?,
-    moduleEnabled: Boolean,
+    settings: ModuleSettings,
+    update: ((SettingsStore) -> Unit) -> Unit,
     smallestWidth: SmallestDisplayWidth,
     onDismiss: () -> Unit,
 ) {
@@ -133,6 +136,10 @@ internal fun LauncherGridSheet(
                 Card(Modifier.fillMaxWidth()) {
                     SmallestWidthPreference(smallestWidth)
                 }
+                SettingsGroupTitle(R.string.folder_style)
+                Card(Modifier.fillMaxWidth()) {
+                    DecorControls(settings, update).FolderStyle()
+                }
                 SettingsGroupTitle(R.string.settings_group_backup)
                 DesktopLayoutControls(working, repository, onRestored = { restored ->
                     customWorkspace = restored.workspace != null
@@ -176,7 +183,7 @@ internal fun LauncherGridSheet(
                         colors = ButtonDefaults.buttonColorsPrimary(),
                         enabled = !working,
                         onClick = {
-                            if (!moduleEnabled) {
+                            if (!settings.enabled) {
                                 message = R.string.launcher_grid_module_disabled
                                 return@Button
                             }

@@ -624,7 +624,7 @@ fun SettingsScreen(repository: SettingsStore) {
 
             if (launcherGridOpen) {
                 LauncherGridSheet(
-                    repository, serviceState.value, settingsState.value.enabled, smallestWidth,
+                    repository, serviceState.value, settingsState.value, { block -> update(block) }, smallestWidth,
                 ) { launcherGridOpen = false }
             }
 

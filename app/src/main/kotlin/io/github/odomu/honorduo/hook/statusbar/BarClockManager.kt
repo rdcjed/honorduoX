@@ -20,6 +20,7 @@ import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.hook.tracker.WeatherManager
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.ui.render.GlyphInk
@@ -237,6 +238,8 @@ internal object BarClockManager {
         val isDark = GlyphInk.isDarkBackground(ink)
         val weather = if (a.clockWeather) WeatherManager.data else null
         val density = native.resources.displayMetrics.density
+        // The renderer draws into the ROM clock's canvas, outside the attached view tree.
+        view.styleShadow(a.decor[Decor.BarShadow] * density)
         view.apply(
             texts[0], texts[1], texts[2], texts[3],
             weatherCondition = weather?.condition.orEmpty(), weatherTemp = weather?.tempText().orEmpty(),

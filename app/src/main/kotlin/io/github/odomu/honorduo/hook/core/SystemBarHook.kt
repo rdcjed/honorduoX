@@ -9,6 +9,7 @@ import io.github.odomu.honorduo.hook.statusbar.StatusBarIconManager
 import io.github.odomu.honorduo.hook.statusbar.StatusBarRowManager
 import io.github.odomu.honorduo.hook.tracker.BarVisibility
 import io.github.odomu.honorduo.hook.tracker.ScopeTracker
+import io.github.odomu.honorduo.hook.statusbar.BarStyle
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.Prefs
@@ -53,6 +54,7 @@ internal object SystemBarHook {
         hooked += hookContents(module, cl)
         hooked += hookClockFace(module, cl)
         hooked += hookTint(module, cl)
+        hooked += BarStyle.install(module, cl)
         hooked += hookPanel(module, cl)
         hooked += hookPrivacyChip(module, cl)
         hooked += hookOperatorIcons(module, cl)
@@ -287,6 +289,7 @@ internal object SystemBarHook {
             val self = chain.thisObject
             if (self is ViewGroup) {
                 StatusBarIconManager.noteContents(self)
+                runCatching { BarStyle.attach(self) }
                 val clockId = StatusBarIconManager.clockId
                 if (clockId != 0) {
                     (self.findViewById<View>(clockId) as? TextView)?.let {
@@ -325,7 +328,7 @@ internal object SystemBarHook {
         val contents = Refl.cls("com.android.systemui.statusbar.HwStatusbarContents", cl) ?: return 0
         val refresh = Refl.method(contents, "refreshTint") ?: return 0
         return SystemUiHook.hook(module, refresh, "honorduo-contents-tint") { chain ->
-            val result = chain.proceed()
+            val result = BarStyle.tint(chain.thisObject as? ViewGroup) { chain.proceed() }
             SystemUiHook.invalidateHosts()
             result
         }
@@ -443,6 +446,7 @@ internal object SystemBarHook {
                 ((scope and Prefs.SCOPE_BIT_KEYGUARD) != 0 && ScopeTracker.lockscreenActive)
             )
         StatusBarRowManager.setSuppressed(excluded)
+        BarStyle.refresh()
         ShadeClock.update()
         if (SystemUiHook.debugLog()) {
             SystemUiHook.log(

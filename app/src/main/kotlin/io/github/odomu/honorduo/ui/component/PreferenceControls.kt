@@ -393,7 +393,7 @@ fun IntSlider(
         OverlayDialog(
             show = true,
             title = stringResource(R.string.reset_setting_title),
-            summary = stringResource(R.string.color_reset_dialog_summary),
+            summary = stringResource(R.string.reset_slider_summary, title),
             onDismissRequest = { showResetConfirm = false },
         ) {
             Row(

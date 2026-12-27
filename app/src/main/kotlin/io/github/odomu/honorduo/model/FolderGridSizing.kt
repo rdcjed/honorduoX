@@ -1,6 +1,20 @@
 package io.github.odomu.honorduo.model
 
 internal object FolderGridSizing {
+    /** Keep the fitted drawable as baseline across native layout and icon rebinds. */
+    class BoundIcon {
+        private var source = 0
+        private var applied = 0
+        fun resolve(bound: Int, percent: Int, limit: Int): Int {
+            if (bound != applied || source <= 0) source = bound
+            applied = scaled(source, percent).coerceAtMost(maxOf(limit, source))
+            return applied
+        }
+    }
+
+    fun scaled(native: Int, percent: Int): Int =
+        ((native * percent.coerceIn(60, 130) + 50) / 100).coerceAtLeast(1)
+
     // The window includes the folder title, background and page padding. The
     // caller removes those first. Leave room for every inter-cell gap as well.
     fun cellLimit(space: Int, count: Int, gap: Int): Int {

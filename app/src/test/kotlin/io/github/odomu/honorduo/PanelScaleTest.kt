@@ -43,6 +43,36 @@ class PanelScaleTest {
         assertEquals(natural, ShadePanelScale.heightMeasureSpec(panel, natural))
     }
 
+    @Test fun enlargementFitsTheActualGridAndLeavesFullWidthPagesAlone() {
+        val column = FrameLayout(context)
+        val host = FrameLayout(context)
+        val grid = View(context)
+        column.addView(host)
+        host.addView(grid)
+        column.layout(0, 0, 1272, 2800)
+        host.layout(0, 0, 1272, 2800)
+        grid.layout(251, 0, 1020, 2800)
+        assertEquals(1.5f, ShadePanelScale.fit(column, grid, 1.5f), 0f)
+        grid.layout(100, 0, 1172, 2800)
+        assertEquals(1272f / 1072, ShadePanelScale.fit(column, grid, 1.5f), .001f)
+        host.layout(100, 0, 1372, 2800)
+        assertEquals(1f, ShadePanelScale.fit(column, grid, 1.5f), 0f)
+        assertEquals(1f, ShadePanelScale.fit(column, null, 1.5f), 0f)
+        assertEquals(.7f, ShadePanelScale.fit(column, null, .7f), 0f)
+    }
+
+    @Test fun maximumPanelSizeSurvivesImportAndOnlyEnlargesTheControlPage() {
+        val prefs = context.getSharedPreferences("large-panel", Context.MODE_PRIVATE)
+        prefs.edit().putInt(Prefs.KEY_SHADE_ICON_SCALE, 180).commit()
+        val settings = ModuleSettings.fromBundle(ModuleSettings.from(prefs).toBundle()).apply { enabled = true }
+        assertEquals(150, settings.shadeIconScale)
+        val column = FrameLayout(context)
+        ShadePanelScale.register(column)
+        ShadePanelScale.applyAll(StatusAppearance.of(settings).shadeIconScale)
+        assertEquals(1f, column.scaleX, 0f)
+        assertEquals(1f, column.scaleY, 0f)
+    }
+
     @Test
     fun wholePanelScalesHeadersCardsAndSpacingTogetherWithoutReflow() {
         val panel = FrameLayout(context).apply { layout(0, 0, 1272, 2800) }

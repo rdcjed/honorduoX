@@ -42,6 +42,16 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     TwoRows("twoRows"), Columns("columns", 4, 2..8), Size("size", 90, 30..100),
     GapX("gapX", 1, 0..6), GapY("gapY", 1, 0..4), VerticalFirst("verticalFirst"),
     OverflowDot("overflowDot", 1), Colored("colored"),
+    FolderSurface("folderSurface"), FolderRadius("folderRadius", 18, 0..48),
+    FolderTransparency("folderTransparency", 35, 0..100), FolderIcons("folderIcons", 100, 60..130),
+    BarInk("barInk", 0, 0..3), BarShadow("barShadow", 0, 0..8),
+    BarBackdrop("barBackdrop", 0, 0..2), BarOpacity("barOpacity", 30, 0..100),
+    BarFill("barFill", Prefs.ICON_COLOR_BLACK, 0..Prefs.ICON_COLOR_MAX),
+    PanelBackdrop("panelBackdrop", 0, 0..3), PanelOpacity("panelOpacity", 40, 0..100),
+    PanelStart("panelStart", 0x173B77, 0..0xffffff), PanelEnd("panelEnd", 0x592A86, 0..0xffffff),
+    PanelTopTransparency("panelTopTransparency", 0, 0..100),
+    PanelColumns("panelColumns", 0, 0..3), PanelSurface("panelSurface"),
+    PanelRadius("panelRadius", 20, 0..48), PanelTransparency("panelTransparency", 20, 0..100),
 }
 
 @ConsistentCopyVisibility

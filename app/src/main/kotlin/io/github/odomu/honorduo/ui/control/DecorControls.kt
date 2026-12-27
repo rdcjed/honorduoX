@@ -10,6 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as UiColor
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.roundToInt
+import io.github.odomu.honorduo.ui.component.Swatch
+import top.yukonga.miuix.kmp.basic.ColorPalette
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -205,6 +213,91 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
                 Slider(Decor.DockEdgeAlpha, R.string.duo_dock_opacity, "%")
             }
         }
+    }
+
+    @Composable
+    fun FolderStyle() {
+        Toggle(Decor.FolderSurface, R.string.folder_surface, R.string.folder_surface_note)
+        if (values.on(Decor.FolderSurface)) DependentSettings {
+            Slider(Decor.FolderRadius, R.string.decor_radius)
+            Slider(Decor.FolderTransparency, R.string.decor_transparency, "%")
+        }
+        Slider(Decor.FolderIcons, R.string.folder_icon_size, "%")
+        Note(R.string.folder_icon_note)
+    }
+
+    @Composable
+    fun StatusBarStyle() {
+        Choice(Decor.BarInk, R.string.bar_ink, R.string.dock_grid_default, R.string.bar_ink_auto,
+            R.string.bar_ink_light, R.string.bar_ink_dark)
+        Note(R.string.bar_ink_note)
+        Slider(Decor.BarShadow, R.string.bar_text_shadow)
+        Choice(Decor.BarBackdrop, R.string.bar_backdrop, R.string.dock_grid_default,
+            R.string.duo_dock_solid, R.string.bar_fade)
+        if (values[Decor.BarBackdrop] != 0) DependentSettings {
+            Color(Decor.BarFill, R.string.bar_fill)
+            Slider(Decor.BarOpacity, R.string.bar_fill_opacity, "%")
+        }
+    }
+
+    @Composable
+    private fun PanelColor(key: Decor, title: Int) {
+        var show by remember(key) { mutableStateOf(false) }
+        val label = stringResource(title)
+        val color = values[key] or 0xff000000.toInt()
+        ArrowPreference(
+            title = label, insideMargin = SettingsItemMargin,
+            startAction = { Swatch(color) }, onClick = { show = true },
+        )
+        if (show) OverlayDialog(
+            show = true, title = label, summary = stringResource(R.string.panel_palette_opacity),
+            onDismissRequest = { show = false },
+        ) {
+            ColorPalette(
+                color = UiColor(color).copy(alpha = values[Decor.PanelOpacity] / 100f),
+                onColorChanged = { picked ->
+                    // The palette and the page share a single opacity, including in gradient mode.
+                    val opacity = (picked.alpha * 100).roundToInt()
+                    val rgb = picked.toArgb() and 0xffffff
+                    if (opacity != values[Decor.PanelOpacity]) write(Decor.PanelOpacity, opacity)
+                    else if (rgb != values[key]) write(key, rgb)
+                },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            TextButton(
+                text = stringResource(R.string.color_reset_default),
+                onClick = { write(key, key.default) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
+    }
+
+    @Composable
+    fun PanelStyle() {
+        Choice(Decor.PanelBackdrop, R.string.panel_backdrop, R.string.dock_grid_default,
+            R.string.duo_dock_solid, R.string.bar_fade, R.string.panel_gradient)
+        val mode = values[Decor.PanelBackdrop]
+        if (mode != 0) DependentSettings {
+            PanelColor(Decor.PanelStart, if (mode == 3) R.string.panel_start else R.string.panel_tint)
+            if (mode == 3) PanelColor(Decor.PanelEnd, R.string.panel_end)
+            Slider(Decor.PanelOpacity, R.string.bar_fill_opacity, "%")
+        }
+        Choice(Decor.PanelColumns, R.string.panel_columns, R.string.dock_grid_default,
+            R.string.panel_four, R.string.panel_five, R.string.panel_six)
+        Note(R.string.panel_columns_note)
+        Slider(Decor.PanelTopTransparency, R.string.panel_top_transparency, "%")
+        Note(R.string.panel_top_transparency_note)
+        Toggle(Decor.PanelSurface, R.string.panel_surface)
+        if (values.on(Decor.PanelSurface)) DependentSettings {
+            Slider(Decor.PanelTransparency, R.string.panel_bottom_transparency, "%")
+            Slider(Decor.PanelRadius, R.string.panel_bottom_radius)
+        }
+    }
+
+    @Composable
+    private fun Note(text: Int) {
+        Text(stringResource(text), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 
     @Composable

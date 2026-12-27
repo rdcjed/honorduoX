@@ -17,6 +17,7 @@ import io.github.odomu.honorduo.hook.tracker.HiddenViews
 import io.github.odomu.honorduo.hook.tracker.ShadePanelScale
 import io.github.odomu.honorduo.hook.tracker.SliderPress
 import io.github.odomu.honorduo.model.StatusAppearance
+import io.github.odomu.honorduo.model.ModuleConfig
 
 /**
  * Hooks for the MagicOS control center (right pull panel).
@@ -39,6 +40,10 @@ internal object ControlCenterHook {
         n += hookVolumeSlider(module, cl)
         n += hookSwitcher(module, cl)
         n += hookPanelScale(module, cl)
+        n += PanelTiles.install(module, cl)
+        n += PanelBackdrop.install(module, cl)
+        n += PanelSliderGlass.install(module, cl)
+        PanelTiles.configure(ModuleConfig.appearance())
         return n
     }
 
@@ -86,6 +91,7 @@ internal object ControlCenterHook {
             if (self is View) {
                 val button = Refl.get(Refl.field(self.javaClass, FIELD_POWER_BUTTON), self)
                 if (button is View) HiddenViews.register(button) { a -> a.shadeHidePower }
+                PanelTiles.registerHeader(self)
             }
             result
         }
@@ -129,6 +135,7 @@ internal object ControlCenterHook {
     }
 
     fun onConfigChanged(a: StatusAppearance) {
+        PanelTiles.configure(a)
         HiddenViews.applyAll(a)
         ShadePanelScale.applyAll(a.shadeIconScale)
     }

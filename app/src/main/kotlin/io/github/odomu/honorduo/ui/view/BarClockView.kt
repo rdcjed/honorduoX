@@ -17,6 +17,15 @@ import kotlin.math.max
 internal class BarClockView(context: Context) : View(context) {
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var shadow = 0f
+
+        fun styleShadow(radius: Float) {
+            if (shadow == radius) return
+            shadow = radius
+            if (radius > 0) paint.setShadowLayer(radius, 0f, radius * .25f, 0xB0000000.toInt())
+            else paint.clearShadowLayer()
+            invalidate()
+        }
 
         /** Scratch object reused for every fontMetrics query; avoids per-call allocation. */
         private val fontMetrics = android.graphics.Paint.FontMetrics()

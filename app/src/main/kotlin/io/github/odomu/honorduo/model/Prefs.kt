@@ -271,7 +271,7 @@ object Prefs {
     const val KEY_SHADE_ICON_SCALE = "shade_icon_scale"
     const val DEF_SHADE_ICON_SCALE = 100
     const val MIN_SHADE_ICON_SCALE = 50
-    const val MAX_SHADE_ICON_SCALE = 100
+    const val MAX_SHADE_ICON_SCALE = 150
 
     const val KEY_STATUS_ICON_SCALE = "status_icon_scale"
     const val DEF_STATUS_ICON_SCALE = 100

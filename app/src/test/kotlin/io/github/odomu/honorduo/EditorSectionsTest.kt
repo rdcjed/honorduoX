@@ -11,6 +11,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorSectionsTest {
+    @Test fun controlCenterHasThreeOrderedGroupsAndAllHidingOptionsStayTogether() {
+        val groups = editorSections(SettingsPart.Shade)
+        assertEquals(listOf(R.string.settings_group_panel, R.string.settings_group_calendar_weather,
+            R.string.settings_group_notifications), groups.keys.toList())
+        assertEquals(listOf(ContentControl.CcSliderLongPress), groups.getValue(R.string.settings_group_panel))
+        assertEquals(listOf(ContentControl.ShadeHidePower, ContentControl.ShadeHideBell,
+            ContentControl.ShadeHideChargeNotif, ContentControl.ShadeHideHotspotNotif,
+            ContentControl.ShadeHideAdbNotif, ContentControl.HideHdVolte, ContentControl.HideHdVowifi),
+            groups.getValue(R.string.settings_group_notifications))
+    }
+
     @Test fun eachSheetKeepsItsOwnControlsWithoutDuplicatingNestedRows() {
         val nested = setOf(
             ContentControl.BoltAnim, ContentControl.TempChargingOnly, ContentControl.CurrentUnit,

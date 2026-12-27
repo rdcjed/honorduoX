@@ -1,7 +1,9 @@
 package io.github.odomu.honorduo.hook.tracker
 
 import android.view.View
+import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.ModuleConfig
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.ceil
 
@@ -12,6 +14,9 @@ internal object ShadePanelScale {
         val pivotX = view.pivotX
         val pivotY = view.pivotY
         var appliedScale = 1f
+        var requested = 1f
+        var controlsOpen = false
+        var controls: WeakReference<View>? = null
     }
     private val panels = WeakHashMap<View, Original>()
     private val writing = ThreadLocal<Boolean>()
@@ -22,7 +27,7 @@ internal object ShadePanelScale {
         val original = panels[panel] ?: Original(panel).also { original ->
             panels[panel] = original
             panel.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                apply(view, original, ModuleConfig.appearance().shadeIconScale)
+                apply(view, original, original.requested)
             }
         }
         apply(panel, original, ModuleConfig.appearance().shadeIconScale)
@@ -32,6 +37,36 @@ internal object ShadePanelScale {
         panels.forEach { (panel, original) -> apply(panel, original, scale) }
     }
 
+    fun controlCenterChanged(panel: View, open: Boolean) {
+        val original = panels[panel] ?: return
+        original.controlsOpen = open
+        if (original.requested > 1f) apply(panel, original, original.requested)
+    }
+
+    // The left page already uses the available width. Only the inset control grid
+    // has room to grow. Use native layout bounds, excluding transient animation scales.
+    internal fun fit(panel: View, controls: View?, requested: Float): Float {
+        if (requested <= 1f) return requested
+        if (controls == null || controls.width <= 0 || panel.width <= 0) return 1f
+        var left = controls.left
+        var parent = controls.parent
+        while (parent is View && parent !== panel) {
+            left += parent.left - parent.scrollX
+            parent = parent.parent
+        }
+        if (parent !== panel) return 1f
+        val extent = maxOf(panel.width - 2 * left, 2 * (left + controls.width) - panel.width)
+        return (panel.width.toFloat() / extent).coerceIn(1f, requested)
+    }
+
+    private fun controls(panel: View, original: Original): View? {
+        if (!original.controlsOpen) return null
+        original.controls?.get()?.takeIf { it.isAttachedToWindow }?.let { return it }
+        val id = Refl.resId(panel.resources, "plugin_frame", cl = panel.javaClass.classLoader)
+        if (id <= 0) return null
+        return panel.findViewById<View>(id)?.also { original.controls = WeakReference(it) }
+    }
+
     fun heightMeasureSpec(panel: View, spec: Int): Int {
         val scale = panels[panel]?.appliedScale ?: 1f
         if (scale == 1f || View.MeasureSpec.getMode(spec) == View.MeasureSpec.UNSPECIFIED) return spec
@@ -39,7 +74,9 @@ internal object ShadePanelScale {
         return View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.getMode(spec))
     }
 
-    private fun apply(panel: View, original: Original, scale: Float) {
+    private fun apply(panel: View, original: Original, requested: Float) {
+        original.requested = requested
+        val scale = if (requested > 1f) fit(panel, controls(panel, original), requested) else requested
         if (original.appliedScale != scale) {
             // Preserve the native animation's current progress when the user changes scale.
             val ratio = scale / original.appliedScale

@@ -20,9 +20,9 @@
     <string name="settings_group_device">模块与设备</string>
     <string name="settings_group_interface">语言与外观</string>
     <string name="settings_group_app">应用管理</string>
-    <string name="settings_group_panel">面板与快捷操作</string>
-    <string name="settings_group_notifications">通知与通话图标</string>
-    <string name="settings_group_calendar_weather">日期和天气</string>
+    <string name="settings_group_panel">控制中心整体设置</string>
+    <string name="settings_group_notifications">图标与通知隐藏</string>
+    <string name="settings_group_calendar_weather">日期与天气</string>
     <string name="settings_group_battery">电池图标</string>
     <string name="settings_group_value">电量数字</string>
     <string name="settings_group_charging">充电动画</string>
@@ -338,6 +338,7 @@
     <string name="color_reset_dialog_summary">确定将所有自定义颜色恢复为默认预设吗？当前配置将被覆盖。</string>
     <string name="color_reset_confirm">恢复</string>
     <string name="reset_setting_title">恢复默认</string>
+    <string name="reset_slider_summary">将「%1$s」恢复为默认值？</string>
 
     <string name="low_threshold_title">低电量阈值</string>
     <string name="low_threshold_summary" formatted="false">默认 20%，可调 5–50%。</string>
@@ -693,8 +694,8 @@
     <string name="readout_position_left">状态栏左侧</string>
     <string name="readout_position_right">状态栏右侧</string>
     <string name="drawing_outside_empty">暂无显示中的环外组件，可在「设置」中开启。</string>
-    <string name="shade_icon_scale_title">下拉面板整体大小</string>
-    <string name="shade_icon_scale_summary" formatted="false">通知栏和控制中心的整页内容统一等比例缩放；100% 为系统默认</string>
+    <string name="shade_icon_scale_title">面板整体大小</string>
+    <string name="shade_icon_scale_summary" formatted="false">100% 为系统默认。缩小时通知栏同步缩放，放大时仅调整控制中心，最大尺寸受屏幕宽度限制。</string>
     <string name="launcher_grid_group">桌面</string>
     <string name="launcher_grid_title">桌面设置</string>
     <string name="launcher_grid_summary">桌面与文件夹网格 · 最小宽度 · 备份</string>
@@ -917,7 +918,7 @@
     <string name="dock_hide_search">隐藏搜索按钮</string>
     <string name="dock_hide_search_detail">切换到双排时自动开启，切回单排时恢复原设置。仍可下滑搜索。</string>
     <string name="dock_row_single">单排</string>
-    <string name="dock_row_double">双排（实验）</string>
+    <string name="dock_row_double">双排</string>
     <string name="dock_double_height">双排高度</string>
     <string name="battery_style_title">电池图标样式</string>
     <string name="battery_style_original">沿用原图标</string>
@@ -939,9 +940,9 @@
     <string name="battery_style_classic_vertical">经典竖版</string>
     <string name="battery_style_default_hint">仅改变独立电池图标。系统默认图标沿用系统外观，三合一保留自己的样式。</string>
     <string name="battery_style_hint">仅改变独立电池图标。开启三合一时保留其原有外观。</string>
-    <string name="smart_capsule_width_title">智慧胶囊宽度（实验）</string>
+    <string name="smart_capsule_width_title">智慧胶囊宽度</string>
     <string name="smart_capsule_width_summary">调整折叠胶囊内容区宽度，0 为系统默认；未立即生效时请收起胶囊后重新开启。</string>
-    <string name="smart_capsule_height_title">智慧胶囊高度（实验）</string>
+    <string name="smart_capsule_height_title">智慧胶囊高度</string>
     <string name="smart_capsule_height_summary">微调摄像头上下留白，不缩小实际开孔；未立即生效时请收起胶囊后重新开启。</string>
     <string name="smart_capsule_music_progress_title">音乐播放进度条</string>
     <string name="smart_capsule_music_progress_summary">在原生音乐胶囊显示真实播放进度，可选线性、环形或波浪圆环；暂停、折叠或息屏时停止刷新。</string>
@@ -962,4 +963,36 @@
     <string name="smart_capsule_music_progress_linear">线性进度</string>
     <string name="smart_capsule_music_progress_ring">环形进度</string>
     <string name="smart_capsule_music_progress_wave_ring">波浪圆环</string>
+    <string name="folder_style">文件夹外观</string>
+    <string name="folder_surface">自定义文件夹背景</string>
+    <string name="folder_surface_note">只调整桌面上文件夹的底板，不改变应用图标和名称的透明度。</string>
+    <string name="folder_icon_size">文件夹内图标大小</string>
+    <string name="folder_icon_note">空间不足时会限制图标大小。点击下方「应用并重启桌面」使文件夹设置生效。</string>
+    <string name="bar_style">状态栏配色与背景</string>
+    <string name="bar_ink">状态栏图标与文字</string>
+    <string name="bar_ink_auto">桌面跟随壁纸</string>
+    <string name="bar_ink_light">白色</string>
+    <string name="bar_ink_dark">黑色</string>
+    <string name="bar_ink_note">智能配色只在荣耀桌面根据壁纸明暗切换黑白，其他应用跟随系统。保留自定义颜色和电量提醒。</string>
+    <string name="bar_text_shadow">状态栏文字阴影</string>
+    <string name="bar_backdrop">状态栏背景</string>
+    <string name="bar_fade">向下渐隐</string>
+    <string name="bar_fill">背景颜色</string>
+    <string name="bar_fill_opacity">背景不透明度</string>
+    <string name="panel_bottom_radius">下方快捷开关背景圆角</string>
+    <string name="panel_backdrop">控制中心背景</string>
+    <string name="panel_gradient">双色渐变</string>
+    <string name="panel_start">顶部颜色</string>
+    <string name="panel_end">底部颜色</string>
+    <string name="panel_tint">背景颜色</string>
+    <string name="panel_palette_opacity">下方滑块调整整页背景的不透明度，顶部和底部共用。</string>
+    <string name="panel_top_transparency">上方背景透明度</string>
+    <string name="panel_top_transparency_note">调整 WLAN、蓝牙、音乐、亮度、音量及编辑、关机、设置按钮的背景。0% 保留系统原样。</string>
+    <string name="panel_bottom_transparency">下方快捷开关透明度</string>
+    <string name="panel_columns">快捷开关列数</string>
+    <string name="panel_four">4 列</string>
+    <string name="panel_five">5 列</string>
+    <string name="panel_six">6 列</string>
+    <string name="panel_columns_note">竖屏下方的小开关和编辑页使用相同列数。大卡片和不兼容的布局保持系统原样。</string>
+    <string name="panel_surface">自定义下方快捷开关背景</string>
 </resources>

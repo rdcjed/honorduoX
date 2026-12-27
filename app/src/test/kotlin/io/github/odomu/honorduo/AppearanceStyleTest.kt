@@ -1,0 +1,355 @@
+package io.github.odomu.honorduo
+
+import android.app.Application
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
+import android.widget.FrameLayout
+import android.widget.SeekBar
+import android.view.View
+import android.widget.ImageView
+import io.github.odomu.honorduo.hook.core.PanelGrid
+import io.github.odomu.honorduo.hook.core.PanelBackgrounds
+import io.github.odomu.honorduo.hook.core.PanelBackdrop
+import io.github.odomu.honorduo.hook.core.PanelTiles
+import io.github.odomu.honorduo.hook.core.SurfaceStyle
+import io.github.odomu.honorduo.hook.statusbar.BarStyle
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.FolderGridSizing
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35], manifest = Config.NONE)
+class AppearanceStyleTest {
+    @Test fun editorMapsVisibleSlotsBackToOriginalRowsAcrossFold() {
+        for (rtl in listOf(false, true)) {
+            val tiles = List(28) { i ->
+                val top = if (i < 20) 772 + i / 4 * 260 else 2247 + (i - 20) / 4 * 260
+                PanelGrid.Tile(i, 3 + i / 4, i % 4, 1, 1, (if (rtl) 3 - i % 4 else i % 4) * 201,
+                    top, 164, if (i < 22) 249 else 164)
+            }
+            assertTrue(PanelGrid.editor(tiles, 769, 4, 37, 8, rtl).isEmpty())
+            for (columns in 5..6) {
+                val raw = PanelGrid.editor(tiles.reversed(), 769, columns, 37, 8, rtl)
+                val trim = PanelGrid.trim(raw)
+                val plan = raw.map(trim::place)
+                assertEquals(tiles, plan.map { it.tile })
+                assertEquals(4, plan.take(20).map { it.top }.distinct().size)
+                assertEquals(20, plan.count { !it.afterFold })
+                assertEquals(2247f - trim.before, plan[20].top, .01f)
+                assertNull(PanelGrid.target(plan, 60f, plan[20].top - 80, 37))
+                for (p in plan) {
+                    val radius = p.scale * 82f
+                    assertEquals(p.tile, PanelGrid.target(plan, p.left + radius, p.top + radius, 37))
+                }
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun editorMovesHandleAndCardTogetherAndRestoresBoth() {
+        val cell = FrameLayout(RuntimeEnvironment.getApplication())
+        val card = View(cell.context)
+        val handle = View(cell.context)
+        cell.addView(card)
+        cell.addView(handle)
+        cell.layout(0, 260, 164, 509)
+        card.layout(0, 0, 164, 249)
+        handle.layout(120, 120, 164, 164)
+        val pos = PanelGrid.Position(PanelGrid.Tile(4, 1, 0, 1, 1, 0, 260, 164, 249), 638f, 0f, .8f)
+        val move = PanelTiles.Move(cell, pos, true)
+        repeat(2) { move.apply(cell) }
+        assertEquals(638, cell.left)
+        assertEquals(131, cell.width)
+        val pt = floatArrayOf(44f, 44f)
+        handle.animationMatrix!!.mapPoints(pt)
+        assertEquals(131.2f, handle.left + pt[0], .01f)
+        move.restore(cell)
+        assertNull(card.animationMatrix)
+        assertNull(handle.animationMatrix)
+        assertEquals(260, cell.top)
+    }
+
+    @Test fun oldSettingsLeaveAllThreeSurfacesNative() {
+        val d = DecorSettings.read("btSize=85;panelColumns=7;folderIcons=140;barInk=-1")
+        assertEquals("btSize=85", d.encode())
+        assertEquals(100, d[Decor.FolderIcons])
+        assertFalse(d.on(Decor.FolderSurface))
+        assertEquals(0, d[Decor.PanelColumns])
+        assertFalse(d.on(Decor.PanelSurface))
+        assertEquals(0, d[Decor.BarInk])
+        assertEquals(0, d[Decor.BarBackdrop])
+        assertEquals(0, d[Decor.BarShadow])
+    }
+
+    @Test fun fullAppearanceBackupRoundTrips() {
+        val full = Decor.entries.fold(DecorSettings.Default) { d, item ->
+            d.change(item, if (item.default == item.range.last) item.range.first else item.range.last)
+        }
+        val saved = full.encode()
+        assertTrue(saved.length <= 2048)
+        val restored = DecorSettings.read(saved)
+        for (item in Decor.entries) assertEquals(item.key, full[item], restored[item])
+    }
+
+    @Test fun topSliderIsIndependentAndOldBackupsKeepNativeHeader() {
+        val lower = DecorSettings.read("panelSurface=1;panelRadius=33;panelTransparency=100")
+        assertEquals(0, lower[Decor.PanelTopTransparency])
+        val both = lower.change(Decor.PanelTopTransparency, 47)
+        assertEquals(47, DecorSettings.read(both.encode())[Decor.PanelTopTransparency])
+        assertEquals(100, both[Decor.PanelTransparency])
+        assertEquals(47, both.change(Decor.PanelSurface, 0)[Decor.PanelTopTransparency])
+        assertEquals(lower.encode(), both.change(Decor.PanelTopTransparency, 0).encode())
+    }
+
+    @Test fun wholePanelColorDoesNotDependOnCardTransparency() {
+        val d = DecorSettings.read("panelTopTransparency=100;panelTransparency=100;panelOpacity=50;panelStart=0;panelEnd=16777215")
+        assertNull(PanelBackdrop.colors(d))
+        assertArrayEquals(intArrayOf(0x7f000000, 0x7f000000), PanelBackdrop.colors(d.change(Decor.PanelBackdrop, 1)))
+        assertArrayEquals(intArrayOf(0x7f000000, 0), PanelBackdrop.colors(d.change(Decor.PanelBackdrop, 2)))
+        val gradient = d.change(Decor.PanelBackdrop, 3)
+        assertArrayEquals(intArrayOf(0x7f000000, 0x7fffffff), PanelBackdrop.colors(gradient))
+        assertNull(PanelBackdrop.colors(gradient.change(Decor.PanelOpacity, 0)))
+        assertEquals(gradient, DecorSettings.read(gradient.encode()))
+    }
+
+    @Test fun headerLeavesIconsClickableAndRestoresReplacedBackgrounds() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val frame = FrameLayout(ctx).apply { isClickable = true }
+        val icon = ImageView(ctx)
+        val blur = View(ctx).apply { transitionAlpha = .8f }
+        frame.addView(blur)
+        frame.addView(icon)
+        val group = PanelBackgrounds()
+        repeat(8) { group.update(50) { button(frame, blur) } }
+        assertEquals(.4f, blur.transitionAlpha, .001f)
+        assertEquals(1f, icon.transitionAlpha, 0f)
+        assertTrue(frame.isClickable)
+        val fallback = ColorDrawable(Color.BLACK).apply { alpha = 180 }
+        frame.background = fallback
+        group.update(100) { button(frame, null) }
+        assertEquals(.8f, blur.transitionAlpha, .001f)
+        assertEquals(0, fallback.alpha)
+        assertEquals(1f, frame.alpha, 0f)
+        group.clear()
+        assertEquals(180, fallback.alpha)
+    }
+
+    @Test fun fullyTransparentTrackPreservesSliderProgressAndNativeChanges() {
+        val slider = SeekBar(RuntimeEnvironment.getApplication())
+        val empty = ColorDrawable(Color.GRAY)
+        val full = ColorDrawable(Color.WHITE)
+        slider.progressDrawable = LayerDrawable(arrayOf(empty, full)).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.progress)
+        }
+        slider.progress = 42
+        val group = PanelBackgrounds()
+        group.update(100) { slider(slider) }
+        assertEquals(0, empty.alpha)
+        assertEquals(255, full.alpha)
+        assertEquals(42, slider.progress)
+        empty.alpha = 144
+        val expected = ColorDrawable(Color.GRAY).apply { alpha = 72 }.alpha
+        repeat(10) {
+            group.update(50) { slider(slider) }
+            assertEquals(expected, empty.alpha)
+        }
+        group.update(0) { slider(slider) }
+        assertEquals(144, empty.alpha)
+    }
+
+    @Test fun scalingFolderIconsLeavesRoomForLabels() {
+        val icon = FolderGridSizing.BoundIcon()
+        assertEquals(112, icon.resolve(160, 70, 163))
+        repeat(20) { assertEquals(112, icon.resolve(112, 70, 163)) }
+        assertEquals(98, icon.resolve(140, 70, 163))
+        assertEquals(163, icon.resolve(98, 130, 163))
+        assertEquals(140, icon.resolve(163, 100, 163))
+        assertEquals(60, FolderGridSizing.scaled(100, 50))
+        val requested = FolderGridSizing.scaled(100, 150)
+        assertEquals(130, requested)
+        assertEquals(98, FolderGridSizing.iconSize(requested, 132, 144, 10, 8, 30, 8))
+    }
+
+    @Test fun wallpaperOnlyControlsHomeWhileManualInkAlsoAppliesToApps() {
+        assertNull(BarStyle.color(0, true, false))
+        assertNull(BarStyle.color(1, false, true))
+        assertNull(BarStyle.color(1, true, null))
+        assertEquals(Color.BLACK, BarStyle.color(1, true, true))
+        assertEquals(Color.WHITE, BarStyle.color(1, true, false))
+        assertEquals(Color.WHITE, BarStyle.color(2, false, true))
+        assertEquals(Color.BLACK, BarStyle.color(3, false, false))
+    }
+
+    @Test fun surfacePreservesNativeAlphaAndRestoresShape() {
+        val view = ImageView(RuntimeEnvironment.getApplication())
+        val shape = GradientDrawable().apply { cornerRadius = 4f }
+        view.setImageDrawable(shape)
+        view.alpha = .7f
+        view.transitionAlpha = .8f
+        val outline = view.outlineProvider
+        repeat(5) { SurfaceStyle.update(view, true, 16, 75) }
+        assertEquals(.7f, view.alpha, .001f)
+        assertEquals(.2f, view.transitionAlpha, .001f)
+        assertEquals(16 * view.resources.displayMetrics.density, shape.cornerRadius, .001f)
+        assertTrue(view.clipToOutline)
+        SurfaceStyle.update(view, false, 0, 0)
+        assertEquals(4f, shape.cornerRadius, .001f)
+        assertSame(outline, view.outlineProvider)
+        assertFalse(view.clipToOutline)
+        assertEquals(.8f, view.transitionAlpha, .001f)
+    }
+
+    class FolderImage : ImageView(RuntimeEnvironment.getApplication()) {
+        @JvmField var mResRadius = 7f
+    }
+
+    @Test fun folderBlurTracksRadiusAndRestoresLatestNativeValue() {
+        val view = FolderImage()
+        val radius = FolderImage::class.java.getField("mResRadius")
+        SurfaceStyle.update(view, true, 14, 50, radius)
+        assertEquals(14 * view.resources.displayMetrics.density, view.mResRadius, .001f)
+        view.mResRadius = 9f
+        SurfaceStyle.update(view, true, 18, 50, radius)
+        SurfaceStyle.update(view, false, 0, 0)
+        assertEquals(9f, view.mResRadius, .001f)
+    }
+
+    @Test fun nativeBlurOutlineReplacementDoesNotCompoundTransparency() {
+        val view = ImageView(RuntimeEnvironment.getApplication())
+        view.transitionAlpha = .8f
+        repeat(10) {
+            view.outlineProvider = null
+            view.clipToOutline = false
+            assertFalse(SurfaceStyle.current(view))
+            SurfaceStyle.update(view, true, 10, 50)
+            assertTrue(SurfaceStyle.current(view))
+            assertEquals(.4f, view.transitionAlpha, .001f)
+        }
+        SurfaceStyle.update(view, false, 0, 0)
+        assertNull(view.outlineProvider)
+        assertFalse(view.clipToOutline)
+        assertEquals(.8f, view.transitionAlpha, .001f)
+    }
+
+    private fun tiles(size: Int, rtl: Boolean = false) = List(size) { i ->
+        PanelGrid.Tile(i, 2 + i / 4, i % 4, 1, 1, 10 + (if (rtl) 3 - i % 4 else i % 4) * 120,
+            280 + i / 4 * 150, 100, 130)
+    }
+
+    @Test fun mixedCardsAndFoldRemainSeparate() {
+        val large = PanelGrid.Tile(50, 0, 0, 2, 2, 10, 0, 220, 250)
+        val other = PanelGrid.Tile(51, 1, 3, 1, 1, 370, 120, 100, 130)
+        val cells = tiles(21)
+        val result = PanelGrid.arrange(listOf(large, other) + cells.reversed(), 4, 5, 20, 4, false)
+        assertEquals(cells, result.map { it.tile })
+        assertEquals(390f, result[4].left, .001f)
+        assertEquals(400f, result[5].top, .001f)
+        assertEquals(580f, result[8].top, .001f)
+        assertEquals(10f, result[8].left, .001f)
+    }
+
+    @Test fun noReflowForNativeOrUnrecognizedGeometry() {
+        val cells = tiles(8)
+        assertTrue(PanelGrid.arrange(cells, 4, 4, 20, 5, false).isEmpty())
+        assertTrue(PanelGrid.arrange(cells, 4, 6, 0, 5, false).isEmpty())
+        assertTrue(PanelGrid.arrange(cells, 4, 9, 20, 5, false).isEmpty())
+    }
+
+    @Test fun honorPanelUsesActualBoundsAndSkipsUnmeasuredPlaceholders() {
+        val cards = listOf(PanelGrid.Tile(30, 0, 0, 1, 2, 0, 5, 365, 164),
+            PanelGrid.Tile(31, 1, 0, 2, 2, 0, 206, 365, 365))
+        val visible = List(20) { i -> PanelGrid.Tile(i, i / 4 + 3, i % 4, 1, 1,
+            (i % 4) * 201, 608 + i / 4 * 260, 164, 249) }
+        val unloaded = PanelGrid.Tile(99, 8, 0, 1, 1, 0, 0, 0, 0)
+        for (columns in 5..6) {
+            val plan = PanelGrid.measured((cards + visible + unloaded).reversed(), 769, columns, 37, 8, false)
+            assertEquals(20, plan.size)
+            assertEquals(columns, plan.count { it.top == 608f })
+            assertEquals(767f, plan[columns - 1].left + 164f * plan.first().scale, .01f)
+        }
+    }
+
+    @Test fun fiveColumnsRemoveTheEmptyScrollAboveTheFoldButKeepRealOverflow() {
+        val cells = List(20) { i -> PanelGrid.Tile(i, i / 4 + 3, i % 4, 1, 1,
+            (i % 4) * 201, 608 + i / 4 * 260, 164, 249) }
+        val trim = PanelGrid.trim(PanelGrid.measured(cells, 769, 5, 37, 8, false))
+        assertEquals(466, trim.at(0f))
+        assertEquals(1431, 1897 - trim.at(0f))
+        // Measured on the 480 dp device, with the header consuming 407 px.
+        assertEquals(0, (2098 - (2334 - 407) - trim.at(0f)).coerceAtLeast(0))
+        assertEquals(172, 2098 - (1867 - 407) - trim.at(0f))
+        assertEquals(0, PanelGrid.trim(PanelGrid.measured(cells, 769, 4, 37, 8, false)).at(1f))
+    }
+
+    @Test fun expandedRowsAndArrowFollowTheSameHeightChange() {
+        for (columns in 5..6) for (rtl in listOf(true, false)) {
+            val plan = PanelGrid.arrange(tiles(30, rtl), 4, columns, 20, 5, rtl)
+            val trim = PanelGrid.trim(plan)
+            val first = plan.first { it.afterFold }
+            val last = plan.last()
+            assertEquals(20f, trim.place(first).top - (710 - trim.before), 0.01f)
+            assertEquals(last.tile.top + last.tile.height - trim.at(1f).toFloat(),
+                trim.place(last).top + last.tile.height * last.scale, 0.51f)
+            assertTrue(trim.at(.5f) in trim.before..trim.at(1f))
+            assertEquals(trim.at(1f), trim.at(1.1f))
+        }
+    }
+
+    @Test fun clippedRowsAndRtlKeepEveryTileInsideItsSectionWithoutOverlap() {
+        for (rtl in listOf(true, false)) for (size in 1..36) for (columns in 5..6) {
+            val cells = tiles(size, rtl)
+            val result = PanelGrid.arrange(cells, 4, columns, 20, 5, rtl)
+            assertEquals(size, result.size)
+            val w = 100f * result.first().scale
+            val h = 130f * result.first().scale
+            for ((index, p) in result.withIndex()) {
+                assertTrue(p.left >= 9.99f && p.left + w <= 470.01f)
+                if (index < 12) assertTrue(p.top + h <= 710.01f) else assertTrue(p.top >= 730f)
+                for (other in result.take(index)) {
+                    assertTrue(kotlin.math.abs(other.left - p.left) >= w || kotlin.math.abs(other.top - p.top) >= h)
+                }
+            }
+        }
+    }
+
+    @Test fun tileFrameSurvivesNativeRollUpAndRestoresWithContent() {
+        val p = PanelGrid.arrange(tiles(8), 4, 5, 20, 5, false)[4]
+        val context = RuntimeEnvironment.getApplication()
+        val view = android.widget.FrameLayout(context)
+        val child = View(context)
+        view.addView(child)
+        view.layout(10, 430, 110, 560)
+        child.layout(0, 0, 100, 130)
+        val move = PanelTiles.Move(child, p)
+        view.translationY = 12f
+        move.apply(view)
+        assertEquals(12f, view.translationY, 0f)
+        view.translationY = 0f
+        view.scaleX = 1f
+        assertEquals(390, view.left)
+        assertEquals(280, view.top)
+        assertEquals(470, view.right)
+        assertEquals(384, view.bottom)
+        assertEquals(80, view.width)
+        move.restore(view)
+        assertEquals(10, view.left)
+        assertEquals(430, view.top)
+        assertEquals(100, view.width)
+        assertNull(child.animationMatrix)
+        move.apply(view)
+        view.layout(50, 100, 140, 220)
+        move.restore(view)
+        assertEquals(50, view.left)
+        assertEquals(120, view.height)
+    }
+}
