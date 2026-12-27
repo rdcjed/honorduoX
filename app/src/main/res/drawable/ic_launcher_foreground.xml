@@ -7,62 +7,68 @@
     android:viewportHeight="420">
 
     <!-- The central 280 units are visible through the adaptive launcher mask. -->
-    <path
-        android:pathData="M146,252 A75,75 0,1 1,274 252"
-        android:strokeWidth="12"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:startX="135" android:startY="185"
-                android:endX="285" android:endY="185"
-                android:startColor="#326FF8"
-                android:centerColor="#32AEFF"
-                android:endColor="#4DDFCF" />
-        </aapt:attr>
-    </path>
+    <group
+        android:pivotX="210"
+        android:pivotY="210"
+        android:scaleX="1.12"
+        android:scaleY="1.12">
+        <path
+            android:pathData="M146,252 A75,75 0,1 1,274 252"
+            android:strokeWidth="12"
+            android:strokeLineCap="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="135" android:startY="185"
+                    android:endX="285" android:endY="185"
+                    android:startColor="#326FF8"
+                    android:centerColor="#32AEFF"
+                    android:endColor="#4DDFCF" />
+            </aapt:attr>
+        </path>
 
-    <!-- Status capsule -->
-    <path
-        android:pathData="M194.5,161.5 H225.5 A7.25,7.25 0,0 1,225.5 176 H194.5 A7.25,7.25 0,0 1,194.5 161.5 Z"
-        android:strokeWidth="3.5">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:startX="187" android:startY="169"
-                android:endX="233" android:endY="169"
-                android:startColor="#1AA8FF"
-                android:endColor="#33CFEA" />
-        </aapt:attr>
-    </path>
-    <path
-        android:pathData="M193.5,168.75 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0 Z"
-        android:fillColor="#2BB2FF" />
-    <path
-        android:pathData="M203.5,168.75 H224"
-        android:strokeWidth="3.6"
-        android:strokeLineCap="round"
-        android:strokeColor="#F6FBFF" />
+        <!-- Status capsule -->
+        <path
+            android:pathData="M194.5,161.5 H225.5 A7.25,7.25 0,0 1,225.5 176 H194.5 A7.25,7.25 0,0 1,194.5 161.5 Z"
+            android:strokeWidth="3.5">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="187" android:startY="169"
+                    android:endX="233" android:endY="169"
+                    android:startColor="#1AA8FF"
+                    android:endColor="#33CFEA" />
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M193.5,168.75 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0 Z"
+            android:fillColor="#2BB2FF" />
+        <path
+            android:pathData="M203.5,168.75 H224"
+            android:strokeWidth="3.6"
+            android:strokeLineCap="round"
+            android:strokeColor="#F6FBFF" />
 
-    <!-- Wi-Fi -->
-    <path
-        android:pathData="M179.5,204.5 A45,45 0,0 1,240.5 204.5 M192,218.5 A26.5,26.5 0,0 1,228 218.5"
-        android:strokeWidth="10.4"
-        android:strokeLineCap="round"
-        android:strokeColor="#F6FBFF" />
-    <path
-        android:pathData="M210,225.5 C213,225.5 216.7,226.6 219.4,228.8 Q221.5,231 219.2,234 Q213.1,241.5 210,241.5 Q206.9,241.5 200.8,234 Q198.5,231 200.6,228.8 C203.3,226.6 207,225.5 210,225.5 Z"
-        android:fillColor="#F6FBFF" />
+        <!-- Wi-Fi -->
+        <path
+            android:pathData="M179.5,204.5 A45,45 0,0 1,240.5 204.5 M192,218.5 A26.5,26.5 0,0 1,228 218.5"
+            android:strokeWidth="10.4"
+            android:strokeLineCap="round"
+            android:strokeColor="#F6FBFF" />
+        <path
+            android:pathData="M210,225.5 C213,225.5 216.7,226.6 219.4,228.8 Q221.5,231 219.2,234 Q213.1,241.5 210,241.5 Q206.9,241.5 200.8,234 Q198.5,231 200.6,228.8 C203.3,226.6 207,225.5 210,225.5 Z"
+            android:fillColor="#F6FBFF" />
 
-    <!-- Signal dots -->
-    <path
-        android:pathData="M163.8,275.4 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
-        android:fillColor="#3085FF" />
-    <path
-        android:pathData="M189.4,285.6 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
-        android:fillColor="#30A2FF" />
-    <path
-        android:pathData="M215.6,286.5 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
-        android:fillColor="#3DC0EE" />
-    <path
-        android:pathData="M241.2,277.8 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
-        android:fillColor="#47D9D2" />
+        <!-- Signal dots -->
+        <path
+            android:pathData="M163.8,275.4 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
+            android:fillColor="#3085FF" />
+        <path
+            android:pathData="M189.4,285.6 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
+            android:fillColor="#30A2FF" />
+        <path
+            android:pathData="M215.6,286.5 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
+            android:fillColor="#3DC0EE" />
+        <path
+            android:pathData="M241.2,277.8 a7.5,7.5 0,1 0,15 0 a7.5,7.5 0,1 0,-15 0 Z"
+            android:fillColor="#47D9D2" />
+    </group>
 </vector>
