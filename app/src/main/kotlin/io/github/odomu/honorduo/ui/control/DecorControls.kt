@@ -305,12 +305,10 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         Choice(Decor.PanelColumns, R.string.panel_columns, R.string.dock_grid_default,
             R.string.panel_four, R.string.panel_five, R.string.panel_six)
         Note(R.string.panel_columns_note)
-        Slider(Decor.PanelTopTransparency, R.string.panel_top_transparency, "%")
-        Note(R.string.panel_top_transparency_note)
-        Toggle(Decor.PanelSurface, R.string.panel_surface)
+        Toggle(Decor.PanelSurface, R.string.panel_surface, R.string.panel_surface_note)
         if (values.on(Decor.PanelSurface)) DependentSettings {
-            Slider(Decor.PanelTransparency, R.string.panel_bottom_transparency, "%")
-            Slider(Decor.PanelRadius, R.string.panel_bottom_radius)
+            Slider(Decor.PanelTransparency, R.string.panel_transparency, "%")
+            Slider(Decor.PanelRadius, R.string.panel_radius)
         }
     }
 

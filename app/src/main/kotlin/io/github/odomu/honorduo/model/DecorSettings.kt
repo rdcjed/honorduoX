@@ -49,7 +49,6 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     BarFill("barFill", Prefs.ICON_COLOR_BLACK, 0..Prefs.ICON_COLOR_MAX),
     PanelBackdrop("panelBackdrop", 0, 0..3), PanelOpacity("panelOpacity", 40, 0..100),
     PanelStart("panelStart", 0x173B77, 0..0xffffff), PanelEnd("panelEnd", 0x592A86, 0..0xffffff),
-    PanelTopTransparency("panelTopTransparency", 0, 0..100),
     PanelColumns("panelColumns", 0, 0..3), PanelSurface("panelSurface"),
     PanelRadius("panelRadius", 20, 0..48), PanelTransparency("panelTransparency", 20, 0..100),
     ShadeTransparency("shadeTransparency", 0, 0..100),
@@ -82,7 +81,12 @@ internal data class DecorSettings private constructor(private val values: Map<De
         fun read(raw: String?): DecorSettings {
             if (raw.isNullOrEmpty() || raw.length > 2048) return Default
             val result = mutableMapOf<Decor, Int>()
+            var legacyTop = 0
             for (part in raw.split(';')) {
+                if (part.startsWith("panelTopTransparency=")) {
+                    legacyTop = part.substringAfter('=').toIntOrNull()?.takeIf { it in 1..100 } ?: 0
+                    continue
+                }
                 // Older backups used a boolean to enable synthetic bold.
                 if (part == "speedBold=1") {
                     result.putIfAbsent(Decor.SpeedWeight, 700)
@@ -91,6 +95,11 @@ internal data class DecorSettings private constructor(private val values: Map<De
                 val key = keys[part.substringBefore('=')] ?: continue
                 val value = part.substringAfter('=').toIntOrNull() ?: continue
                 if (value in key.range) result[key] = value
+            }
+            // Enabled shortcuts take precedence, including the omitted default (20%).
+            if (legacyTop > 0 && result[Decor.PanelSurface] != 1) {
+                result[Decor.PanelSurface] = 1
+                result[Decor.PanelTransparency] = legacyTop
             }
             return DecorSettings(result.filter { (key, value) -> value != key.default })
         }

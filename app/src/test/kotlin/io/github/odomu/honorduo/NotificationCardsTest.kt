@@ -143,6 +143,14 @@ class NotificationCardsTest {
         }
     }
 
+    @Test fun collapsedControllerKeepsStyleWhileNativeStackStillAnimating() {
+        assertTrue(NotificationCards.keepDuringCollapse(true, false, false, false))
+        assertTrue(NotificationCards.keepDuringCollapse(false, false, true, true))
+        assertTrue(!NotificationCards.keepDuringCollapse(false, false, false, true))
+        assertTrue(!NotificationCards.keepDuringCollapse(false, true, true, true))
+        assertTrue(!NotificationCards.keepDuringCollapse(false, false, true, false))
+    }
+
     @Test fun reusedRowKeepsNativeBannerAndCustomShadeAcrossRepeatedTransitions() {
         val a = StatusAppearance.of(ModuleSettings.defaults().apply {
             enabled = true

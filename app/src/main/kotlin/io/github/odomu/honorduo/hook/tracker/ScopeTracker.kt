@@ -67,6 +67,9 @@ internal object ScopeTracker {
     val panelSwiping: Boolean
         get() = panelType == PANEL_SWIPING
 
+    val headsUpActive: Boolean
+        get() = panelType == PANEL_HEADS_UP
+
     val shadeActive: Boolean
         get() = panelType == PANEL_SHADE
 

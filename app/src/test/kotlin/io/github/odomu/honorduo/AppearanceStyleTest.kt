@@ -13,6 +13,8 @@ import io.github.odomu.honorduo.hook.core.PanelGrid
 import io.github.odomu.honorduo.hook.core.PanelBackgrounds
 import io.github.odomu.honorduo.hook.core.PanelBackdrop
 import io.github.odomu.honorduo.hook.core.PanelTiles
+import io.github.odomu.honorduo.hook.core.PanelSliderGlass
+import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.hook.launcher.FolderSurfaces
 import io.github.odomu.honorduo.hook.core.SurfaceStyle
 import io.github.odomu.honorduo.hook.statusbar.BarStyle
@@ -159,14 +161,94 @@ class AppearanceStyleTest {
         for (item in Decor.entries) assertEquals(item.key, full[item], restored[item])
     }
 
-    @Test fun topSliderIsIndependentAndOldBackupsKeepNativeHeader() {
-        val lower = DecorSettings.read("panelSurface=1;panelRadius=33;panelTransparency=100")
-        assertEquals(0, lower[Decor.PanelTopTransparency])
-        val both = lower.change(Decor.PanelTopTransparency, 47)
-        assertEquals(47, DecorSettings.read(both.encode())[Decor.PanelTopTransparency])
-        assertEquals(100, both[Decor.PanelTransparency])
-        assertEquals(47, both.change(Decor.PanelSurface, 0)[Decor.PanelTopTransparency])
-        assertEquals(lower.encode(), both.change(Decor.PanelTopTransparency, 0).encode())
+    @Test fun oldPanelSettingsMigrateToOneBackgroundWithoutLosingZero() {
+        val lower = DecorSettings.read("panelTopTransparency=47;panelSurface=1;panelRadius=0;panelTransparency=0")
+        assertTrue(lower.on(Decor.PanelSurface))
+        assertEquals(0, lower[Decor.PanelRadius])
+        assertEquals(0, lower[Decor.PanelTransparency])
+        assertFalse(lower.encode().contains("panelTop"))
+        assertEquals(20, DecorSettings.read("panelSurface=1;panelTopTransparency=100")[Decor.PanelTransparency])
+        val top = DecorSettings.read("panelTransparency=30;panelTopTransparency=100")
+        assertTrue(top.on(Decor.PanelSurface))
+        assertEquals(100, top[Decor.PanelTransparency])
+        assertFalse(DecorSettings.read(top.change(Decor.PanelSurface, 0).encode()).on(Decor.PanelSurface))
+        assertFalse(DecorSettings.read("panelTopTransparency=0").on(Decor.PanelSurface))
+    }
+
+    private class HnBlurView : ImageView(RuntimeEnvironment.getApplication()) {
+        @JvmField var mRadius = 33f
+        var repaints = 0
+        override fun isAttachedToWindow() = true
+        fun turnOnViewBlurWithParams(register: Boolean) { if (!register) repaints++ }
+    }
+
+    @Test fun squarePanelCornersUpdateGlassAndDrawableEvenAtZeroTransparency() {
+        val blur = HnBlurView()
+        val image = ImageView(blur.context)
+        val fill = GradientDrawable().apply { cornerRadius = 25f }
+        image.setImageDrawable(fill)
+        val backgrounds = PanelBackgrounds()
+        repeat(8) { backgrounds.update(0, 0) { layer(blur); layer(image) } }
+        assertEquals(0f, blur.mRadius, 0f)
+        assertEquals(0f, fill.cornerRadius, 0f)
+        assertEquals(1, blur.repaints)
+        backgrounds.update(50, 0) { layer(blur); layer(image) }
+        assertEquals(.5f, blur.transitionAlpha, 0f)
+        assertEquals(.5f, image.transitionAlpha, 0f)
+        assertEquals(1, blur.repaints)
+        backgrounds.update(100, 16) { layer(blur); layer(image) }
+        assertEquals(16 * blur.resources.displayMetrics.density, blur.mRadius, .001f)
+        assertEquals(0f, blur.transitionAlpha, 0f)
+        backgrounds.clear()
+        assertEquals(33f, blur.mRadius, 0f)
+        assertEquals(25f, fill.cornerRadius, 0f)
+        assertEquals(1f, blur.transitionAlpha, 0f)
+    }
+
+    private class PanelSlider : SeekBar(RuntimeEnvironment.getApplication()) {
+        @JvmField var mOriRadius = 28
+        fun setProgressRadius(px: Int) { mOriRadius = px }
+    }
+
+    @Test fun sliderTrackAndParentFollowZeroRadiusWithoutFadingProgress() {
+        val slider = PanelSlider().apply { progress = 37; clipToOutline = true }
+        val outline = slider.outlineProvider
+        val backgrounds = PanelBackgrounds()
+        repeat(3) { backgrounds.update(100, 0) { slider(slider) } }
+        assertEquals(0, slider.mOriRadius)
+        assertEquals(37, slider.progress)
+        assertEquals(1f, slider.transitionAlpha, 0f)
+        assertNotSame(outline, slider.outlineProvider)
+        backgrounds.clear()
+        assertEquals(28, slider.mOriRadius)
+        assertSame(outline, slider.outlineProvider)
+    }
+
+    @Test fun headerFallbackUsesZeroCornerAndRestoresNativeShape() {
+        val header = FrameLayout(RuntimeEnvironment.getApplication())
+        val bg = GradientDrawable().apply { cornerRadius = 28f }
+        header.background = bg
+        val layers = PanelBackgrounds()
+        layers.update(0, 0) { button(header, null) }
+        assertEquals(0f, bg.cornerRadius, 0f)
+        layers.update(50, 12) { button(header, null) }
+        assertEquals(12 * header.resources.displayMetrics.density, bg.cornerRadius, .001f)
+        assertEquals(1f, header.transitionAlpha, 0f)
+        layers.clear()
+        assertEquals(28f, bg.cornerRadius, 0f)
+    }
+
+    @Test fun sliderCornerRestoresSharedConfigEvenWhenDrawingFails() {
+        val config = HnBlurView()
+        val field = checkNotNull(Refl.field(config.javaClass, "mRadius"))
+        val result = runCatching {
+            PanelSliderGlass.withCorner(config, field, 0f) {
+                assertEquals(0f, config.mRadius, 0f)
+                error("paint")
+            }
+        }
+        assertEquals("paint", result.exceptionOrNull()?.message)
+        assertEquals(33f, config.mRadius, 0f)
     }
 
     @Test fun wholePanelColorDoesNotDependOnCardTransparency() {

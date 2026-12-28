@@ -5,7 +5,6 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isGone
-import androidx.core.view.isNotEmpty
 import android.graphics.Matrix
 import android.graphics.Rect
 import java.lang.ref.WeakReference
@@ -22,13 +21,15 @@ internal object PanelTiles {
     private const val PKG = "com.android.systemui.controllercenter"
     private val bindings = WeakHashMap<ViewGroup, Binding>()
     private val headers = WeakHashMap<View, PanelBackgrounds>()
+    private val specialCards = WeakHashMap<View, PanelBackgrounds>()
     private val buttons = arrayOf("mEditButton", "mPowerButton", "mSettingsButton")
     private var style = DecorSettings.Default
 
     private fun updateHeader(header: View) {
         val layers = headers[header] ?: return
         runCatching {
-            layers.update(style[Decor.PanelTopTransparency]) {
+            if (!style.on(Decor.PanelSurface)) return layers.clear()
+            layers.update(style[Decor.PanelTransparency], style[Decor.PanelRadius]) {
                 for (name in buttons) {
                     val frame = Refl.get(Refl.field(header.javaClass, name), header) as? View ?: continue
                     button(frame, Refl.get(Refl.field(frame.javaClass, "hnBlurView"), frame) as? View)
@@ -45,9 +46,53 @@ internal object PanelTiles {
             override fun onViewDetachedFromWindow(v: View) { headers[v]?.clear() }
         })
         header.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (style[Decor.PanelTopTransparency] != 0) updateHeader(v)
+            if (style.on(Decor.PanelSurface)) updateHeader(v)
         }
         if (header.isAttachedToWindow) updateHeader(header)
+    }
+
+    private fun updateSpecial(card: View) {
+        val layers = specialCards[card] ?: return
+        runCatching {
+            if (!style.on(Decor.PanelSurface)) return layers.clear()
+            layers.update(style[Decor.PanelTransparency], style[Decor.PanelRadius]) { card(card) }
+        }.onFailure { layers.clear() }
+    }
+
+    private fun registerSpecial(card: View, refresh: Boolean = false): Boolean {
+        if (!PanelSliderGlass.isControlCard(card)) return false
+        val fresh = !specialCards.containsKey(card)
+        if (fresh) {
+            specialCards[card] = PanelBackgrounds()
+            card.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = updateSpecial(v)
+                override fun onViewDetachedFromWindow(v: View) { specialCards[v]?.clear() }
+            })
+            card.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
+                if (r - l != or - ol || b - t != ob - ot) updateSpecial(v)
+            }
+        }
+        if (card.isAttachedToWindow && (fresh || refresh)) updateSpecial(card)
+        return true
+    }
+
+    private fun installSpecial(module: XposedModule, loader: ClassLoader): Int {
+        var n = 0
+        val media = Refl.cls("com.android.systemui.media.HnControlCenterMediaView", loader)
+        val slider = Refl.cls("com.android.systemui.settings.brightness.HnCentralSliderView", loader)
+        for (type in listOfNotNull(media, slider)) {
+            val methods = if (type == slider) listOf("onAttachedToWindow", "refreshOutline", "updateSliderDrawable")
+                else listOf("onAttachedToWindow")
+            for (name in methods) {
+                val method = Refl.methodNamed(type, name, 0)?.takeIf { it.declaringClass == type }
+                n += SystemUiHook.hook(module, method, "honorduox-special-card-$name-${type.simpleName}") { chain ->
+                    val result = chain.proceed()
+                    (chain.thisObject as? View)?.takeIf { it.isAttachedToWindow }?.let { registerSpecial(it, refresh = true) }
+                    result
+                }
+            }
+        }
+        return n
     }
 
     fun install(module: XposedModule, loader: ClassLoader): Int {
@@ -67,15 +112,15 @@ internal object PanelTiles {
         val editorHooks = PanelEditor.install(module, cls) { panel, source ->
             bindings[panel]?.let { if (source in it.moves) it.editor else null }
         }
-        return scrollHook + editorHooks + SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
+        return installSpecial(module, loader) + scrollHook + editorHooks + SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
             val result = chain.proceed()
             val panel = chain.thisObject as? ViewGroup ?: return@hook result
             val state = bindings.getOrPut(panel) { Binding().also { panel.addOnAttachStateChangeListener(it) } }
-            if (style[Decor.PanelTopTransparency] != 0 || state.upper != null) {
-                runCatching { state.updateTop(panel, api, style[Decor.PanelTopTransparency]) }
-                    .onFailure { state.clearTop() }
+            if (style.on(Decor.PanelSurface) || state.backgrounds != null) {
+                runCatching { state.updateBackgrounds(panel, api, style) }
+                    .onFailure { state.clearBackgrounds() }
             }
-            if (style[Decor.PanelColumns] != 0 || style.on(Decor.PanelSurface) || state.active) {
+            if (style[Decor.PanelColumns] != 0 || state.active) {
                 runCatching {
                     val previous = state.trimmed
                     state.layout(panel, api, style, scrollHook > 0, editorHooks == 3)
@@ -92,13 +137,16 @@ internal object PanelTiles {
     fun configure(a: StatusAppearance, exclusions: Int) {
         val next = if (exclusions and Prefs.SCOPE_BIT_CC == 0) a.decor else DecorSettings.Default
         PanelBackdrop.configure(a.decor, exclusions)
-        PanelSliderGlass.configure(next[Decor.PanelTopTransparency])
-        val topChanged = next[Decor.PanelTopTransparency] != style[Decor.PanelTopTransparency]
-        if (!topChanged && next[Decor.PanelColumns] == style[Decor.PanelColumns] && next.on(Decor.PanelSurface) == style.on(Decor.PanelSurface) &&
-            next[Decor.PanelRadius] == style[Decor.PanelRadius] && next[Decor.PanelTransparency] == style[Decor.PanelTransparency]) return
+        val changed = next.on(Decor.PanelSurface) != style.on(Decor.PanelSurface) ||
+            next[Decor.PanelRadius] != style[Decor.PanelRadius] || next[Decor.PanelTransparency] != style[Decor.PanelTransparency]
+        if (!changed && next[Decor.PanelColumns] == style[Decor.PanelColumns]) return
         style = next
-        if (topChanged) headers.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateHeader)
-        bindings.keys.toList().forEach { it.requestLayout() }
+        if (changed) {
+            PanelSliderGlass.configure(next[Decor.PanelTransparency], next[Decor.PanelRadius].takeIf { next.on(Decor.PanelSurface) })
+            headers.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateHeader)
+            specialCards.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateSpecial)
+        }
+        bindings.forEach { (panel, binding) -> binding.invalidateBackgrounds(); panel.requestLayout() }
     }
 
     private class Fields(cls: Class<*>, loader: ClassLoader) {
@@ -121,9 +169,11 @@ internal object PanelTiles {
         val col = checkNotNull(Refl.field(item, "col"))
         val container = checkNotNull(Refl.field(item, "gridItemContainer"))
         val tile = checkNotNull(Refl.field(container.type, "tileView"))
+        val special = Refl.field(container.type, "hnCardView")
         val span = checkNotNull(Refl.field(container.type, "span"))
         val rows = checkNotNull(Refl.field(span.type, "rowSpan"))
         val cols = checkNotNull(Refl.field(span.type, "colSpan"))
+        val iconFrame = Refl.field(tile.type, "mIconFrame")
         val backgrounds = listOf("mTileBlurBg", "mTileBlurBgMock", "mBlurBg", "mActiveBg",
             "mNegativeBg", "mCustomizeNegativeBg", "mBigActiveBg").mapNotNull { Refl.field(tile.type, it) }
         val wideBackgrounds = backgrounds.filter { it.name in setOf("mTileBlurBg", "mTileBlurBgMock", "mBigActiveBg") }
@@ -174,28 +224,49 @@ internal object PanelTiles {
     }
 
     private class Binding : View.OnAttachStateChangeListener {
-        var upper: PanelBackgrounds? = null
+        var backgrounds: PanelBackgrounds? = null
             private set
+        private var backgroundSignature: Long? = null
 
-        fun clearTop() {
-            upper?.clear()
-            upper = null
+        fun invalidateBackgrounds() { backgroundSignature = null }
+
+        fun clearBackgrounds() {
+            backgrounds?.clear()
+            backgrounds = null
+            backgroundSignature = null
         }
 
-        fun updateTop(panel: ViewGroup, api: Fields, percent: Int) {
-            if (percent == 0 || api.editing.getBoolean(panel)) return clearTop()
-            val layers = upper ?: PanelBackgrounds().also { upper = it }
-            layers.update(percent) {
+        fun updateBackgrounds(panel: ViewGroup, api: Fields, d: DecorSettings) {
+            if (!d.on(Decor.PanelSurface) || api.editing.getBoolean(panel)) return clearBackgrounds()
+            // The system calls onLayout repeatedly while opening, scrolling and rebounding.
+            // Rebind surfaces only when the actual cells, dimensions or settings change.
+            var key = (d[Decor.PanelRadius] * 101L + d[Decor.PanelTransparency]) * 31 + panel.childCount
+            for (i in 0 until panel.childCount) {
+                val child = panel.getChildAt(i)
+                key = key * 31 + System.identityHashCode(child)
+                if (!api.container.type.isInstance(child)) continue
+                key = key * 31 + System.identityHashCode(api.tile.get(child))
+                key = key * 31 + System.identityHashCode(api.special?.get(child))
+            }
+            if (backgroundSignature == key) return
+            backgroundSignature = key
+            val layers = backgrounds ?: PanelBackgrounds().also { backgrounds = it }
+            layers.update(d[Decor.PanelTransparency], d[Decor.PanelRadius]) {
                 for (i in 0 until panel.childCount) {
                     val cell = panel.getChildAt(i)
                     if (!api.container.type.isInstance(cell)) continue
                     val span = api.span.get(cell) ?: continue
-                    if (api.cols.getInt(span) == 1 && api.rows.getInt(span) == 1) continue
+                    val small = api.cols.getInt(span) == 1 && api.rows.getInt(span) == 1
+                    val special = api.special?.get(cell) as? View
+                    if (special != null && registerSpecial(special)) continue
                     val tile = api.tile.get(cell)
                     if (tile != null) {
-                        for (field in api.wideBackgrounds) layer(field.get(tile) as? View)
-                    } else {
-                        card(cell)
+                        matchClip(tile as? View)
+                        matchClip(api.iconFrame?.get(tile) as? View)
+                        for (field in if (small) api.backgrounds else api.wideBackgrounds) {
+                            val bg = field.get(tile) as? View ?: continue
+                            if (bg !== tile) layer(bg)
+                        }
                     }
                 }
             }
@@ -204,18 +275,17 @@ internal object PanelTiles {
         val moves = WeakHashMap<View, Move>()
         var editor: PanelEditor? = null
             private set
-        private val surfaces = WeakHashMap<View, Unit>()
         private var signature: Long? = null
         private var trim: PanelGrid.Trim? = null
         var trimmed = 0
             private set
-        val active get() = signature != null || moves.isNotEmpty() || surfaces.isNotEmpty()
+        val active get() = signature != null || moves.isNotEmpty()
 
         override fun onViewAttachedToWindow(v: View) = Unit
         override fun onViewDetachedFromWindow(v: View) {
             bindings.remove(v)
             v.removeOnAttachStateChangeListener(this)
-            clearTop()
+            clearBackgrounds()
             reset()
         }
 
@@ -227,8 +297,6 @@ internal object PanelTiles {
             trimmed = 0
             moves.forEach { (v, move) -> move.restore(v) }
             moves.clear()
-            surfaces.keys.forEach { SurfaceStyle.update(it, false, 0, 0) }
-            surfaces.clear()
         }
 
         // Called immediately after native onLayout, which lays the arrow and footer out afresh.
@@ -259,8 +327,7 @@ internal object PanelTiles {
         fun layout(panel: ViewGroup, api: Fields, d: DecorSettings, adjustRange: Boolean, editReady: Boolean) {
             val columns = if (d[Decor.PanelColumns] > 0) d[Decor.PanelColumns] + 3 else 0
             val editing = api.editing.getBoolean(panel)
-            val decorate = !editing && d.on(Decor.PanelSurface)
-            if ((!decorate && columns == 0) || (editing && (!editReady || !adjustRange || api.divider == null)) ||
+            if (columns == 0 || (editing && (!editReady || !adjustRange || api.divider == null)) ||
                 panel.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return reset()
             val grid = api.result.get(panel) ?: return reset()
             val items = api.items.get(grid) as? List<*> ?: return reset()
@@ -271,7 +338,6 @@ internal object PanelTiles {
             var key = panel.width * 31L + gap
             if (editing) key = key.inv()
             key = ((key * 31 + split) * 31 + columns) * 31 + if (rtl) 1 else 0
-            if (decorate) key = key * 4999 + d[Decor.PanelRadius] * 101 + d[Decor.PanelTransparency] + 1
             for (i in items.indices) {
                 val item = items[i] ?: return reset()
                 val v = api.container.get(item) as? View ?: return reset()
@@ -285,9 +351,6 @@ internal object PanelTiles {
             }
             if (signature == key) {
                 moves.forEach { (v, move) -> move.apply(v) }
-                for (bg in surfaces.keys) {
-                    if (!SurfaceStyle.current(bg)) SurfaceStyle.update(bg, true, d[Decor.PanelRadius], d[Decor.PanelTransparency])
-                }
                 return
             }
             reset()
@@ -302,15 +365,6 @@ internal object PanelTiles {
                     api.rows.getInt(span), api.cols.getInt(span), v.left, v.top, v.width, v.height)
                 views.add(v)
                 tiles.add(cell)
-                if (decorate && cell.small) {
-                    val tile = api.tile.get(v) ?: continue
-                    for (field in api.backgrounds) {
-                        val bg = field.get(tile) as? View ?: continue
-                        if (bg is ViewGroup && bg.isNotEmpty() || bg === tile) continue
-                        surfaces[bg] = Unit
-                        SurfaceStyle.update(bg, true, d[Decor.PanelRadius], d[Decor.PanelTransparency])
-                    }
-                }
             }
             if (columns != 0) {
                 val plan = if (editing) PanelGrid.editor(tiles, panel.width, columns, gap, split, rtl)

@@ -994,20 +994,19 @@
     <string name="bar_fade">向下渐隐</string>
     <string name="bar_fill">背景颜色</string>
     <string name="bar_fill_opacity">背景不透明度</string>
-    <string name="panel_bottom_radius">下方快捷开关背景圆角</string>
+    <string name="panel_radius">控件背景圆角</string>
     <string name="panel_backdrop">控制中心背景</string>
     <string name="panel_gradient">双色渐变</string>
     <string name="panel_start">顶部颜色</string>
     <string name="panel_end">底部颜色</string>
     <string name="panel_tint">背景颜色</string>
     <string name="panel_palette_opacity">下方滑块调整整页背景的不透明度，顶部和底部共用。</string>
-    <string name="panel_top_transparency">上方背景透明度</string>
-    <string name="panel_top_transparency_note">调整 WLAN、蓝牙、音乐、亮度、音量及编辑、关机、设置按钮的背景。0% 保留系统原样。</string>
-    <string name="panel_bottom_transparency">下方快捷开关透明度</string>
+    <string name="panel_surface_note">统一调整顶部按钮、卡片、滑块和快捷开关的背景。圆角设为 0 dp 时显示直角。</string>
+    <string name="panel_transparency">控件背景透明度</string>
     <string name="panel_columns">快捷开关列数</string>
     <string name="panel_four">4 列</string>
     <string name="panel_five">5 列</string>
     <string name="panel_six">6 列</string>
     <string name="panel_columns_note">竖屏下方的小开关和编辑页使用相同列数。大卡片和不兼容的布局保持系统原样。</string>
-    <string name="panel_surface">自定义下方快捷开关背景</string>
+    <string name="panel_surface">自定义控件背景</string>
 </resources>

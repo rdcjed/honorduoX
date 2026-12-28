@@ -8,8 +8,10 @@ import io.github.odomu.honorduo.BuildConfig
 import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.StatusAppearance
 import java.lang.reflect.Method
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /** Notification rows also appear on the lock screen and in heads-up banners. */
@@ -21,6 +23,13 @@ internal object NotificationCards {
     private var updateRadius: Method? = null
     private var setRadius: Method? = null
     private var current: Style? = null
+    private var activeStack: WeakReference<ViewGroup>? = null
+    private var stackExpanded = false
+
+    // The controller can report collapsed before the scrolling stack reaches zero height.
+    // Keep the already-styled rows until the native expansion state actually ends.
+    internal fun keepDuringCollapse(panelExpanded: Boolean, headsUp: Boolean, stackExpanded: Boolean, wasStyled: Boolean): Boolean =
+        !headsUp && (panelExpanded || (stackExpanded && wasStyled))
 
     internal data class Style(val radiusDp: Int, val transparency: Int)
 
@@ -71,6 +80,28 @@ internal object NotificationCards {
         updateRadius = Refl.methodNamed(outline, "updateMaxRadius", 0) ?: return 0
         setRadius = Refl.methodNamed(outline, "setMaxRadius", 1) ?: return 0
         var n = hookLifecycle(module, concrete, "notification")
+        val stack = Refl.cls("com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout", cl)
+        val expanded = Refl.method(stack, "setIsExpanded", Boolean::class.javaPrimitiveType!!)
+        n += SystemUiHook.hook(module, expanded, "honorduox-shade-expansion-end") { chain ->
+            val result = chain.proceed()
+            val view = chain.thisObject as? ViewGroup ?: return@hook result
+            val now = chain.getArg(0) == true
+            // Native calls this from its height update. No traversal or refresh when unchanged.
+            if (activeStack?.get() !== view || stackExpanded != now) {
+                activeStack = WeakReference(view)
+                stackExpanded = now
+                if (current != null && !now) refresh(ModuleConfig.appearance())
+            }
+            result
+        }
+        n += SystemUiHook.hook(module, setRadius, "honorduox-notification-native-radius") { chain ->
+            val view = chain.thisObject as? ViewGroup
+            val selected = current
+            if (view != null && selected != null && rows.containsKey(view)) {
+                val px = selected.radiusDp * view.resources.displayMetrics.density
+                chain.proceed(arrayOf<Any>(px))
+            } else chain.proceed()
+        }
         if (media != null) n += hookLifecycle(module, media, "shade-media")
         // MagicOS recalculates the native radius on density, font and system corner
         // changes without necessarily reattaching the row. Restore only a tracked row.
@@ -105,7 +136,9 @@ internal object NotificationCards {
     }
 
     fun refresh(a: StatusAppearance) {
-        val next = style(a)
+        val retaining = keepDuringCollapse(ScopeTracker.panelExpanded, ScopeTracker.headsUpActive,
+            stackExpanded && activeStack?.get()?.isAttachedToWindow == true, current != null)
+        val next = style(a, retaining)
         if (current == next) return
         val opening = current == null && next != null
         current = next
@@ -115,7 +148,11 @@ internal object NotificationCards {
             PanelBackdrop.forEachColumn { column ->
                 val id = Refl.resId(column.resources, "notification_stack_scroller", cl = column.javaClass.classLoader)
                 val stack = if (id > 0) column.rootView.findViewById<View>(id) as? ViewGroup else null
-                if (stack != null) targets?.visit(stack) { row -> rows.getOrPut(row) { Card() } }
+                if (stack != null) {
+                    activeStack = WeakReference(stack)
+                    stackExpanded = Refl.get(Refl.field(stack.javaClass, "mIsExpanded"), stack) == true
+                    targets?.visit(stack) { row -> rows.getOrPut(row) { Card() } }
+                }
             }
         }
         rows.forEach { (row, card) -> apply(row, card, next) }

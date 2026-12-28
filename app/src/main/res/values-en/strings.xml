@@ -998,20 +998,19 @@
     <string name="bar_fade">Fade to transparent</string>
     <string name="bar_fill">Background color</string>
     <string name="bar_fill_opacity">Background opacity</string>
-    <string name="panel_bottom_radius">Lower shortcut corner radius</string>
+    <string name="panel_radius">Control corner radius</string>
     <string name="panel_backdrop">Control center background</string>
     <string name="panel_gradient">Two-color gradient</string>
     <string name="panel_start">Top color</string>
     <string name="panel_end">Bottom color</string>
     <string name="panel_tint">Background color</string>
     <string name="panel_palette_opacity">The slider controls opacity for the whole page, including both gradient colors.</string>
-    <string name="panel_top_transparency">Upper background transparency</string>
-    <string name="panel_top_transparency_note">Adjust the backgrounds of Wi-Fi, Bluetooth, media, brightness, volume, Edit, Power and Settings. 0% keeps the system appearance.</string>
-    <string name="panel_bottom_transparency">Lower shortcut transparency</string>
+    <string name="panel_surface_note">Apply to header buttons, cards, sliders and shortcuts. Set the radius to 0 dp for square corners.</string>
+    <string name="panel_transparency">Control background transparency</string>
     <string name="panel_columns">Shortcut columns</string>
     <string name="panel_four">4 columns</string>
     <string name="panel_five">5 columns</string>
     <string name="panel_six">6 columns</string>
     <string name="panel_columns_note">Small shortcuts at the bottom use the same column count in the panel and editor in portrait. Large cards and unsupported layouts stay unchanged.</string>
-    <string name="panel_surface">Customize lower shortcut backgrounds</string>
+    <string name="panel_surface">Customize control backgrounds</string>
 </resources>

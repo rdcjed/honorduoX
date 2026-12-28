@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.FrameLayout
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
+import java.lang.reflect.Field
 import java.util.WeakHashMap
 
 /** MagicOS draws the glass on the parent of the progress bar. Give only that material a fadeable view. */
@@ -20,10 +21,34 @@ internal object PanelSliderGlass {
 
     private val sliders = WeakHashMap<FrameLayout, Entry>()
     private var transparency = 0
+    private var radius: Int? = null
+
+    // MagicOS shares this configuration with other brightness/volume surfaces.
+    internal fun <T> withCorner(config: Any?, field: Field?, px: Float, draw: () -> T): T {
+        if (config == null || field == null) return draw()
+        val previous = runCatching { field.getFloat(config) }.getOrNull() ?: return draw()
+        if (previous == px || runCatching { field.setFloat(config, px) }.isFailure) return draw()
+        try {
+            return draw()
+        } finally {
+            runCatching { field.setFloat(config, previous) }
+        }
+    }
+
+    internal fun isControlCard(view: View): Boolean {
+        var parent = view.parent
+        repeat(12) {
+            val name = parent?.javaClass?.simpleName ?: return false
+            if (name == "TileGridItemContainer" || name == "HnControlCenterContainer") return true
+            parent = parent?.parent
+        }
+        return false
+    }
 
     fun install(module: XposedModule, loader: ClassLoader): Int {
         val model = Refl.cls("com.android.magic.blur.CentralSliderViewModel", loader) ?: return 0
         val paint = Refl.methodNamed(model, "turnOnViewBlur", 2) ?: return 0
+        val corner = Refl.field(paint.parameterTypes[1], "sliderCornerRadius")?.takeIf { it.type == Float::class.javaPrimitiveType }
         val pkg = "com.hihonor.android.graphics.material."
         val manager = Refl.cls(pkg + "HnMaterialManager", loader) ?: return 0
         val clear = Refl.method(manager, "setHnMaterial", View::class.java,
@@ -33,9 +58,10 @@ internal object PanelSliderGlass {
             val host = chain.getArg(0) as? FrameLayout ?: return@hook chain.proceed()
             val owner = chain.thisObject ?: return@hook chain.proceed()
             // In particular, never touch the fullscreen brightness mirror or the volume popup.
-            if (host.parent?.javaClass?.simpleName != "TileGridItemContainer") return@hook chain.proceed()
+            if (!isControlCard(host)) return@hook chain.proceed()
             val state = sliders.getOrPut(host) { Entry(owner) }
-            if (transparency == 0) {
+            val dp = radius
+            if (dp == null) {
                 state.remove(host)
                 return@hook chain.proceed()
             }
@@ -51,21 +77,29 @@ internal object PanelSliderGlass {
                 return@hook chain.proceed()
             }
             target.alpha = (100 - transparency) / 100f
-            chain.proceed(arrayOf<Any>(target, chain.getArg(1)))
+            val config = chain.getArg(1)
+            val px = dp * host.resources.displayMetrics.density
+            val result = withCorner(config, corner, px) {
+                chain.proceed(arrayOf<Any>(target, config))
+            }
+            SurfaceStyle.updatePanel(target, dp, 0)
+            result
         }
     }
 
-    fun configure(percent: Int) {
-        if (transparency == percent) return
+    fun configure(percent: Int, radiusDp: Int?) {
+        val reshape = radius != radiusDp
+        if (!reshape && transparency == percent) return
         transparency = percent
+        radius = radiusDp
         sliders.keys.toList().forEach { host ->
             val entry = sliders[host] ?: return@forEach
             val glass = entry.glass?.get()
-            if (percent != 0 && glass != null) {
+            if (!reshape && radiusDp != null && glass != null) {
                 glass.alpha = (100 - percent) / 100f
-            } else if (host.isAttachedToWindow && (glass != null || percent != 0)) {
+            } else if (host.isAttachedToWindow && (glass != null || radiusDp != null)) {
                 val model = entry.model.get() ?: return@forEach
-                // Ask MagicOS to repaint once on switching between native and separate glass.
+                // Rebuild the material once when its shape changes.
                 Refl.invoke(Refl.methodNamed(model.javaClass, "register", 2), model, host, false)
             }
         }
