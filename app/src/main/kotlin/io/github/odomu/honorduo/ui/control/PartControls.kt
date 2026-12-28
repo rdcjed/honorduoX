@@ -52,6 +52,8 @@ internal enum class SettingsPart(val part: IconZones.Part?, val labelRes: Int) {
     NetworkSpeed(null, R.string.card_speed_title),
     Dock(null, R.string.card_dock_title),
     Shade(null, R.string.drawing_part_shade),
+    Notifications(null, R.string.card_notifications_title),
+    SmartCapsule(null, R.string.card_capsule_title),
     ;
 
     companion object {
@@ -229,6 +231,7 @@ internal fun geometrySliders(): List<SliderSpec> {
         SliderSpec(
             group = GeometryGroup.Layout,
             part = null,
+            editorOwner = SettingsPart.SmartCapsule,
             min = Prefs.MIN_SMART_CAPSULE_WIDTH_OFFSET,
             max = Prefs.MAX_SMART_CAPSULE_WIDTH_OFFSET,
             read = { it.smartCapsuleWidthOffset },
@@ -241,6 +244,7 @@ internal fun geometrySliders(): List<SliderSpec> {
         SliderSpec(
             group = GeometryGroup.Layout,
             part = null,
+            editorOwner = SettingsPart.SmartCapsule,
             min = Prefs.MIN_SMART_CAPSULE_HEIGHT_OFFSET,
             max = Prefs.MAX_SMART_CAPSULE_HEIGHT_OFFSET,
             read = { it.smartCapsuleHeightOffset },
@@ -782,7 +786,7 @@ internal fun slidersForPart(part: IconZones.Part): List<SliderSpec> =
     geometrySliders().filter { it.part == part }
 
 internal fun slidersForEditor(part: SettingsPart): List<SliderSpec> = when (part) {
-    SettingsPart.Appearance, SettingsPart.Trio,
+    SettingsPart.Appearance, SettingsPart.SmartCapsule, SettingsPart.Trio,
     SettingsPart.Battery, SettingsPart.Readouts, SettingsPart.NetworkSpeed, SettingsPart.Shade ->
         geometrySliders().filter {
             (it.part == null && it.editorOwner == part) ||

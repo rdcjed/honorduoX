@@ -260,8 +260,23 @@
     <string name="mobile_type_outside">环外</string>
     <string name="show_out_type_title">显示环外网络类型</string>
     <string name="show_out_type_summary">关闭后不在状态栏环外及堆叠信号上显示 5G/4G 等网络制式。</string>
-    <string name="drawing_part_shade">通知/控制中心</string>
-    <string name="card_shade_summary">图标与通知大小、面板按钮和天气</string>
+    <string name="drawing_part_shade">控制中心</string>
+    <string name="card_shade_summary">缩放 · 背景 · 开关</string>
+    <string name="card_capsule_title">智慧胶囊</string>
+    <string name="card_capsule_summary">样式 · 尺寸 · 音乐</string>
+    <string name="card_notifications_title">通知栏</string>
+    <string name="card_notifications_summary">背景 · 卡片 · 日期</string>
+    <string name="shade_cards">通知卡片</string>
+    <string name="shade_card_style">自定义通知卡片</string>
+    <string name="shade_card_note">仅调整下拉通知栏中的卡片背景，不改变文字和图标的透明度。</string>
+    <string name="shade_card_radius">卡片圆角</string>
+    <string name="shade_card_transparency">卡片背景透明度</string>
+    <string name="shade_background">通知栏背景</string>
+    <string name="shade_transparency">背景透明度</string>
+    <string name="shade_transparency_note">只调整背景颜色和模糊层，不影响通知内容。调到 100% 时，系统仍可能保留轻微遮罩。</string>
+    <string name="shade_tint">自定义背景颜色</string>
+    <string name="shade_opacity">颜色不透明度</string>
+    <string name="shade_opacity_note">滑块调整背景颜色的浓度，整体透明度在通知栏设置中调整。</string>
     <string name="shade_hide_power_title">隐藏关机</string>
     <string name="shade_hide_power_summary">收起控制中心（右侧下拉）右上角的电源按钮，关机仍可长按物理电源键。</string>
     <string name="shade_hide_bell_title">隐藏铃铛</string>
@@ -695,7 +710,7 @@
     <string name="readout_position_right">状态栏右侧</string>
     <string name="drawing_outside_empty">暂无显示中的环外组件，可在「设置」中开启。</string>
     <string name="shade_icon_scale_title">面板整体大小</string>
-    <string name="shade_icon_scale_summary" formatted="false">100% 为系统默认。缩小时通知栏同步缩放，放大时仅调整控制中心，最大尺寸受屏幕宽度限制。</string>
+    <string name="shade_icon_scale_summary" formatted="false">100% 为系统默认。缩小时通知栏同步缩放，放大时仅调整控制中心内容，最大尺寸受屏幕宽度限制。</string>
     <string name="launcher_grid_group">桌面</string>
     <string name="launcher_grid_title">桌面设置</string>
     <string name="launcher_grid_summary">桌面与文件夹网格 · 最小宽度 · 备份</string>

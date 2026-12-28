@@ -15,6 +15,7 @@ import android.view.View
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.tracker.HiddenViews
 import io.github.odomu.honorduo.hook.tracker.ShadePanelScale
+import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.hook.tracker.SliderPress
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.ModuleConfig
@@ -43,7 +44,7 @@ internal object ControlCenterHook {
         n += PanelTiles.install(module, cl)
         n += PanelBackdrop.install(module, cl)
         n += PanelSliderGlass.install(module, cl)
-        PanelTiles.configure(ModuleConfig.appearance())
+        refreshPanels(ModuleConfig.appearance())
         return n
     }
 
@@ -52,21 +53,31 @@ internal object ControlCenterHook {
         val column = Refl.cls("com.android.systemui.statusbar.phone.HnColumeContainer", cl) ?: return 0
         var n = SystemUiHook.hook(module, Refl.methodNamed(column, "onFinishInflate", 0), "honorduo-shade-scale") { chain ->
             val result = chain.proceed()
-            (chain.thisObject as? View)?.let(ShadePanelScale::register)
+            (chain.thisObject as? View)?.let {
+                PanelBackdrop.register(it)
+                ShadePanelScale.register(it)
+            }
             result
         }
-        n += SystemUiHook.hook(module, Refl.methodNamed(column, "onMeasure", 2), "honorduo-shade-viewport") { chain ->
-            val view = chain.thisObject as? View
-            if (view == null || !column.isInstance(view)) chain.proceed() else {
-                val height = chain.getArg(1) as Int
-                val adjusted = ShadePanelScale.heightMeasureSpec(view, height)
-                if (height == adjusted) chain.proceed() else chain.proceed(arrayOf<Any>(chain.getArg(0), adjusted))
+        val scroll = Refl.cls("com.android.systemui.controllercenter.HnControlCenterScrollView", cl)
+        val columnMeasure = Refl.methodNamed(column, "onMeasure", 2)
+        val scrollMeasure = scroll?.let { Refl.methodNamed(it, "onMeasure", 2) }
+        for (measure in listOfNotNull(columnMeasure, scrollMeasure).distinct()) {
+            n += SystemUiHook.hook(module, measure, "honorduo-shade-viewport") { chain ->
+                val view = chain.thisObject as? View
+                val matches = (measure == columnMeasure && column.isInstance(view)) ||
+                    (measure == scrollMeasure && scroll.isInstance(view))
+                if (view == null || !matches) chain.proceed() else {
+                    val height = chain.getArg(1) as Int
+                    val adjusted = ShadePanelScale.heightMeasureSpec(view, height)
+                    if (height == adjusted) chain.proceed() else chain.proceed(arrayOf<Any>(chain.getArg(0), adjusted))
+                }
             }
         }
         for (method in listOf("setScaleX", "setScaleY")) {
             n += SystemUiHook.hook(module, Refl.method(View::class.java, method, Float::class.javaPrimitiveType!!), "honorduo-shade-" + method) { chain ->
                 val view = chain.thisObject as? View
-                if (view == null || !column.isInstance(view) || ShadePanelScale.internalWrite()) chain.proceed()
+                if (view == null || (!column.isInstance(view) && !ShadePanelScale.isControl(view)) || ShadePanelScale.internalWrite()) chain.proceed()
                 else chain.proceed(arrayOf<Any>(ShadePanelScale.nativeScale(view, chain.getArg(0) as Float)))
             }
         }
@@ -75,7 +86,7 @@ internal object ControlCenterHook {
         for (method in listOf("scaleX", "scaleY", "scaleXBy", "scaleYBy")) {
             n += SystemUiHook.hook(module, Refl.method(android.view.ViewPropertyAnimator::class.java, method, Float::class.javaPrimitiveType!!), "honorduo-shade-anim-" + method) { chain ->
                 val view = Refl.get(animatorView, chain.thisObject) as? View
-                if (view == null || !column.isInstance(view)) chain.proceed()
+                if (view == null || (!column.isInstance(view) && !ShadePanelScale.isControl(view))) chain.proceed()
                 else chain.proceed(arrayOf<Any>(ShadePanelScale.nativeScale(view, chain.getArg(0) as Float)))
             }
         }
@@ -135,8 +146,13 @@ internal object ControlCenterHook {
     }
 
     fun onConfigChanged(a: StatusAppearance) {
-        PanelTiles.configure(a)
         HiddenViews.applyAll(a)
-        ShadePanelScale.applyAll(a.shadeIconScale)
+        refreshPanels(a)
+    }
+
+    fun refreshPanels(a: StatusAppearance) {
+        val exclusions = ScopeTracker.panelExclusions(a.effectiveScope)
+        PanelTiles.configure(a, exclusions)
+        ShadePanelScale.applyAll(a.shadeIconScale, exclusions)
     }
 }

@@ -55,6 +55,8 @@ internal object NotifCenterHook {
 
     fun install(module: XposedModule, cl: ClassLoader): Int {
         var n = 0
+        n += NotificationCards.install(module, cl)
+        NotificationCards.refresh(ModuleConfig.appearance())
         n += hookBell(module, cl)
         n += ShadeClock.install(module, cl, CLS_NOTIF_INTERACTOR)
         n += ShadeClockLayout.install(module, cl)

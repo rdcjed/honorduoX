@@ -200,30 +200,24 @@ internal enum class ContentControl(val owner: SettingsPart) {
      * piece of the glyph, and hiding it is visible with the module's own drawing off.
      */
     HidePrivacyChip(SettingsPart.Appearance),
-    /**
-     * Keep the bar at its original size while a notification capsule is docked.
-     *
-     * Owned by Appearance: it is the system bar the module restores, independent of
-     * the module's own glyph.
-     */
-    CapsuleNoScale(SettingsPart.Appearance),
+    CapsuleNoScale(SettingsPart.SmartCapsule),
     CapsuleThreeCentre(SettingsPart.Trio),
     /** Native 5G/4G label removal; owned by the type card. */
     HideNetType(SettingsPart.Type),
     FiveGaStyle(SettingsPart.Type),
     ShadeHidePower(SettingsPart.Shade),
     CcSliderLongPress(SettingsPart.Shade),
-    ShadeHideBell(SettingsPart.Shade),
-    ShadeHideChargeNotif(SettingsPart.Shade),
-    ShadeHideHotspotNotif(SettingsPart.Shade),
-    ShadeHideAdbNotif(SettingsPart.Shade),
-    HideHdVolte(SettingsPart.Shade),
-    HideHdVowifi(SettingsPart.Shade),
-    ShadeSeconds(SettingsPart.Shade),
-    ShadeLunar(SettingsPart.Shade),
-    ShadeWeather(SettingsPart.Shade),
-    ShadeWeatherStyle(SettingsPart.Shade),
-    ShadeWeatherClick(SettingsPart.Shade),
+    ShadeHideBell(SettingsPart.Notifications),
+    ShadeHideChargeNotif(SettingsPart.Notifications),
+    ShadeHideHotspotNotif(SettingsPart.Notifications),
+    ShadeHideAdbNotif(SettingsPart.Notifications),
+    HideHdVolte(SettingsPart.Notifications),
+    HideHdVowifi(SettingsPart.Notifications),
+    ShadeSeconds(SettingsPart.Notifications),
+    ShadeLunar(SettingsPart.Notifications),
+    ShadeWeather(SettingsPart.Notifications),
+    ShadeWeatherStyle(SettingsPart.Notifications),
+    ShadeWeatherClick(SettingsPart.Notifications),
     EffectiveScope(SettingsPart.Appearance),
 }
 

@@ -28,14 +28,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,8 +56,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** App information and update actions over the animated background. */
 @Composable
@@ -192,51 +189,13 @@ private fun AboutBrandHeader() {
             .padding(horizontal = 10.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val glyphColor = MiuixTheme.colorScheme.onSurface
+        val context = LocalContext.current
+        val appIcon = remember(context, LocalConfiguration.current) {
+            context.applicationInfo.loadIcon(context.packageManager)
+        }
         Canvas(modifier = Modifier.size(56.dp)) {
-            val unit = size.minDimension / 120f
-            val center = Offset(size.width / 2f, size.height / 2f)
-
-            // 1. Outer battery ring
-            val ringR = 46f * unit
-            drawArc(
-                color = glyphColor,
-                startAngle = 145f,
-                sweepAngle = 250f,
-                useCenter = false,
-                topLeft = center - Offset(ringR, ringR),
-                size = Size(ringR * 2f, ringR * 2f),
-                style = Stroke(width = 5.6f * unit, cap = StrokeCap.Round),
-            )
-
-            // 2. Four bottom cellular signal dots
-            val dotRadius = 3.6f * unit
-            val dotAngles = intArrayOf(58, 79, 101, 122)
-            for (deg in dotAngles) {
-                val rad = Math.toRadians(deg.toDouble())
-                val x = center.x + (cos(rad) * ringR).toFloat()
-                val y = center.y + (sin(rad) * ringR).toFloat()
-                drawCircle(color = glyphColor, radius = dotRadius, center = Offset(x, y))
-            }
-
-            // 3. Inner Wi-Fi glyph optically centered against the ring
-            val wifiCenter = Offset(center.x, center.y + 10.5f * unit)
-            fun wifiArc(r: Float, strokeWidth: Float) {
-                val radius = r * unit
-                drawArc(
-                    color = glyphColor,
-                    startAngle = 222f,
-                    sweepAngle = 96f,
-                    useCenter = false,
-                    topLeft = wifiCenter - Offset(radius, radius),
-                    size = Size(radius * 2f, radius * 2f),
-                    style = Stroke(width = strokeWidth * unit, cap = StrokeCap.Round),
-                )
-            }
-
-            wifiArc(25f, 5.0f)
-            wifiArc(15f, 5.0f)
-            drawCircle(color = glyphColor, radius = 3.2f * unit, center = wifiCenter)
+            appIcon.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+            appIcon.draw(drawContext.canvas.nativeCanvas)
         }
 
         Column(Modifier.weight(1f).padding(start = 10.dp)) {

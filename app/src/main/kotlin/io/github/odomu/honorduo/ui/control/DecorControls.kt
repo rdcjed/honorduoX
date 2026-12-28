@@ -241,7 +241,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     }
 
     @Composable
-    private fun PanelColor(key: Decor, title: Int) {
+    private fun PanelColor(key: Decor, title: Int, opacityKey: Decor = Decor.PanelOpacity) {
         var show by remember(key) { mutableStateOf(false) }
         val label = stringResource(title)
         val color = values[key] or 0xff000000.toInt()
@@ -250,16 +250,16 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             startAction = { Swatch(color) }, onClick = { show = true },
         )
         if (show) OverlayDialog(
-            show = true, title = label, summary = stringResource(R.string.panel_palette_opacity),
+            show = true, title = label, summary = stringResource(if (opacityKey == Decor.ShadeOpacity) R.string.shade_opacity_note else R.string.panel_palette_opacity),
             onDismissRequest = { show = false },
         ) {
             ColorPalette(
-                color = UiColor(color).copy(alpha = values[Decor.PanelOpacity] / 100f),
+                color = UiColor(color).copy(alpha = values[opacityKey] / 100f),
                 onColorChanged = { picked ->
                     // The palette and the page share a single opacity, including in gradient mode.
                     val opacity = (picked.alpha * 100).roundToInt()
                     val rgb = picked.toArgb() and 0xffffff
-                    if (opacity != values[Decor.PanelOpacity]) write(Decor.PanelOpacity, opacity)
+                    if (opacity != values[opacityKey]) write(opacityKey, opacity)
                     else if (rgb != values[key]) write(key, rgb)
                 },
                 modifier = Modifier.padding(top = 8.dp),
@@ -269,6 +269,26 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
                 onClick = { write(key, key.default) },
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
+        }
+    }
+
+    @Composable
+    fun ShadeStyle() {
+        Slider(Decor.ShadeTransparency, R.string.shade_transparency, "%")
+        Note(R.string.shade_transparency_note)
+        Toggle(Decor.ShadeTint, R.string.shade_tint)
+        if (values.on(Decor.ShadeTint)) DependentSettings {
+            PanelColor(Decor.ShadeColor, R.string.panel_tint, Decor.ShadeOpacity)
+            Slider(Decor.ShadeOpacity, R.string.shade_opacity, "%")
+        }
+    }
+
+    @Composable
+    fun ShadeCards() {
+        Toggle(Decor.ShadeCardStyle, R.string.shade_card_style, R.string.shade_card_note)
+        if (values.on(Decor.ShadeCardStyle)) DependentSettings {
+            Slider(Decor.ShadeCardRadius, R.string.shade_card_radius)
+            Slider(Decor.ShadeCardTransparency, R.string.shade_card_transparency, "%")
         }
     }
 

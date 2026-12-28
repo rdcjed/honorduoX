@@ -84,9 +84,8 @@ private val childControls = dependentControls.values.flatten().toSet()
 internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
     .filterNot { it in childControls }
     .let { controls ->
-        if (part != SettingsPart.Shade) controls else controls.sortedBy {
+        if (part != SettingsPart.Notifications) controls else controls.sortedBy {
             when (it) {
-                ContentControl.CcSliderLongPress -> 0
                 ContentControl.ShadeSeconds, ContentControl.ShadeLunar, ContentControl.ShadeWeather -> 1
                 else -> 2
             }
@@ -120,8 +119,9 @@ internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
             ContentControl.ClockLunar, ContentControl.ClockDate, ContentControl.ClockDateFormat,
             ContentControl.ClockWeekday -> R.string.settings_group_date
             ContentControl.ClockWeather, ContentControl.ClockStyle -> R.string.settings_group_weather_layout
-            ContentControl.CcSliderLongPress -> R.string.settings_group_panel
-            ContentControl.ShadeHidePower, ContentControl.ShadeHideBell, ContentControl.ShadeHideChargeNotif,
+            ContentControl.CcSliderLongPress, ContentControl.ShadeHidePower -> R.string.settings_group_panel
+            ContentControl.CapsuleNoScale -> R.string.smart_capsule_settings_title
+            ContentControl.ShadeHideBell, ContentControl.ShadeHideChargeNotif,
             ContentControl.ShadeHideHotspotNotif, ContentControl.ShadeHideAdbNotif,
             ContentControl.HideHdVolte, ContentControl.HideHdVowifi -> R.string.settings_group_notifications
             ContentControl.ShadeSeconds, ContentControl.ShadeLunar, ContentControl.ShadeWeather ->
@@ -189,6 +189,13 @@ internal fun PartSettingsSheet(
                         .padding(horizontal = 4.dp),
                 ) {
                     preview?.invoke()
+                    if (part == SettingsPart.Notifications) {
+                        SettingsGroupTitle(R.string.shade_background)
+                        val decor = DecorControls(settings, update)
+                        decor.ShadeStyle()
+                        SettingsGroupTitle(R.string.shade_cards)
+                        decor.ShadeCards()
+                    }
                     if (part == SettingsPart.NetworkSpeed) DecorControls(settings, update).SpeedControls()
                     sections.forEach { (title, controls) ->
                         title?.let { SettingsGroupTitle(it) }

@@ -211,8 +211,23 @@
     <string name="mobile_type_outside">Outside the ring</string>
     <string name="show_out_type_title">Show out-of-ring network type</string>
     <string name="show_out_type_summary">Hide 5G/4G network type beside signal bars when disabled.</string>
-    <string name="drawing_part_shade">Notifications / Control Center</string>
-    <string name="card_shade_summary">Icon and notification sizes, panel buttons and weather</string>
+    <string name="drawing_part_shade">Control Center</string>
+    <string name="card_shade_summary">Size, background and toggles</string>
+    <string name="card_capsule_title">Smart capsule</string>
+    <string name="card_capsule_summary">Style, size and music</string>
+    <string name="card_notifications_title">Notifications</string>
+    <string name="card_notifications_summary">Background, cards and date</string>
+    <string name="shade_cards">Notification cards</string>
+    <string name="shade_card_style">Customize notification cards</string>
+    <string name="shade_card_note">Only card backgrounds in the notification shade change. Text and icons keep their original opacity.</string>
+    <string name="shade_card_radius">Card corner radius</string>
+    <string name="shade_card_transparency">Card background transparency</string>
+    <string name="shade_background">Notification shade background</string>
+    <string name="shade_transparency">Background transparency</string>
+    <string name="shade_transparency_note">Only the tint and blur change. The system may still dim the screen slightly at 100%.</string>
+    <string name="shade_tint">Custom background color</string>
+    <string name="shade_opacity">Tint opacity</string>
+    <string name="shade_opacity_note">This slider adjusts the tint. Set overall transparency in the notification shade settings.</string>
     <string name="shade_hide_power_title">Hide power</string>
     <string name="shade_hide_power_summary">Removes the control center\'s power button; long-pressing the hardware key still opens it.</string>
     <string name="shade_hide_bell_title">Hide bell</string>
@@ -699,7 +714,7 @@
     <string name="readout_position_right">Right side of status bar</string>
     <string name="drawing_outside_empty">No outside components are showing. You can enable them in Settings.</string>
     <string name="shade_icon_scale_title">Panel size</string>
-    <string name="shade_icon_scale_summary" formatted="false">100% uses the system size. Smaller sizes apply to both panels. Larger sizes only affect the control center and fit the screen width.</string>
+    <string name="shade_icon_scale_summary" formatted="false">100% uses the system size. Smaller sizes apply to both panels. Larger sizes only affect control center content and fit the screen width.</string>
     <string name="launcher_grid_group">Home screen</string>
     <string name="launcher_grid_title">Home screen settings</string>
     <string name="launcher_grid_summary">Grids, minimum width and backups</string>

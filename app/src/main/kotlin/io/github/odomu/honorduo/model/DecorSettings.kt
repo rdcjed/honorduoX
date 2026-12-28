@@ -52,6 +52,11 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     PanelTopTransparency("panelTopTransparency", 0, 0..100),
     PanelColumns("panelColumns", 0, 0..3), PanelSurface("panelSurface"),
     PanelRadius("panelRadius", 20, 0..48), PanelTransparency("panelTransparency", 20, 0..100),
+    ShadeTransparency("shadeTransparency", 0, 0..100),
+    ShadeTint("shadeTint"), ShadeColor("shadeColor", 0x173B77, 0..0xffffff),
+    ShadeOpacity("shadeOpacity", 40, 0..100),
+    ShadeCardStyle("shadeCardStyle"), ShadeCardRadius("shadeCardRadius", 20, 0..48),
+    ShadeCardTransparency("shadeCardTransparency", 0, 0..100),
 }
 
 @ConsistentCopyVisibility

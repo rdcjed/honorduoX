@@ -11,15 +11,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorSectionsTest {
-    @Test fun controlCenterHasThreeOrderedGroupsAndAllHidingOptionsStayTogether() {
-        val groups = editorSections(SettingsPart.Shade)
-        assertEquals(listOf(R.string.settings_group_panel, R.string.settings_group_calendar_weather,
-            R.string.settings_group_notifications), groups.keys.toList())
-        assertEquals(listOf(ContentControl.CcSliderLongPress), groups.getValue(R.string.settings_group_panel))
-        assertEquals(listOf(ContentControl.ShadeHidePower, ContentControl.ShadeHideBell,
-            ContentControl.ShadeHideChargeNotif, ContentControl.ShadeHideHotspotNotif,
-            ContentControl.ShadeHideAdbNotif, ContentControl.HideHdVolte, ContentControl.HideHdVowifi),
+    @Test fun controlCenterAndNotificationsHaveSeparateControls() {
+        val controls = editorSections(SettingsPart.Shade)
+        assertEquals(listOf(R.string.settings_group_panel), controls.keys.toList())
+        assertEquals(listOf(ContentControl.ShadeHidePower, ContentControl.CcSliderLongPress),
+            controls.getValue(R.string.settings_group_panel))
+        val groups = editorSections(SettingsPart.Notifications)
+        assertEquals(listOf(R.string.settings_group_calendar_weather, R.string.settings_group_notifications),
+            groups.keys.toList())
+        assertEquals(listOf(ContentControl.ShadeHideBell, ContentControl.ShadeHideChargeNotif,
+            ContentControl.ShadeHideHotspotNotif, ContentControl.ShadeHideAdbNotif,
+            ContentControl.HideHdVolte, ContentControl.HideHdVowifi),
             groups.getValue(R.string.settings_group_notifications))
+        assertEquals(1, slidersForEditor(SettingsPart.Shade).size)
+        assertTrue(slidersForEditor(SettingsPart.Notifications).isEmpty())
+    }
+
+    @Test fun smartCapsuleOwnsSizeAndNoScaleWithoutDuplicatingAppearanceRows() {
+        assertEquals(listOf(ContentControl.CapsuleNoScale), contentControlsFor(SettingsPart.SmartCapsule))
+        assertTrue(ContentControl.CapsuleNoScale !in contentControlsFor(SettingsPart.Appearance))
+        val capsule = slidersForEditor(SettingsPart.SmartCapsule)
+        assertEquals(2, capsule.size)
+        assertTrue(slidersForEditor(SettingsPart.Appearance).none { it in capsule })
     }
 
     @Test fun eachSheetKeepsItsOwnControlsWithoutDuplicatingNestedRows() {
@@ -53,7 +66,7 @@ class EditorSectionsTest {
     @Test fun relatedControlsShareTheSameHeading() {
         assertEquals(
             listOf(ContentControl.ShadeSeconds, ContentControl.ShadeLunar, ContentControl.ShadeWeather),
-            editorSections(SettingsPart.Shade).getValue(R.string.settings_group_calendar_weather),
+            editorSections(SettingsPart.Notifications).getValue(R.string.settings_group_calendar_weather),
         )
         val clock = editorSections(SettingsPart.Clock)
         val date = clock.getValue(R.string.settings_group_date)

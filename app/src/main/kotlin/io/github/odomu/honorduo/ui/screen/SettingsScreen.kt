@@ -629,8 +629,9 @@ fun SettingsScreen(repository: SettingsStore) {
             }
 
             val activePart = activeSettingPart
-            if (activePart == SettingsPart.Appearance) {
+            if (activePart == SettingsPart.Appearance || activePart == SettingsPart.SmartCapsule) {
                 AppearanceSettingsSheet(
+                    part = activePart,
                     settings = settingsState.value,
                     onDismiss = { activeSettingPart = null },
                     update = { block -> update(block) },
@@ -654,7 +655,7 @@ fun SettingsScreen(repository: SettingsStore) {
                             selectTab(SettingsTab.Layout)
                         }
                     } else null,
-                    preview = if (activePart == SettingsPart.Shade) null else {
+                    preview = if (activePart == SettingsPart.Shade || activePart == SettingsPart.Notifications) null else {
                         {
                             Column(Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
                                 DrawingSettingsPreview(activePart, settingsState.value, previewScene, isDark)
@@ -810,7 +811,7 @@ private fun SettingsPage(
             SectionList(
                 contentPadding = PaddingValues(
                     start = 12.dp,
-                    top = padding.calculateTopPadding() + if (isHome) 0.dp else 8.dp,
+                    top = padding.calculateTopPadding() + if (isHome || titleRes == R.string.tab_settings) 0.dp else 8.dp,
                     end = 12.dp,
                     bottom = bottomPadding + if (isHome) 12.dp else 24.dp,
                 ),

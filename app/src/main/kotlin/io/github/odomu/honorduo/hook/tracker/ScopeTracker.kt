@@ -18,6 +18,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import io.github.odomu.honorduo.hook.core.SystemBarHook
+import io.github.odomu.honorduo.model.Prefs
 
 /**
  * The two inputs the effective scope needs: the lockscreen from the platform's own
@@ -36,6 +37,7 @@ internal object ScopeTracker {
     private const val PANEL_CONTROL_CENTER = 2
     private const val PANEL_SHADE_OVER_KEYGUARD = 3
     private const val PANEL_CONTROL_CENTER_OVER_KEYGUARD = 4
+    private const val PANEL_SWIPING = 5
 
     @Volatile
     private var panelType = PANEL_NONE
@@ -44,10 +46,20 @@ internal object ScopeTracker {
     private var keyguardActive = false
 
     private var keyguardWatched = false
+    private var panelOverKeyguard = false
+
+    /** The lockscreen callback can lag behind a pull-down. Keep its panel origin through a swipe. */
+    fun panelExclusions(scope: Int): Int =
+        if (scope and Prefs.SCOPE_BIT_KEYGUARD != 0 && (keyguardActive || panelOverKeyguard))
+            scope or Prefs.SCOPE_BIT_CC or Prefs.SCOPE_BIT_SHADE
+        else scope
 
     /** A panel is expanded, whichever page it is and whether it is over the lockscreen. */
     val panelExpanded: Boolean
         get() = panelType != PANEL_NONE
+
+    val panelSwiping: Boolean
+        get() = panelType == PANEL_SWIPING
 
     val shadeActive: Boolean
         get() = panelType == PANEL_SHADE || panelType == PANEL_SHADE_OVER_KEYGUARD
@@ -137,6 +149,9 @@ internal object ScopeTracker {
      */
     fun onPanelType(type: Int) {
         if (type == panelType) return
+        if (type != PANEL_SWIPING) {
+            panelOverKeyguard = type == PANEL_SHADE_OVER_KEYGUARD || type == PANEL_CONTROL_CENTER_OVER_KEYGUARD
+        }
         panelType = type
         SystemBarHook.updateEffectiveScopeState()
     }

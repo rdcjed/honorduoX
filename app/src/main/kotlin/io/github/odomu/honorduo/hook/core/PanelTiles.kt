@@ -89,9 +89,9 @@ internal object PanelTiles {
         }
     }
 
-    fun configure(a: StatusAppearance) {
-        val next = if (a.effectiveScope and Prefs.SCOPE_BIT_CC == 0) a.decor else DecorSettings.Default
-        PanelBackdrop.configure(next)
+    fun configure(a: StatusAppearance, exclusions: Int) {
+        val next = if (exclusions and Prefs.SCOPE_BIT_CC == 0) a.decor else DecorSettings.Default
+        PanelBackdrop.configure(a.decor, exclusions)
         PanelSliderGlass.configure(next[Decor.PanelTopTransparency])
         val topChanged = next[Decor.PanelTopTransparency] != style[Decor.PanelTopTransparency]
         if (!topChanged && next[Decor.PanelColumns] == style[Decor.PanelColumns] && next.on(Decor.PanelSurface) == style.on(Decor.PanelSurface) &&

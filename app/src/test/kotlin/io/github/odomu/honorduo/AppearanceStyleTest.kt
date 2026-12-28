@@ -49,6 +49,12 @@ class AppearanceStyleTest {
                 for (p in plan) {
                     val radius = p.scale * 82f
                     assertEquals(p.tile, PanelGrid.target(plan, p.left + radius, p.top + radius, 37))
+                    for (x in listOf(p.left + 1, p.left + radius, p.left + p.tile.width * p.scale - 1)) {
+                        for (y in listOf(p.top + 1, p.top + p.tile.height * p.scale - 5)) {
+                            assertEquals(p.tile, PanelGrid.target(plan, x, y, 37))
+                            assertEquals(p.tile, PanelGrid.target(plan.asReversed(), x, y, 37))
+                        }
+                    }
                 }
             }
         }

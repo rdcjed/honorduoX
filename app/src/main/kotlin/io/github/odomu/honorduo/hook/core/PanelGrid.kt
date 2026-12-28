@@ -31,11 +31,14 @@ internal object PanelGrid {
         var best: Tile? = null
         var distance = Float.MAX_VALUE
         for (p in plan) {
-            val half = p.tile.width * p.scale / 2
-            val dx = x - p.left - half
-            val dy = y - p.top - half
-            if (kotlin.math.abs(dx) > half + gap / 2f || y < p.top - gap / 2f ||
-                y > p.top + p.tile.height * p.scale + gap / 2f) continue
+            // A labelled tile is taller than its icon. Give the visible rectangle
+            // priority over a neighbouring hit slop, including the label at the bottom.
+            val right = p.left + p.tile.width * p.scale
+            val bottom = p.top + p.tile.height * p.scale
+            val dx = maxOf(p.left - x, x - right, 0f)
+            val dy = maxOf(p.top - y, y - bottom, 0f)
+            if (dx == 0f && dy == 0f) return p.tile
+            if (dx > gap / 2f || dy > gap / 2f) continue
             val d = dx * dx + dy * dy
             if (d < distance) {
                 best = p.tile

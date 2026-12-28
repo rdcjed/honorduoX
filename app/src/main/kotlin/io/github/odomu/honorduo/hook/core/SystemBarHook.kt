@@ -447,6 +447,9 @@ internal object SystemBarHook {
             )
         StatusBarRowManager.setSuppressed(excluded)
         BarStyle.refresh()
+        if (scope and Prefs.SCOPE_BIT_KEYGUARD != 0) ControlCenterHook.refreshPanels(a)
+        PanelBackdrop.refresh()
+        NotificationCards.refresh(a)
         ShadeClock.update()
         if (SystemUiHook.debugLog()) {
             SystemUiHook.log(

@@ -6,7 +6,11 @@ import android.view.View
 import android.widget.FrameLayout
 import android.graphics.RectF
 import org.junit.Assert.assertFalse
+import io.github.odomu.honorduo.hook.core.ControlCenterHook
+import io.github.odomu.honorduo.hook.core.PanelBackdrop
 import io.github.odomu.honorduo.hook.tracker.ShadePanelScale
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
@@ -187,5 +191,135 @@ class PanelScaleTest {
         ShadePanelScale.applyAll(0.85f)
         assertEquals(requests, panel.layoutRequests)
         assertEquals(0.85f, panel.scaleX, 0f)
+    }
+
+    @Test fun enlargedControlsDoNotResizeTheSharedPanelDuringPageChanges() {
+        val column = FrameLayout(context).apply { layout(0, 0, 1272, 2800) }
+        val controls = FrameLayout(context)
+        val header = View(context)
+        val notifications = View(context)
+        column.addView(controls)
+        column.addView(header)
+        column.addView(notifications)
+        controls.layout(251, 0, 1020, 2800)
+        header.layout(251, 0, 1020, 407)
+        ShadePanelScale.register(column)
+        ShadePanelScale.bindControls(column, controls, header)
+        val spec = View.MeasureSpec.makeMeasureSpec(2800, View.MeasureSpec.EXACTLY)
+        repeat(8) {
+            controls.visibility = if (it % 2 == 0) View.VISIBLE else View.INVISIBLE
+            ShadePanelScale.applyAll(1.5f)
+            assertEquals(1f, column.scaleX, 0f)
+            assertEquals(1f, notifications.scaleY, 0f)
+            assertEquals(1.5f, header.scaleX, 0f)
+            assertEquals(1.5f, controls.scaleY, 0f)
+            assertEquals(spec, ShadePanelScale.heightMeasureSpec(column, spec))
+            assertEquals(1867, View.MeasureSpec.getSize(ShadePanelScale.heightMeasureSpec(controls, spec)))
+            assertEquals(1.5f, ShadePanelScale.nativeScale(controls, 1f), 0f)
+        }
+        controls.layout(100, 0, 1172, 2800)
+        assertEquals(1272f / 1072, controls.scaleX, .001f)
+        ShadePanelScale.applyAll(.85f)
+        assertEquals(.85f, column.scaleY, 0f)
+        assertEquals(1f, controls.scaleX, .0001f)
+        assertEquals(1f, header.scaleX, .0001f)
+        ShadePanelScale.applyAll(1f)
+        assertFalse(column.isPivotSet)
+    }
+
+    @Test fun excludedPanelsKeepNativeSizeAcrossLiveScopeChanges() {
+        val column = FrameLayout(context).apply { layout(0, 0, 1272, 2800) }
+        val controls = FrameLayout(context)
+        val header = View(context)
+        column.addView(controls)
+        column.addView(header)
+        controls.layout(251, 0, 1020, 2800)
+        header.layout(251, 0, 1020, 407)
+        ShadePanelScale.register(column)
+        ShadePanelScale.bindControls(column, controls, header)
+        for (size in listOf(80, 120, 50, 100)) {
+            for (scope in listOf(0, Prefs.SCOPE_BIT_CC, Prefs.SCOPE_BIT_SHADE, 3)) {
+                val settings = ModuleSettings.defaults().apply {
+                    enabled = true
+                    effectiveScope = scope
+                    shadeIconScale = size
+                }
+                ControlCenterHook.onConfigChanged(StatusAppearance.of(settings))
+                val cc = if (scope and Prefs.SCOPE_BIT_CC != 0) 1f else size / 100f
+                val shade = if (scope and Prefs.SCOPE_BIT_SHADE != 0) 1f else minOf(1f, size / 100f)
+                assertEquals(shade, column.scaleX, .0001f)
+                assertEquals(cc, controls.scaleY * column.scaleY, .0001f)
+                assertEquals(cc, header.scaleX * column.scaleX, .0001f)
+            }
+        }
+    }
+
+    @Test fun shadeTintSurvivesBackupAndRespectsScopeAndMasterSwitch() {
+        val d = DecorSettings.Default.change(Decor.ShadeTint, 1)
+            .change(Decor.ShadeColor, 0x203040).change(Decor.ShadeOpacity, 50)
+            .change(Decor.ShadeTransparency, 25)
+        val settings = ModuleSettings.defaults().apply { enabled = true; decor = d }
+        val restored = ModuleSettings.fromBundle(settings.toBundle())
+        assertEquals(d, restored.decor)
+        val shade = requireNotNull(PanelBackdrop.background(d, Prefs.SCOPE_BIT_CC, false, true))
+        assertEquals(.75f, shade.alpha, 0f)
+        assertEquals(0x7f203040, shade.colors!!.first())
+        assertEquals(null, PanelBackdrop.background(d, Prefs.SCOPE_BIT_SHADE, false, true))
+        assertEquals(null, PanelBackdrop.background(d, 0, true, false))
+        assertEquals(null, PanelBackdrop.background(d, 0, false, false))
+        restored.enabled = false
+        assertEquals(null, PanelBackdrop.background(StatusAppearance.of(restored).decor, 0, false, true))
+    }
+
+    @Test fun swipeBlendsBothGradientStopsWithoutDarkeningTransparentEndpoints() {
+        val native = PanelBackdrop.Background(null, 1f)
+        val fade = PanelBackdrop.Background(intArrayOf(0xff0080ff.toInt(), 0x000080ff), 1f)
+        val shade = PanelBackdrop.Background(IntArray(2) { 0xffff8000.toInt() }, .4f)
+        val middle = PanelBackdrop.blend(shade, fade, .5f)
+        assertEquals(.7f, middle.alpha, .001f)
+        assertEquals(0xff808080.toInt(), middle.colors!![0])
+        assertEquals(0x80ff8000.toInt(), middle.colors[1])
+        assertEquals(0x800080ff.toInt(), PanelBackdrop.blend(native, fade, .5f).colors!![0])
+        assertEquals(0x80ff8000.toInt(), PanelBackdrop.blend(shade, native, .5f).colors!![1])
+        assertEquals(shade, PanelBackdrop.blend(shade, fade, 0f))
+        assertEquals(fade, PanelBackdrop.blend(shade, fade, 1f))
+    }
+
+    @Test fun swipeTracksBothDirectionsAndCancellationThenStopsOnDetach() {
+        val blur = View(context).apply { alpha = .65f; transitionAlpha = .8f }
+        val frame = View(context)
+        val layer = PanelBackdrop.Layer()
+        val shade = PanelBackdrop.Background(null, .5f)
+        val controls = PanelBackdrop.Background(null, 1f)
+        layer.show(blur, controls)
+        layer.follow(blur, frame, shade, controls)
+        for (f in listOf(1f, .5f, 1f, .75f, 0f, .25f, 0f, .5f, 1f, .5f)) {
+            frame.alpha = f
+            blur.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals(.4f + .4f * f, blur.transitionAlpha, .001f)
+            assertEquals(.65f, blur.alpha, .001f)
+        }
+        layer.onViewDetachedFromWindow(blur)
+        frame.alpha = 0f
+        blur.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals(.8f, blur.transitionAlpha, .001f)
+    }
+
+    @Test fun shadeTransparencyDoesNotOverwriteTheNativeAnimationOrLeakToControls() {
+        val blur = View(context).apply { alpha = .6f; transitionAlpha = .8f }
+        val layer = PanelBackdrop.Layer()
+        val d = DecorSettings.Default.change(Decor.ShadeTransparency, 50)
+            .change(Decor.PanelBackdrop, 1)
+        val shade = requireNotNull(PanelBackdrop.background(d, 0, false, true))
+        repeat(4) { layer.show(blur, shade) }
+        assertEquals(.4f, blur.transitionAlpha, .001f)
+        assertEquals(.6f, blur.alpha, .001f)
+        layer.show(blur, requireNotNull(PanelBackdrop.background(d, 0, true, false)))
+        assertEquals(.8f, blur.transitionAlpha, .001f)
+        layer.show(blur, PanelBackdrop.Background(null, 0f))
+        assertEquals(0f, blur.transitionAlpha, 0f)
+        layer.clear()
+        assertEquals(.8f, blur.transitionAlpha, .001f)
+        assertEquals(.6f, blur.alpha, .001f)
     }
 }

@@ -120,6 +120,14 @@ private val STATUS_BAR_ENTRIES = listOf(
         R.drawable.ic_card_appearance, SettingsPart.Appearance,
     ),
     SettingEntry(
+        R.string.card_notifications_title, R.string.card_notifications_summary,
+        R.drawable.ic_card_notifications, SettingsPart.Notifications,
+    ),
+    SettingEntry(
+        R.string.card_capsule_title, R.string.card_capsule_summary,
+        R.drawable.ic_card_capsule, SettingsPart.SmartCapsule,
+    ),
+    SettingEntry(
         R.string.drawing_part_shade, R.string.card_shade_summary,
         R.drawable.ic_lucide_sliders_horizontal, SettingsPart.Shade,
     ),
@@ -155,6 +163,10 @@ private val STATUS_BAR_ENTRIES = listOf(
         R.string.card_speed_title, R.string.card_speed_summary,
         R.drawable.ic_card_speed, SettingsPart.NetworkSpeed,
     ),
+)
+
+internal val folderSearchTitles = listOf(
+    R.string.folder_surface, R.string.folder_icon_size, R.string.decor_radius, R.string.decor_transparency,
 )
 
 private data class SettingsLink(
@@ -215,7 +227,10 @@ internal fun LazyListScope.settingsTab(
                 launcherGrid.copy(title = R.string.smallest_width_title, summary = R.string.smallest_width_summary),
                 dock,
             )
-            val links = (listOf(trio) + desktopLinks + backup).filter {
+            val folderLinks = folderSearchTitles.map { title ->
+                launcherGrid.copy(title = title, summary = R.string.launcher_grid_title)
+            }
+            val links = (listOf(trio) + desktopLinks + folderLinks + backup).filter {
                 settingSearchMatches(needle, resources.getString(it.title), resources.getString(it.summary))
             }
             if (results.isEmpty() && links.isEmpty()) {
@@ -264,6 +279,8 @@ internal fun LazyListScope.settingsTab(
             SettingsPart.Readouts -> Color(0xFFC4841E)
             SettingsPart.NetworkSpeed -> Color(0xFF168C9E)
             SettingsPart.Type -> Color(0xFF735DC2)
+            SettingsPart.SmartCapsule -> Color(0xFF9953C7)
+            SettingsPart.Notifications -> Color(0xFFC4841E)
             SettingsPart.Shade -> Color(0xFF21A28E)
             else -> Color(0xFF3485D4)
         }
@@ -280,7 +297,9 @@ private fun LazyListScope.settingsLinkSection(
     links: List<SettingsLink>,
     columns: Int,
 ) {
-    settingsGroupTitle(title)
+    item(key = "settings-group-$title") {
+        CompositionLocalProvider(LocalCompactSettings provides true) { SettingsGroupTitle(title) }
+    }
     links.chunked(columns).forEach { pair ->
         item(key = "tile-${pair[0].title}") {
             Row(
@@ -316,6 +335,7 @@ private fun LazyListScope.settingsGroupTitle(@StringRes title: Int) {
 
 @Composable
 internal fun AppearanceSettingsSheet(
+    part: SettingsPart,
     settings: ModuleSettings,
     onDismiss: () -> Unit,
     update: ((SettingsStore) -> Unit) -> Unit,
@@ -328,7 +348,7 @@ internal fun AppearanceSettingsSheet(
     OverlayBottomSheet(
         show = true,
         modifier = Modifier.layerBackdrop(backdrop),
-        title = stringResource(R.string.section_appearance),
+        title = stringResource(part.labelRes),
         insideMargin = DpSize(12.dp, 6.dp),
         onDismissRequest = onDismiss,
         onDismissFinished = onDismiss,
@@ -343,7 +363,8 @@ internal fun AppearanceSettingsSheet(
                     .padding(bottom = bottomInset),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                appearanceSettingsTab(settings, update)
+                if (part == SettingsPart.SmartCapsule) smartCapsuleSettingsTab(settings, update)
+                else appearanceSettingsTab(settings, update)
             }
         }
     }
@@ -353,75 +374,15 @@ internal fun LazyListScope.appearanceSettingsTab(
     settings: ModuleSettings,
     update: ((SettingsStore) -> Unit) -> Unit,
 ) {
-    val appearance = StatusAppearance.of(settings)
-    val controls = contentControlsFor(SettingsPart.Appearance)
-    val displayControls = setOf(
-        ContentControl.AntiBurnIn, ContentControl.EffectiveScope,
-        ContentControl.CapsuleNoScale, ContentControl.Enabled,
-    )
-    val capsuleTitles = setOf(R.string.smart_capsule_width_title, R.string.smart_capsule_height_title)
+    val controls = contentControlsFor(SettingsPart.Appearance) - ContentControl.Enabled
+    val displayControls = setOf(ContentControl.AntiBurnIn, ContentControl.EffectiveScope)
+    item(key = "appearance-master") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            ContentControlRow(ContentControl.Enabled, settings, update)
+        }
+    }
     settingsGroupTitle(R.string.settings_appearance_size)
-    item(key = "appearance-size") {
-        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Column {
-                slidersForEditor(SettingsPart.Appearance).filter { it.enabled(appearance) && it.titleRes(appearance) !in capsuleTitles }.forEach { slider ->
-                    SliderRow(slider, settings, update)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 48.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        for (bound in listOf(slider.min, slider.maxFor(appearance))) {
-                            Text(
-                                text = "$bound${slider.suffix.orEmpty()}",
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-    settingsGroupTitle(R.string.smart_capsule_settings_title)
-    item(key = "appearance-smart-capsule-theme") {
-        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            SmartCapsuleThemePicker(settings) { value -> update { it.setSmartCapsuleTheme(value) } }
-        }
-    }
-    item(key = "appearance-smart-capsule-music-progress") {
-        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Column {
-                SwitchPreference(checked = settings.smartCapsuleMusicProgress,
-                    onCheckedChange = { value -> update { it.setSmartCapsuleMusicProgress(value) } },
-                    title = stringResource(R.string.smart_capsule_music_progress_title),
-                    summary = stringResource(R.string.smart_capsule_music_progress_summary))
-                if (settings.smartCapsuleMusicProgress) {
-                    SmartCapsuleMusicProgressPicker(settings) { value -> update { it.setSmartCapsuleMusicProgressStyle(value) } }
-                }
-            }
-        }
-    }
-    item(key = "appearance-smart-capsule-size") {
-        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Column {
-                slidersForEditor(SettingsPart.Appearance).filter { it.enabled(appearance) && it.titleRes(appearance) in capsuleTitles }.forEach { slider ->
-                    SliderRow(slider, settings, update)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 48.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        for (bound in listOf(slider.min, slider.maxFor(appearance))) {
-                            Text(
-                                text = "$bound${slider.suffix.orEmpty()}",
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    appearanceSizeRows(SettingsPart.Appearance, settings, update)
     settingsGroupTitle(R.string.bar_style)
     item(key = "appearance-bar-style") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -443,6 +404,65 @@ internal fun LazyListScope.appearanceSettingsTab(
     settingsGroupTitle(R.string.decor_notifications)
     item(key = "appearance-notifications") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { DecorControls(settings, update).Notifications() }
+    }
+}
+
+private fun LazyListScope.smartCapsuleSettingsTab(
+    settings: ModuleSettings,
+    update: ((SettingsStore) -> Unit) -> Unit,
+) {
+    item(key = "appearance-smart-capsule-theme") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            SmartCapsuleThemePicker(settings) { value -> update { it.setSmartCapsuleTheme(value) } }
+        }
+    }
+    item(key = "appearance-smart-capsule-music-progress") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Column {
+                SwitchPreference(checked = settings.smartCapsuleMusicProgress,
+                    onCheckedChange = { value -> update { it.setSmartCapsuleMusicProgress(value) } },
+                    title = stringResource(R.string.smart_capsule_music_progress_title),
+                    summary = stringResource(R.string.smart_capsule_music_progress_summary))
+                if (settings.smartCapsuleMusicProgress) {
+                    SmartCapsuleMusicProgressPicker(settings) { value -> update { it.setSmartCapsuleMusicProgressStyle(value) } }
+                }
+            }
+        }
+    }
+    appearanceSizeRows(SettingsPart.SmartCapsule, settings, update)
+    item(key = "capsule-no-scale") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            ContentControlRow(ContentControl.CapsuleNoScale, settings, update)
+        }
+    }
+}
+
+private fun LazyListScope.appearanceSizeRows(
+    part: SettingsPart,
+    settings: ModuleSettings,
+    update: ((SettingsStore) -> Unit) -> Unit,
+) {
+    val appearance = StatusAppearance.of(settings)
+    item(key = "appearance-size") {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Column {
+                slidersForEditor(part).filter { it.enabled(appearance) }.forEach { slider ->
+                    SliderRow(slider, settings, update)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 48.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        for (bound in listOf(slider.min, slider.maxFor(appearance))) {
+                            Text(
+                                text = "$bound${slider.suffix.orEmpty()}",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -519,6 +539,28 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         SearchSetting("speedHide", R.string.duo_speed_hide, R.string.duo_speed_hide_note, SettingsPart.NetworkSpeed),
         SearchSetting("speedWeight", R.string.duo_speed_weight, R.string.duo_speed_style, SettingsPart.NetworkSpeed),
         SearchSetting("speedUnit", R.string.duo_speed_unit, R.string.duo_speed_decimals, SettingsPart.NetworkSpeed),
+        SearchSetting("capsuleTheme", R.string.smart_capsule_theme_title, R.string.card_capsule_summary, SettingsPart.SmartCapsule),
+        SearchSetting("capsuleMusic", R.string.smart_capsule_music_progress_title, R.string.smart_capsule_music_progress_summary, SettingsPart.SmartCapsule),
+        SearchSetting("shadeCardRadius", R.string.shade_card_radius, R.string.shade_card_style, SettingsPart.Notifications),
+        SearchSetting("shadeCardTransparency", R.string.shade_card_transparency, R.string.shade_card_style, SettingsPart.Notifications),
+        SearchSetting("shadeTint", R.string.shade_tint, R.string.shade_background, SettingsPart.Notifications),
+        SearchSetting("shadeTransparency", R.string.shade_transparency, R.string.shade_transparency_note, SettingsPart.Notifications),
+        SearchSetting("shadeOpacity", R.string.shade_opacity, R.string.shade_background, SettingsPart.Notifications),
+        SearchSetting("panelBackdrop", R.string.panel_backdrop, R.string.card_shade_summary, SettingsPart.Shade),
+        SearchSetting("panelColumns", R.string.panel_columns, R.string.panel_columns_note, SettingsPart.Shade),
+        SearchSetting("panelTopTransparency", R.string.panel_top_transparency, R.string.panel_top_transparency_note, SettingsPart.Shade),
+        SearchSetting("panelSurface", R.string.panel_surface, R.string.settings_group_panel, SettingsPart.Shade),
+        SearchSetting("panelTransparency", R.string.panel_bottom_transparency, R.string.panel_surface, SettingsPart.Shade),
+        SearchSetting("panelRadius", R.string.panel_bottom_radius, R.string.panel_surface, SettingsPart.Shade),
+        SearchSetting("panelStart", R.string.panel_start, R.string.panel_gradient, SettingsPart.Shade),
+        SearchSetting("panelEnd", R.string.panel_end, R.string.panel_gradient, SettingsPart.Shade),
+        SearchSetting("panelTint", R.string.panel_tint, R.string.panel_backdrop, SettingsPart.Shade),
+        SearchSetting("panelOpacity", R.string.bar_fill_opacity, R.string.panel_backdrop, SettingsPart.Shade),
+        SearchSetting("barInk", R.string.bar_ink, R.string.bar_ink_note, SettingsPart.Appearance),
+        SearchSetting("barShadow", R.string.bar_text_shadow, R.string.bar_style, SettingsPart.Appearance),
+        SearchSetting("barBackdrop", R.string.bar_backdrop, R.string.bar_style, SettingsPart.Appearance),
+        SearchSetting("barFill", R.string.bar_fill, R.string.bar_backdrop, SettingsPart.Appearance),
+        SearchSetting("barOpacity", R.string.bar_fill_opacity, R.string.bar_backdrop, SettingsPart.Appearance),
         SearchSetting("twoRows", R.string.decor_two_rows, R.string.decor_two_rows_detail, SettingsPart.Appearance),
         SearchSetting("colored", R.string.decor_colored, R.string.decor_colored_detail, SettingsPart.Appearance),
         SearchSetting("bar", R.string.decor_bar, R.string.decor_bar_detail, SettingsPart.Battery),
@@ -535,7 +577,7 @@ private fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit) 
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focusManager.clearFocus() }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
             .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
