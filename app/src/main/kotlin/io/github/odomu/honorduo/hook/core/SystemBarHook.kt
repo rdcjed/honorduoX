@@ -338,7 +338,7 @@ internal object SystemBarHook {
      * Feeds the pull-down panel's showing type to [ScopeTracker].
      *
      * `setPanelShowingType` runs on transitions only - 1 shade, 2 control center,
-     * 0 collapsed, 3/4 the same two over the lockscreen - so this replaces the old
+     * 0 collapsed, 3 heads-up, 4 keyguard, 5 horizontal swipe - so this replaces the old
      * `setExpandedHeightInternal` hook, which did a reflective field read on every
      * frame of every drag. The parameter is a `byte`, which boxes to `Byte`; reading
      * it as `Int` always yielded 0 and reset the state on every call.

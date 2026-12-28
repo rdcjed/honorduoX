@@ -14,6 +14,7 @@ import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -83,6 +84,44 @@ class NotificationCardsTest {
         }
     }
 
+    @Test fun reusedRowKeepsNativeBannerAndCustomShadeAcrossRepeatedTransitions() {
+        val a = StatusAppearance.of(ModuleSettings.defaults().apply {
+            enabled = true
+            effectiveScope = Prefs.SCOPE_ALL
+            decor = DecorSettings.Default.change(Decor.ShadeCardStyle, 1)
+                .change(Decor.ShadeCardRadius, 35).change(Decor.ShadeCardTransparency, 82)
+        })
+        val row = FrameLayout(RuntimeEnvironment.getApplication())
+        val bg = View(row.context).apply { alpha = .7f; transitionAlpha = .9f }
+        row.addView(bg)
+        val card = NotificationCards.Card()
+        val changes = mutableListOf<Int?>()
+        fun check(type: Int, styled: Boolean) {
+            ScopeTracker.onPanelType(type)
+            val style = NotificationCards.style(a)
+            card.update(row, style, View::class.java) { changes.add(card.radiusDp) }
+            assertEquals(if (styled) 35 else null, card.radiusDp)
+            assertEquals(if (styled) .9f * .18f else .9f, bg.transitionAlpha, .001f)
+            assertEquals(.7f, bg.alpha, 0f)
+        }
+        try {
+            check(0, false)
+            check(3, false)
+            assertTrue(changes.isEmpty())
+            check(1, true)
+            check(5, true)
+            check(2, true)
+            check(3, false)
+            check(3, false)
+            check(0, false)
+            check(1, true)
+            check(3, false)
+            assertEquals(listOf(35, null, 35, null), changes)
+        } finally {
+            ScopeTracker.onPanelType(0)
+        }
+    }
+
     @Test fun excludedLockscreenKeepsBothPagesNativeIncludingCancelledSwipes() {
         val a = StatusAppearance.of(ModuleSettings.defaults().apply {
             enabled = true
@@ -91,9 +130,9 @@ class NotificationCardsTest {
                 .change(Decor.ShadeTint, 1).change(Decor.PanelBackdrop, 1)
         })
         try {
-            for ((index, type) in listOf(3, 5, 3, 5, 4, 5, 4, 0, 1, 5, 2).withIndex()) {
+            for ((index, type) in listOf(4, 5, 4, 5, 4, 0, 1, 5, 2).withIndex()) {
                 ScopeTracker.onPanelType(type)
-                val blocked = index < 7
+                val blocked = index < 5
                 val mask = ScopeTracker.panelExclusions(a.effectiveScope)
                 assertEquals(!blocked && type != 0, NotificationCards.style(a) != null)
                 for (controls in listOf(true, false)) {

@@ -35,7 +35,9 @@ internal object ScopeTracker {
     private const val PANEL_NONE = 0
     private const val PANEL_SHADE = 1
     private const val PANEL_CONTROL_CENTER = 2
-    private const val PANEL_SHADE_OVER_KEYGUARD = 3
+    // HnPanelViewControllerImpl.onHeadsUpStatusChanged(true) shows the notification
+    // stack for a banner while keeping the shade header and blur hidden.
+    private const val PANEL_HEADS_UP = 3
     private const val PANEL_CONTROL_CENTER_OVER_KEYGUARD = 4
     private const val PANEL_SWIPING = 5
 
@@ -56,13 +58,17 @@ internal object ScopeTracker {
 
     /** A panel is expanded, whichever page it is and whether it is over the lockscreen. */
     val panelExpanded: Boolean
-        get() = panelType != PANEL_NONE
+        get() = when (panelType) {
+            PANEL_NONE, PANEL_HEADS_UP -> false
+            PANEL_SHADE, PANEL_CONTROL_CENTER, PANEL_CONTROL_CENTER_OVER_KEYGUARD, PANEL_SWIPING -> true
+            else -> false
+        }
 
     val panelSwiping: Boolean
         get() = panelType == PANEL_SWIPING
 
     val shadeActive: Boolean
-        get() = panelType == PANEL_SHADE || panelType == PANEL_SHADE_OVER_KEYGUARD
+        get() = panelType == PANEL_SHADE
 
     val controlCenterActive: Boolean
         get() = panelType == PANEL_CONTROL_CENTER || panelType == PANEL_CONTROL_CENTER_OVER_KEYGUARD
@@ -142,15 +148,13 @@ internal object ScopeTracker {
     /**
      * Fed by the panel hook.
      *
-     * The platform's encoding is 0 collapsed, 1 the notification panel, 2 the control
-     * center, and 3/4 the same two pulled down over the lockscreen - in that order, which
-     * is why the two "over keyguard" codes are read as panel types rather than as a
-     * separate lockscreen flag.
+     * A heads-up banner can reuse an attached shade row. Report the transition
+     * even when both the previous and the new state have no expanded panel.
      */
     fun onPanelType(type: Int) {
         if (type == panelType) return
         if (type != PANEL_SWIPING) {
-            panelOverKeyguard = type == PANEL_SHADE_OVER_KEYGUARD || type == PANEL_CONTROL_CENTER_OVER_KEYGUARD
+            panelOverKeyguard = type == PANEL_CONTROL_CENTER_OVER_KEYGUARD
         }
         panelType = type
         SystemBarHook.updateEffectiveScopeState()

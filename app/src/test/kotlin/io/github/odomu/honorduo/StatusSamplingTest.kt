@@ -431,7 +431,10 @@ class StatusSamplingTest {
         }
         try {
             checkPolling(true, true)
-            for (panel in listOf(1, 2, 3, 4, 1)) {
+            ScopeTracker.onPanelType(3) // A banner leaves the underlying status bar visible.
+            assertFalse(StatusBarRowManager.suppressed)
+            checkPolling(true, true)
+            for (panel in listOf(1, 2, 4, 1)) {
                 ScopeTracker.onPanelType(panel)
                 assertTrue(StatusBarRowManager.suppressed)
                 checkPolling(false, false)

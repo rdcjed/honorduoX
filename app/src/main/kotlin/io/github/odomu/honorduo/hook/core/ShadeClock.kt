@@ -19,6 +19,13 @@ internal object ShadeClock {
     private var render: Method? = null
     private var ticker: ShadeClockTicker? = null
 
+    // MagicOS keeps the notification header on screen during a swipe in either direction.
+    // Let the native header animation hide it before restoring the minute-only clock.
+    internal fun shouldShowSeconds(
+        screenOn: Boolean = ScreenStateTracker.isScreenOn,
+        enabled: Boolean = ModuleConfig.appearance().shadeSeconds,
+    ): Boolean = screenOn && enabled && (ScopeTracker.shadeActive || ScopeTracker.panelSwiping)
+
     fun install(module: XposedModule, cl: ClassLoader, interactor: String): Int {
         val header = Refl.cls(interactor, cl) ?: return 0
         val getter = Refl.methodNamed(header, "getClockTime", 0) ?: return 0
@@ -36,7 +43,7 @@ internal object ShadeClock {
         val emit = Refl.methodNamed(mapper, "emit", 2) ?: return count
         return count + SystemUiHook.hook(module, emit, "honorduo-shade-clock-minute") { chain ->
             val result = chain.proceed()
-            if (ScopeTracker.shadeActive && ModuleConfig.appearance().shadeSeconds) {
+            if (shouldShowSeconds()) {
                 main.post { ticker?.refresh() }
             }
             result
@@ -62,8 +69,7 @@ internal object ShadeClock {
             main.post { update() }
             return
         }
-        val active = ScopeTracker.shadeActive && ScreenStateTracker.isScreenOn &&
-            ModuleConfig.appearance().shadeSeconds
+        val active = shouldShowSeconds()
         if (active && ticker == null) {
             val header = owner.get() ?: return
             ticker = runCatching { createTicker(header) }.onFailure {

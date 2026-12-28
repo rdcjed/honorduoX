@@ -4,7 +4,9 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import io.github.odomu.honorduo.hook.core.ClockSlot
+import io.github.odomu.honorduo.hook.core.ShadeClock
 import io.github.odomu.honorduo.hook.core.ShadeClockTicker
+import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.hook.core.ShadeClockLayout
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.Prefs
@@ -21,6 +23,54 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class ShadeClockTest {
+    @Test fun secondsFollowTheVisibleHeaderThroughSwipesAndRebounds() {
+        val handler = Handler(Looper.getMainLooper())
+        val calls = mutableListOf<Boolean>()
+        val ticker = ShadeClockTicker(handler) { calls.add(it) }
+        fun change(type: Int, screenOn: Boolean = true, enabled: Boolean = true) {
+            ScopeTracker.onPanelType(type)
+            ticker.setActive(ShadeClock.shouldShowSeconds(screenOn, enabled))
+        }
+        try {
+            change(3)
+            assertTrue(calls.isEmpty())
+            assertFalse(handler.hasCallbacks(ticker))
+            for ((shade, controls) in listOf(1 to 2, 1 to 4)) {
+                calls.clear()
+                change(shade)
+                change(5)
+                change(shade) // Cancel a swipe out of notifications.
+                change(5)
+                assertEquals(listOf(true), calls)
+                assertTrue(handler.hasCallbacks(ticker))
+                change(controls)
+                assertEquals(listOf(true, false), calls)
+                assertFalse(handler.hasCallbacks(ticker))
+
+                change(5) // Prepare the clock before the notification page settles.
+                assertTrue(handler.hasCallbacks(ticker))
+                change(controls)
+                assertFalse(handler.hasCallbacks(ticker))
+                change(5)
+                ticker.refresh() // A minute change arrives during the swipe.
+                change(shade)
+                assertEquals(listOf(true, false, true, false, true, true), calls)
+                change(0)
+                assertFalse(handler.hasCallbacks(ticker))
+            }
+            change(5)
+            change(5, screenOn = false)
+            assertFalse(handler.hasCallbacks(ticker))
+            change(5)
+            assertTrue(handler.hasCallbacks(ticker))
+            change(5, enabled = false)
+            assertFalse(handler.hasCallbacks(ticker))
+        } finally {
+            ticker.setActive(false)
+            ScopeTracker.onPanelType(0)
+        }
+    }
+
     @Test fun closingOrReopeningInsideDisplayDoesNotLeaveAnOrphanTick() {
         val handler = Handler(Looper.getMainLooper())
         lateinit var ticker: ShadeClockTicker
