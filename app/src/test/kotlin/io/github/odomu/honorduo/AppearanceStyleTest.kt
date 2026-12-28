@@ -13,6 +13,7 @@ import io.github.odomu.honorduo.hook.core.PanelGrid
 import io.github.odomu.honorduo.hook.core.PanelBackgrounds
 import io.github.odomu.honorduo.hook.core.PanelBackdrop
 import io.github.odomu.honorduo.hook.core.PanelTiles
+import io.github.odomu.honorduo.hook.launcher.FolderSurfaces
 import io.github.odomu.honorduo.hook.core.SurfaceStyle
 import io.github.odomu.honorduo.hook.statusbar.BarStyle
 import io.github.odomu.honorduo.model.Decor
@@ -29,6 +30,58 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class AppearanceStyleTest {
+    private class AnimationImage : ImageView(RuntimeEnvironment.getApplication()) {
+        @JvmField var mResRadius = 12
+        @JvmField var mRadius = 42f
+    }
+
+    @Test fun folderAnimationMatchesPreviewBeforeFirstFrameAndPreservesNativeFade() {
+        val view = AnimationImage().apply { alpha = .6f; transitionAlpha = .8f }
+        val surface = FolderSurfaces.AnimationSurface(view.javaClass)
+        assertNull(surface.prepare(view, DecorSettings.Default))
+        val style = DecorSettings.Default.change(Decor.FolderSurface, 1)
+            .change(Decor.FolderTransparency, 76).change(Decor.FolderRadius, 34)
+        repeat(3) {
+            val listener = checkNotNull(surface.prepare(view, style))
+            assertEquals(.192f, view.transitionAlpha, .001f)
+            assertEquals(.6f, view.alpha, 0f)
+            val radius = 34 * view.resources.displayMetrics.density
+            assertEquals(radius, view.mRadius, .001f)
+            assertEquals(radius, view.mResRadius.toFloat(), .51f)
+            listener.onViewDetachedFromWindow(view)
+            assertEquals(.8f, view.transitionAlpha, .001f)
+            assertEquals(12, view.mResRadius)
+            assertEquals(42f, view.mRadius, 0f)
+        }
+        val listener = checkNotNull(surface.prepare(view, style.change(Decor.FolderTransparency, 100)))
+        assertEquals(0f, view.transitionAlpha, 0f)
+        view.transitionAlpha = .5f
+        listener.onViewDetachedFromWindow(view)
+        assertEquals(.5f, view.transitionAlpha, 0f)
+    }
+
+    @Test fun cardFolderFadesOnlyItsBackgroundAndRestoresOnDisable() {
+        val view = FrameLayout(RuntimeEnvironment.getApplication())
+        val icon = ImageView(view.context)
+        view.addView(icon)
+        val layers = PanelBackgrounds()
+        val first = ColorDrawable(Color.BLACK).apply { alpha = 200 }
+        view.background = first
+        val enabled = DecorSettings.Default.change(Decor.FolderSurface, 1)
+        repeat(3) { FolderSurfaces.applyCard(view, layers, enabled.change(Decor.FolderTransparency, 50)) }
+        // ColorDrawable rounds the requested 100/255 to 99 on this Android API.
+        assertEquals(ColorDrawable(Color.BLACK).apply { alpha = 100 }.alpha, first.alpha)
+        val second = ColorDrawable(Color.WHITE)
+        view.background = second
+        FolderSurfaces.applyCard(view, layers, enabled.change(Decor.FolderTransparency, 100))
+        assertEquals(200, first.alpha)
+        assertEquals(0, second.alpha)
+        assertEquals(1f, view.transitionAlpha, 0f)
+        assertEquals(1f, icon.transitionAlpha, 0f)
+        FolderSurfaces.applyCard(view, layers, DecorSettings.Default)
+        assertEquals(255, second.alpha)
+    }
+
     @Test fun editorMapsVisibleSlotsBackToOriginalRowsAcrossFold() {
         for (rtl in listOf(false, true)) {
             val tiles = List(28) { i ->

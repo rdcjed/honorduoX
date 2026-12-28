@@ -2,6 +2,7 @@ package io.github.odomu.honorduo
 
 import android.app.Application
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import io.github.odomu.honorduo.hook.core.NotificationCards
@@ -24,6 +25,64 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class NotificationCardsTest {
+    private class Row : FrameLayout(RuntimeEnvironment.getApplication()) {
+        @JvmField val mBackgroundNormal = View(context)
+        val grouped = mutableListOf<Row>()
+        fun getAttachedChildren(): List<Row> = grouped
+    }
+
+    private class Media : FrameLayout(RuntimeEnvironment.getApplication()) {
+        val backing = View(context)
+        fun getMediaBackgroundView() = backing
+    }
+
+    @Test fun playerIsDiscoveredAlongsideGroupsWithoutStylingOtherStackChildren() {
+        val stack = FrameLayout(RuntimeEnvironment.getApplication())
+        val row = Row()
+        val child = Row()
+        row.grouped.add(child)
+        val player = Media()
+        stack.addView(player)
+        stack.addView(FrameLayout(stack.context))
+        stack.addView(row)
+        val seen = mutableListOf<ViewGroup>()
+        val targets = NotificationCards.Targets(Row::class.java, Media::class.java)
+        targets.visit(stack) { seen.add(it) }
+        assertEquals(listOf(player, row, child), seen)
+        assertEquals(row.mBackgroundNormal, targets.background(row))
+        assertEquals(player.backing, targets.background(player))
+        seen.clear()
+        NotificationCards.Targets(Row::class.java, null).visit(stack) { seen.add(it) }
+        assertEquals(listOf(row, child), seen)
+    }
+
+    @Test fun nestedMusicBackgroundTracksCardSettingsAndRestoresOnCollapse() {
+        val media = Media()
+        val swipe = FrameLayout(media.context)
+        val content = FrameLayout(media.context)
+        media.addView(swipe)
+        swipe.addView(content)
+        content.addView(media.backing)
+        val controls = listOf(TextView(media.context), android.widget.ImageView(media.context),
+            android.widget.SeekBar(media.context), android.widget.ImageButton(media.context))
+        controls.forEach { content.addView(it) }
+        val targets = NotificationCards.Targets(Row::class.java, Media::class.java)
+        media.backing.transitionAlpha = .8f
+        val card = NotificationCards.Card()
+        val radii = mutableListOf<Int?>()
+        fun apply(style: NotificationCards.Style?) {
+            card.update(media, style, View::class.java, targets.background(media)) { radii.add(card.radiusDp) }
+        }
+        repeat(3) { apply(NotificationCards.Style(35, 82)) }
+        assertEquals(.144f, media.backing.transitionAlpha, .001f)
+        apply(NotificationCards.Style(0, 100))
+        assertEquals(0f, media.backing.transitionAlpha, 0f)
+        (controls + listOf(media, swipe, content)).forEach { assertEquals(1f, it.transitionAlpha, 0f) }
+        apply(null)
+        assertEquals(.8f, media.backing.transitionAlpha, .001f)
+        assertEquals(listOf(35, 0, null), radii)
+    }
+
     @Test fun cardSettingsAreOptInAndIndependentOfTheShadeBackdrop() {
         val settings = ModuleSettings.defaults().apply {
             enabled = true

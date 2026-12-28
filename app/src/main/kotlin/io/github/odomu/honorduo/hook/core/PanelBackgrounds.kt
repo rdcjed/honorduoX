@@ -53,7 +53,7 @@ internal class PanelBackgrounds {
         if (view.transitionAlpha != state.applied) view.transitionAlpha = state.applied
     }
 
-    private fun fill(drawable: Drawable?) {
+    fun fill(drawable: Drawable?) {
         if (drawable == null) return
         val state = fills.getOrPut(drawable) { Alpha(drawable.mutate().alpha.toFloat()) }
         state.seen = pass

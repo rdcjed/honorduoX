@@ -268,7 +268,7 @@
     <string name="card_notifications_summary">背景 · 卡片 · 日期</string>
     <string name="shade_cards">通知卡片</string>
     <string name="shade_card_style">自定义通知卡片</string>
-    <string name="shade_card_note">仅调整下拉通知栏中的卡片背景，不改变文字和图标的透明度。</string>
+    <string name="shade_card_note">通知和音乐卡片共用背景透明度与圆角。文字、图标、专辑封面和播放控件保持原有透明度。</string>
     <string name="shade_card_radius">卡片圆角</string>
     <string name="shade_card_transparency">卡片背景透明度</string>
     <string name="shade_background">通知栏背景</string>
@@ -980,9 +980,9 @@
     <string name="smart_capsule_music_progress_wave_ring">波浪圆环</string>
     <string name="folder_style">文件夹外观</string>
     <string name="folder_surface">自定义文件夹背景</string>
-    <string name="folder_surface_note">只调整桌面上文件夹的底板，不改变应用图标和名称的透明度。</string>
+    <string name="folder_surface_note">调整桌面上普通文件夹和大文件夹的底板，不影响图标、名称和展开后的全屏模糊。</string>
     <string name="folder_icon_size">文件夹内图标大小</string>
-    <string name="folder_icon_note">空间不足时会限制图标大小。点击下方「应用并重启桌面」使文件夹设置生效。</string>
+    <string name="folder_icon_note">空间不足时会限制图标大小。调整图标大小后，请点击下方「应用并重启桌面」。</string>
     <string name="bar_style">状态栏配色与背景</string>
     <string name="bar_ink">状态栏图标与文字</string>
     <string name="bar_ink_auto">桌面跟随壁纸</string>

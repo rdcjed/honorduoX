@@ -219,7 +219,7 @@
     <string name="card_notifications_summary">Background, cards and date</string>
     <string name="shade_cards">Notification cards</string>
     <string name="shade_card_style">Customize notification cards</string>
-    <string name="shade_card_note">Only card backgrounds in the notification shade change. Text and icons keep their original opacity.</string>
+    <string name="shade_card_note">Notifications and music cards share background transparency and corner radius. Text, icons, album art and playback controls keep their original opacity.</string>
     <string name="shade_card_radius">Card corner radius</string>
     <string name="shade_card_transparency">Card background transparency</string>
     <string name="shade_background">Notification shade background</string>
@@ -984,9 +984,9 @@
     <string name="smart_capsule_music_progress_wave_ring">Wave ring</string>
     <string name="folder_style">Folder appearance</string>
     <string name="folder_surface">Customize folder backgrounds</string>
-    <string name="folder_surface_note">Style the folder on the home screen without fading its icons or title.</string>
+    <string name="folder_surface_note">Style regular and large folder backgrounds on the home screen. Icons, labels and full-screen blur in open folders stay unchanged.</string>
     <string name="folder_icon_size">Icon size inside folders</string>
-    <string name="folder_icon_note">Icons are limited to the available space. Apply and restart the launcher below for changes to take effect.</string>
+    <string name="folder_icon_note">Icons are limited to the available space. Apply and restart the launcher below after changing icon size.</string>
     <string name="bar_style">Status bar colors and background</string>
     <string name="bar_ink">Status bar icons and text</string>
     <string name="bar_ink_auto">Match home wallpaper</string>

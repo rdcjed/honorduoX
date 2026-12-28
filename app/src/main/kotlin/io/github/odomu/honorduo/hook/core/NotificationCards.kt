@@ -9,7 +9,6 @@ import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
-import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.WeakHashMap
 
@@ -18,14 +17,39 @@ internal object NotificationCards {
     private const val ROW_PACKAGE = "com.android.systemui.statusbar.notification.row."
     private val rows = WeakHashMap<ViewGroup, Card>()
     private var backgroundClass: Class<*>? = null
-    private var rowClass: Class<*>? = null
-    private var nestedRows: Method? = null
-    private var normal: Field? = null
+    private var targets: Targets? = null
     private var updateRadius: Method? = null
     private var setRadius: Method? = null
     private var current: Style? = null
 
     internal data class Style(val radiusDp: Int, val transparency: Int)
+
+    // The media player is a sibling of notification rows. Only its backing view
+    // belongs to the notification shade, not the album art or playback controls.
+    internal class Targets(private val row: Class<*>, private val media: Class<*>?) {
+        private val nestedRows = Refl.methodNamed(row, "getAttachedChildren", 0)
+        private val normal = Refl.field(row, "mBackgroundNormal")
+        private val mediaNormal = Refl.field(media, "mBackgroundNormal")
+        private val mediaBackground = Refl.methodNamed(media, "getMediaBackgroundView", 0)
+
+        fun background(view: ViewGroup): View? = if (media?.isInstance(view) == true) {
+            (Refl.invoke(mediaBackground, view) ?: Refl.get(mediaNormal, view)) as? View
+        } else Refl.get(normal, view) as? View
+
+        fun visit(stack: ViewGroup, accept: (ViewGroup) -> Unit) {
+            for (index in 0 until stack.childCount) {
+                val view = stack.getChildAt(index) as? ViewGroup ?: continue
+                if (media?.isInstance(view) == true) {
+                    accept(view)
+                    continue
+                }
+                if (!row.isInstance(view)) continue
+                accept(view)
+                val grouped = Refl.invoke(nestedRows, view) as? List<*> ?: continue
+                for (child in grouped) if (child is ViewGroup && row.isInstance(child)) accept(child)
+            }
+        }
+    }
 
     internal fun style(a: StatusAppearance, panelExpanded: Boolean = ScopeTracker.panelExpanded): Style? {
         // MagicOS reports type 5 between pages. Neither page is active then, but the
@@ -38,27 +62,16 @@ internal object NotificationCards {
 
     fun install(module: XposedModule, cl: ClassLoader): Int {
         val row = Refl.cls(ROW_PACKAGE + "ExpandableNotificationRow", cl) ?: return 0
-        rowClass = row
-        nestedRows = Refl.methodNamed(row, "getAttachedChildren", 0)
-        normal = Refl.field(row, "mBackgroundNormal")
         val concrete = Refl.cls(ROW_PACKAGE + "HnExpandableNotificationRow", cl) ?: row
         val outline = Refl.cls(ROW_PACKAGE + "ExpandableOutlineView", cl) ?: return 0
+        val media = Refl.cls("com.android.systemui.statusbar.notification.stack.HnMediaContainerView", cl)
+            ?.takeIf { outline.isAssignableFrom(it) }
+        targets = Targets(row, media)
         backgroundClass = Refl.cls(ROW_PACKAGE + "NotificationBackgroundView", cl) ?: return 0
         updateRadius = Refl.methodNamed(outline, "updateMaxRadius", 0) ?: return 0
         setRadius = Refl.methodNamed(outline, "setMaxRadius", 1) ?: return 0
-        val attach = Refl.methodNamed(concrete, "onAttachedToWindow", 0) ?: return 0
-        val detach = Refl.methodNamed(concrete, "onDetachedFromWindow", 0) ?: return 0
-        var n = SystemUiHook.hook(module, attach, "honorduox-notification-attach") { chain ->
-            val result = chain.proceed()
-            val view = chain.thisObject as? ViewGroup ?: return@hook result
-            current?.let { apply(view, rows.getOrPut(view) { Card() }, it) }
-            result
-        }
-        n += SystemUiHook.hook(module, detach, "honorduox-notification-detach") { chain ->
-            val view = chain.thisObject as? ViewGroup
-            if (view != null) rows.remove(view)?.let { apply(view, it, null) }
-            chain.proceed()
-        }
+        var n = hookLifecycle(module, concrete, "notification")
+        if (media != null) n += hookLifecycle(module, media, "shade-media")
         // MagicOS recalculates the native radius on density, font and system corner
         // changes without necessarily reattaching the row. Restore only a tracked row.
         n += SystemUiHook.hook(module, updateRadius, "honorduox-notification-radius") { chain ->
@@ -73,6 +86,24 @@ internal object NotificationCards {
         return n
     }
 
+    private fun hookLifecycle(module: XposedModule, type: Class<*>, id: String): Int {
+        val attach = Refl.methodNamed(type, "onAttachedToWindow", 0) ?: return 0
+        val detach = Refl.methodNamed(type, "onDetachedFromWindow", 0) ?: return 0
+        // Never install a media hook on a shared framework superclass.
+        if (attach.declaringClass.classLoader == null || detach.declaringClass.classLoader == null) return 0
+        val n = SystemUiHook.hook(module, attach, "honorduox-$id-attach") { chain ->
+            val result = chain.proceed()
+            val view = chain.thisObject as? ViewGroup ?: return@hook result
+            if (type.isInstance(view)) current?.let { apply(view, rows.getOrPut(view) { Card() }, it) }
+            result
+        }
+        return n + SystemUiHook.hook(module, detach, "honorduox-$id-detach") { chain ->
+            val view = chain.thisObject as? ViewGroup
+            if (view != null && type.isInstance(view)) rows.remove(view)?.let { apply(view, it, null) }
+            chain.proceed()
+        }
+    }
+
     fun refresh(a: StatusAppearance) {
         val next = style(a)
         if (current == next) return
@@ -84,15 +115,7 @@ internal object NotificationCards {
             PanelBackdrop.forEachColumn { column ->
                 val id = Refl.resId(column.resources, "notification_stack_scroller", cl = column.javaClass.classLoader)
                 val stack = if (id > 0) column.rootView.findViewById<View>(id) as? ViewGroup else null
-                if (stack != null) for (index in 0 until stack.childCount) {
-                    val row = stack.getChildAt(index) as? ViewGroup ?: continue
-                    if (rowClass?.isInstance(row) != true) continue
-                    rows.getOrPut(row) { Card() }
-                    val grouped = Refl.invoke(nestedRows, row) as? List<*> ?: continue
-                    for (child in grouped) {
-                        if (child is ViewGroup && rowClass?.isInstance(child) == true) rows.getOrPut(child) { Card() }
-                    }
-                }
+                if (stack != null) targets?.visit(stack) { row -> rows.getOrPut(row) { Card() } }
             }
         }
         rows.forEach { (row, card) -> apply(row, card, next) }
@@ -102,7 +125,7 @@ internal object NotificationCards {
     private fun apply(row: ViewGroup, card: Card, style: Style?) {
         val background = backgroundClass ?: return
         runCatching {
-            card.update(row, style, background, Refl.get(normal, row) as? View) {
+            card.update(row, style, background, targets?.background(row)) {
                 if (style == null) updateRadius?.invoke(row)
                 else setRadius?.invoke(row, style.radiusDp * row.resources.displayMetrics.density)
             }

@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
-import io.github.odomu.honorduo.hook.core.SurfaceStyle
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.LauncherGrid
@@ -40,8 +39,8 @@ internal object LauncherGridHook {
         runCatching { WorkspaceGridHook.install(module, loader, preferences) }
             .onFailure { LauncherGridLog.write(module, Log.WARN, "桌面网格初始化失败", it) }
         val style = DecorSettings.read(preferences.getString(DecorSettings.KEY, null))
-        if (style.on(Decor.FolderSurface)) runCatching {
-            installFolderSurface(module, loader, preferences, style)
+        runCatching {
+            FolderSurfaces.install(module, loader, style)
         }.onFailure { Log.w(TAG, "Folder surface unavailable", it) }
         val scale = style[Decor.FolderIcons]
         if (scale != 100) runCatching {
@@ -58,27 +57,6 @@ internal object LauncherGridHook {
         if (grids.folder == null) return
         runCatching { installFolders(module, loader, preferences) }
             .onFailure { LauncherGridLog.write(module, Log.WARN, "文件夹网格初始化失败", it) }
-    }
-
-    private fun installFolderSurface(module: XposedModule, loader: ClassLoader, prefs: SharedPreferences, d: DecorSettings) {
-        val pkg = LauncherGridSettings.PACKAGE
-        val folder = checkNotNull(Refl.cls("$pkg.FolderIcon", loader))
-        val preview = checkNotNull(Refl.method(folder, "getPreviewBackground"))
-        val blurRadius = Refl.field(preview.returnType, "mResRadius")?.takeIf { it.type == Float::class.javaPrimitiveType }
-        for (name in listOf("onLayout", "updatePreviewBackground", "onAttachedToWindow")) {
-            val method = Refl.methodNamed(folder, name, if (name == "onLayout") 5 else 0)
-                ?.takeIf { it.declaringClass == folder } ?: continue
-            module.launcherHook(method).setId("honorduox-folder-surface-$name").intercept { chain ->
-                val result = chain.proceed()
-                runCatching {
-                    val owner = chain.thisObject as? View ?: return@runCatching
-                    if (owner.javaClass != folder && owner.javaClass.name != "$pkg.cardstyle.cardfolder.CardFolderIcon") return@runCatching
-                    val bg = preview.invoke(owner) as? android.widget.ImageView ?: return@runCatching
-                    SurfaceStyle.update(bg, prefs.launcherEnabled(), d[Decor.FolderRadius], d[Decor.FolderTransparency], blurRadius)
-                }
-                result
-            }
-        }
     }
 
     private fun installFolders(module: XposedModule, loader: ClassLoader, preferences: SharedPreferences) {
