@@ -1009,4 +1009,11 @@
     <string name="panel_six">6 列</string>
     <string name="panel_columns_note">竖屏下方的小开关和编辑页使用相同列数。大卡片和不兼容的布局保持系统原样。</string>
     <string name="panel_surface">自定义控件背景</string>
+    <string name="widget_card_style">组件卡片外观（实验）</string>
+    <string name="widget_card_radius">组件卡片圆角</string>
+    <string name="widget_card_transparency">组件背景透明度</string>
+    <string name="widget_card_background">组件背景颜色</string>
+    <string name="widget_card_start">起始颜色</string>
+    <string name="widget_card_end">结束颜色</string>
+    <string name="widget_card_note">仅调整桌面组件的外层背景，保留文字、图标和布局。自行绘制圆角或背景的卡片可能不支持。透明度仅影响背景。</string>
 </resources>

@@ -1,0 +1,107 @@
+package io.github.odomu.honorduo
+
+import android.app.Application
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.widget.FrameLayout
+import io.github.odomu.honorduo.hook.launcher.WidgetCardBacking
+import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.WidgetCardAppearance
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35], manifest = Config.NONE)
+class WidgetCardAppearanceTest {
+    @Test fun settingsDefaultToNativeAndRoundTrip() {
+        val original = DecorSettings.Default
+        assertFalse(WidgetCardAppearance.of(original).active)
+        val stored = original.change(Decor.WidgetRadius, 0)
+            .change(Decor.WidgetTransparency, 50).change(Decor.WidgetStart, 0x123456)
+        assertFalse(WidgetCardAppearance.of(stored).active)
+        val enabled = stored.change(Decor.WidgetRadiusEnabled, 1)
+            .change(Decor.WidgetTransparencyEnabled, 1).change(Decor.WidgetBackground, 4)
+        val style = WidgetCardAppearance.of(DecorSettings.read(enabled.encode()))
+        assertEquals(0, style.radiusDp)
+        assertEquals(0.5f, style.opacity, 0f)
+        assertEquals(4, style.backgroundMode)
+        assertEquals(0x123456, style.start)
+        assertEquals(40, enabled.change(Decor.WidgetRadius, 100)[Decor.WidgetRadius])
+        assertEquals(15f, WidgetCardAppearance(radiusDp = 40).radiusPx(2f, 30, 100)!!, 0f)
+        assertEquals(0f, style.radiusPx(2f, 30, 100)!!, 0f)
+    }
+
+    @Test fun nativeTransparencyAndZeroRadiusDoNotFadeContentAndRestore() {
+        val view = FrameLayout(RuntimeEnvironment.getApplication())
+        val child = View(view.context).apply { alpha = 0.8f }
+        view.addView(child)
+        view.setPadding(7, 8, 9, 10)
+        val original = GradientDrawable().apply { setColor(0xff224466.toInt()); cornerRadius = 20f; alpha = 200 }
+        view.background = original
+        view.layout(0, 0, 200, 100)
+        val layer = WidgetCardBacking()
+        val style = WidgetCardAppearance(radiusDp = 0, transparency = 50)
+        repeat(3) { layer.apply(view, style, 20f, false) }
+        assertSame(original, view.background)
+        assertEquals(100, original.alpha)
+        assertEquals(0f, original.cornerRadius, 0f)
+        assertEquals(1f, view.alpha, 0f)
+        assertEquals(0.8f, child.alpha, 0f)
+        assertEquals(7, view.paddingLeft)
+        layer.clear(view)
+        assertSame(original, view.background)
+        assertEquals(200, original.alpha)
+        assertEquals(20f, original.cornerRadius, 0f)
+    }
+
+    @Test fun gradientUsesChosenDirectionAndRestoresExactNativeDrawable() {
+        val view = View(RuntimeEnvironment.getApplication())
+        val original = ColorDrawable(0xff444444.toInt()).apply { alpha = 220 }
+        view.background = original
+        view.setPadding(3, 4, 5, 6)
+        view.layout(0, 0, 200, 100)
+        val layer = WidgetCardBacking()
+        val style = WidgetCardAppearance(radiusDp = 0, transparency = 25,
+            backgroundMode = 3, start = 0x112233, end = 0xabcdef)
+        layer.apply(view, style, 20f, false)
+        val fill = view.background as GradientDrawable
+        assertEquals(GradientDrawable.Orientation.TOP_BOTTOM, fill.orientation)
+        assertArrayEquals(intArrayOf(0xff112233.toInt(), 0xffabcdef.toInt()), fill.colors)
+        assertEquals(191, fill.alpha)
+        assertEquals(0f, fill.cornerRadius, 0f)
+        layer.apply(view, style, 20f, false)
+        assertSame(fill, view.background)
+        assertEquals(3, view.paddingLeft)
+        assertEquals(6, view.paddingBottom)
+        layer.apply(view, WidgetCardAppearance(), 20f, false)
+        assertSame(original, view.background)
+        assertEquals(220, original.alpha)
+    }
+
+    @Test fun stockBackgroundRemovedOrReplacedIsNotResurrected() {
+        val view = View(RuntimeEnvironment.getApplication())
+        val old = ColorDrawable(0xff123456.toInt())
+        view.background = old
+        val layer = WidgetCardBacking()
+        val style = WidgetCardAppearance(transparency = 50)
+        layer.apply(view, style, 20f, false)
+        view.background = null
+        layer.apply(view, style, 20f, false)
+        layer.clear(view)
+        assertNull(view.background)
+        assertEquals(255, old.alpha)
+        val new = ColorDrawable(0xffabc000.toInt())
+        view.background = new
+        layer.apply(view, style, 20f, false)
+        assertEquals(128, new.alpha)
+        layer.clear(view)
+        assertSame(new, view.background)
+        assertEquals(255, new.alpha)
+    }
+}

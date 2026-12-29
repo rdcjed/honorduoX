@@ -1,0 +1,129 @@
+package io.github.odomu.honorduo.hook.launcher
+
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import io.github.odomu.honorduo.model.WidgetCardAppearance
+import kotlin.math.roundToInt
+
+/** Owns only the backing drawable, not the widget's alpha, padding, content or position. */
+internal class WidgetCardBacking {
+    private var native: Drawable? = null
+    private var owned: GradientDrawable? = null
+    private var originalAlpha = 255
+    private var appliedAlpha: Int? = null
+    private var originalRadius: Float? = null
+    private var originalCorners: FloatArray? = null
+    private var appliedRadius: Float? = null
+    private var last: WidgetCardAppearance? = null
+    private var lastRadius = -1f
+    private var captured = false
+
+    private fun replace(view: View, drawable: Drawable?) {
+        if (view.background === drawable) return
+        val relative = view.isPaddingRelative
+        val left = view.paddingLeft
+        val right = view.paddingRight
+        val start = view.paddingStart
+        val end = view.paddingEnd
+        val top = view.paddingTop
+        val bottom = view.paddingBottom
+        view.background = drawable
+        if (view.paddingLeft != left || view.paddingRight != right ||
+            view.paddingTop != top || view.paddingBottom != bottom) {
+            if (relative) view.setPaddingRelative(start, top, end, bottom)
+            else view.setPadding(left, top, right, bottom)
+        }
+    }
+
+    private fun resetNative() {
+        native?.let { d ->
+            if (appliedAlpha == d.alpha) d.alpha = originalAlpha
+            val gradient = d as? GradientDrawable
+            if (gradient != null && appliedRadius == gradient.cornerRadius && gradient.cornerRadii == null) {
+                originalCorners?.let { gradient.cornerRadii = it }
+                    ?: originalRadius?.let { gradient.cornerRadius = it }
+            }
+        }
+        appliedAlpha = null
+        appliedRadius = null
+    }
+
+    fun clear(view: View) {
+        resetNative()
+        if (owned != null && view.background === owned) replace(view, native)
+        owned = null
+        native = null
+        captured = false
+        last = null
+    }
+
+    fun apply(view: View, style: WidgetCardAppearance, nativeRadius: Float, allowEmpty: Boolean) {
+        if (!style.active) {
+            if (captured) clear(view)
+            return
+        }
+        val current = view.background
+        if (!captured || (current !== native && (owned == null || current !== owned))) {
+            resetNative()
+            owned = null
+            native = current
+            captured = true
+            originalAlpha = current?.alpha ?: 255
+            originalRadius = (current as? GradientDrawable)?.cornerRadius
+            originalCorners = (current as? GradientDrawable)?.cornerRadii?.clone()
+            last = null
+        }
+        val px = style.radiusPx(view.resources.displayMetrics.density, view.width, view.height)
+        val radius = px ?: nativeRadius.coerceAtLeast(0f)
+        if (style.backgroundMode == 0 && last == style && lastRadius == radius && owned == null && current === native &&
+            (native == null || native?.alpha == appliedAlpha) &&
+            (appliedRadius == null || (native as? GradientDrawable)?.cornerRadius == appliedRadius)) return
+        if (style.backgroundMode != 0 && (native != null || allowEmpty)) {
+            resetNative()
+            if (owned != null && current === owned && last == style && lastRadius == radius) return
+            val fill = owned ?: GradientDrawable()
+            fill.shape = GradientDrawable.RECTANGLE
+            fill.cornerRadius = radius
+            val start = style.start or 0xff000000.toInt()
+            val end = style.end or 0xff000000.toInt()
+            if (style.backgroundMode == 1) fill.setColor(start) else {
+                fill.orientation = when (style.backgroundMode) {
+                    2 -> GradientDrawable.Orientation.LEFT_RIGHT
+                    3 -> GradientDrawable.Orientation.TOP_BOTTOM
+                    else -> GradientDrawable.Orientation.TL_BR
+                }
+                fill.colors = intArrayOf(start, end)
+            }
+            fill.alpha = (255 * style.opacity).roundToInt()
+            replace(view, fill)
+            owned = fill
+        } else {
+            if (owned != null && current === owned) replace(view, native)
+            owned = null
+            native?.let { d ->
+                d.mutate()
+                if (d.alpha != appliedAlpha) originalAlpha = d.alpha
+                val alpha = (originalAlpha * style.opacity).roundToInt()
+                if (d.alpha != alpha) d.alpha = alpha
+                appliedAlpha = alpha
+                (d as? GradientDrawable)?.takeIf { it.shape == GradientDrawable.RECTANGLE }?.let { bg ->
+                    if (bg.cornerRadius != appliedRadius || bg.cornerRadii != null) {
+                        originalRadius = bg.cornerRadius
+                        originalCorners = bg.cornerRadii?.clone()
+                    }
+                    if (px != null) {
+                        if (bg.cornerRadius != px || bg.cornerRadii != null) bg.cornerRadius = px
+                        appliedRadius = px
+                    } else if (appliedRadius != null) {
+                        originalCorners?.let { bg.cornerRadii = it }
+                            ?: originalRadius?.let { bg.cornerRadius = it }
+                        appliedRadius = null
+                    }
+                }
+            }
+        }
+        last = style
+        lastRadius = radius
+    }
+}

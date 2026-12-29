@@ -140,6 +140,10 @@ internal fun LauncherGridSheet(
                 Card(Modifier.fillMaxWidth()) {
                     DecorControls(settings, update).FolderStyle()
                 }
+                SettingsGroupTitle(R.string.widget_card_style)
+                Card(Modifier.fillMaxWidth()) {
+                    DecorControls(settings, update).WidgetCardStyle()
+                }
                 SettingsGroupTitle(R.string.settings_group_backup)
                 DesktopLayoutControls(working, repository, onRestored = { restored ->
                     customWorkspace = restored.workspace != null

@@ -227,6 +227,47 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     }
 
     @Composable
+    fun WidgetCardStyle() {
+        Toggle(Decor.WidgetRadiusEnabled, R.string.widget_card_radius)
+        if (values.on(Decor.WidgetRadiusEnabled)) DependentSettings {
+            Slider(Decor.WidgetRadius, R.string.decor_radius)
+        }
+        Toggle(Decor.WidgetTransparencyEnabled, R.string.widget_card_transparency)
+        if (values.on(Decor.WidgetTransparencyEnabled)) DependentSettings {
+            Slider(Decor.WidgetTransparency, R.string.decor_transparency, "%")
+        }
+        Choice(Decor.WidgetBackground, R.string.widget_card_background, R.string.dock_grid_default,
+            R.string.duo_dock_solid, R.string.duo_dock_horizontal, R.string.duo_dock_vertical, R.string.duo_dock_diagonal)
+        if (values[Decor.WidgetBackground] != 0) DependentSettings {
+            WidgetColor(Decor.WidgetStart, R.string.widget_card_start)
+            if (values[Decor.WidgetBackground] > 1) WidgetColor(Decor.WidgetEnd, R.string.widget_card_end)
+        }
+        Note(R.string.widget_card_note)
+    }
+
+    @Composable
+    private fun WidgetColor(key: Decor, title: Int) {
+        var show by remember(key) { mutableStateOf(false) }
+        val label = stringResource(title)
+        val color = values[key] or 0xff000000.toInt()
+        ArrowPreference(title = label, insideMargin = SettingsItemMargin,
+            startAction = { Swatch(color) }, onClick = { show = true })
+        if (show) OverlayDialog(show = true, title = label, onDismissRequest = { show = false }) {
+            val transparency = if (values.on(Decor.WidgetTransparencyEnabled)) values[Decor.WidgetTransparency] else 0
+            ColorPalette(color = UiColor(color).copy(alpha = (100 - transparency) / 100f), onColorChanged = { picked ->
+                val rgb = picked.toArgb() and 0xffffff
+                val next = (100 - picked.alpha * 100).roundToInt().coerceIn(0, 100)
+                if (rgb != values[key] || next != transparency) update {
+                    it.setWidgetColor(key, rgb, next.takeIf { value -> value != transparency })
+                }
+            }, modifier = Modifier.padding(top = 8.dp))
+            TextButton(text = stringResource(R.string.color_reset_default),
+                onClick = { write(key, key.default) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        }
+    }
+
+    @Composable
     fun StatusBarStyle() {
         Choice(Decor.BarInk, R.string.bar_ink, R.string.dock_grid_default, R.string.bar_ink_auto,
             R.string.bar_ink_light, R.string.bar_ink_dark)

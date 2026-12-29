@@ -42,6 +42,8 @@ internal object LauncherGridHook {
         runCatching {
             FolderSurfaces.install(module, loader, style)
         }.onFailure { Log.w(TAG, "Folder surface unavailable", it) }
+        runCatching { WidgetCardSurfaces.install(module, loader, style) }
+            .onFailure { Log.w(TAG, "Widget card styling unavailable", it) }
         val scale = style[Decor.FolderIcons]
         if (scale != 100) runCatching {
             CardFolderPreview.installScale(module, loader, preferences, scale)

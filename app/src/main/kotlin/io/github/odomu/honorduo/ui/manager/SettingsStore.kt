@@ -850,6 +850,12 @@ class SettingsStore(val context: Context) {
         val current = DecorSettings.read(preferences().getString(DecorSettings.KEY, null))
         writeString(DecorSettings.KEY, current.change(key, value).encode())
     }
+    internal fun setWidgetColor(key: Decor, rgb: Int, transparency: Int?) {
+        var current = DecorSettings.read(preferences().getString(DecorSettings.KEY, null)).change(key, rgb)
+        if (transparency != null) current = current.change(Decor.WidgetTransparencyEnabled, 1)
+            .change(Decor.WidgetTransparency, transparency)
+        writeString(DecorSettings.KEY, current.encode())
+    }
     fun setDebugLog(value: Boolean) = writeBoolean(Prefs.KEY_DEBUG_LOG, value)
     fun getDebugLog(): Boolean =
         preferences().getBoolean(Prefs.KEY_DEBUG_LOG, Prefs.DEF_DEBUG_LOG)
