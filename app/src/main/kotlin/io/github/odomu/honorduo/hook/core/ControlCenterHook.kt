@@ -45,6 +45,7 @@ internal object ControlCenterHook {
         n += PanelBackdrop.install(module, cl)
         n += PanelSliderGlass.install(module, cl)
         n += SurfaceStyle.installPanelBlur(module, cl)
+        n += SurfaceStyle.installPanelOutlines(module, cl)
         refreshPanels(ModuleConfig.appearance())
         return n
     }

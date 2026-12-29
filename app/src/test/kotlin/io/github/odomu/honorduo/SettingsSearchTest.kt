@@ -26,5 +26,7 @@ class SettingsSearchTest {
         assertTrue(R.string.folder_icon_size in folderSearchTitles)
         assertTrue(R.string.folder_surface in folderSearchTitles)
         assertTrue(R.string.board_card_radius in folderSearchTitles)
+        assertTrue(R.string.board_card_transparency in folderSearchTitles)
+        assertTrue(R.string.board_card_background in folderSearchTitles)
     }
 }

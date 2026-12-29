@@ -46,6 +46,9 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     FolderTransparency("folderTransparency", 35, 0..100), FolderIcons("folderIcons", 100, 60..130),
     WidgetRadiusEnabled("widgetRadiusEnabled"), WidgetRadius("widgetRadius", 20, 0..40),
     BoardRadiusEnabled("boardRadiusEnabled"), BoardRadius("boardRadius", 20, 0..40),
+    BoardTransparencyEnabled("boardTransparencyEnabled"), BoardTransparency("boardTransparency", 0, 0..100),
+    BoardBackground("boardBackground", 0, 0..4), BoardStart("boardStart", 0x173B77, 0..0xffffff),
+    BoardEnd("boardEnd", 0x592A86, 0..0xffffff),
     WidgetTransparencyEnabled("widgetTransparencyEnabled"), WidgetTransparency("widgetTransparency", 0, 0..100),
     WidgetBackground("widgetBackground", 0, 0..4), WidgetStart("widgetStart", 0x173B77, 0..0xffffff),
     WidgetEnd("widgetEnd", 0x592A86, 0..0xffffff),
@@ -78,6 +81,16 @@ internal data class DecorSettings private constructor(private val values: Map<De
     }
 
     fun encode() = values.entries.joinToString(";") { (key, value) -> "${key.key}=$value" }
+
+    fun boardSnapshot() = DecorSettings(values.filterKeys { it.key.startsWith("board") }).encode()
+
+    fun cardColor(key: Decor, rgb: Int, transparency: Int?): DecorSettings {
+        val board = key == Decor.BoardStart || key == Decor.BoardEnd
+        val next = change(key, rgb)
+        if (transparency == null) return next
+        return next.change(if (board) Decor.BoardTransparencyEnabled else Decor.WidgetTransparencyEnabled, 1)
+            .change(if (board) Decor.BoardTransparency else Decor.WidgetTransparency, transparency)
+    }
 
     companion object {
         const val KEY = "appearance_decor"

@@ -851,10 +851,8 @@ class SettingsStore(val context: Context) {
         writeString(DecorSettings.KEY, current.change(key, value).encode())
     }
     internal fun setWidgetColor(key: Decor, rgb: Int, transparency: Int?) {
-        var current = DecorSettings.read(preferences().getString(DecorSettings.KEY, null)).change(key, rgb)
-        if (transparency != null) current = current.change(Decor.WidgetTransparencyEnabled, 1)
-            .change(Decor.WidgetTransparency, transparency)
-        writeString(DecorSettings.KEY, current.encode())
+        val current = DecorSettings.read(preferences().getString(DecorSettings.KEY, null))
+        writeString(DecorSettings.KEY, current.cardColor(key, rgb, transparency).encode())
     }
     fun setDebugLog(value: Boolean) = writeBoolean(Prefs.KEY_DEBUG_LOG, value)
     fun getDebugLog(): Boolean =
@@ -1142,6 +1140,7 @@ class SettingsStore(val context: Context) {
      * carry the same values.
      */
     private var lastDockSnapshot: Pair<Boolean, String>? = null
+    private var lastBoardSnapshot: Pair<Boolean, String>? = null
 
     private fun notifyDock() {
         if (Build.VERSION.SDK_INT < 34) return
@@ -1150,14 +1149,26 @@ class SettingsStore(val context: Context) {
             val enabled = prefs.getBoolean(Prefs.KEY_ENABLED, Prefs.DEF_ENABLED)
             val decor = prefs.getString(DecorSettings.KEY, null).orEmpty()
             val snapshot = enabled to decor
-            if (snapshot == lastDockSnapshot) return
-            val intent = Intent(Prefs.ACTION_RELOAD_DOCK)
-                .setPackage(LauncherGridSettings.PACKAGE)
-                .putExtra(Prefs.KEY_ENABLED, enabled)
-                .putExtra(DecorSettings.KEY, decor)
+            if (snapshot == lastDockSnapshot && lastBoardSnapshot != null) return
             val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
-            appContext.sendBroadcast(intent, null, options)
-            lastDockSnapshot = snapshot
+            fun send(action: String, target: String, value: String) {
+                val intent = Intent(action).setPackage(target)
+                    .putExtra(Prefs.KEY_ENABLED, enabled)
+                    .putExtra(DecorSettings.KEY, value)
+                appContext.sendBroadcast(intent, null, options)
+            }
+            val board = enabled to DecorSettings.read(decor).boardSnapshot()
+            if (board != lastBoardSnapshot) runCatching {
+                send(Prefs.ACTION_RELOAD_BOARD, Prefs.BOARD_PACKAGE, board.second)
+                lastBoardSnapshot = board
+            }.onFailure {
+                lastBoardSnapshot = null
+                Log.w(Prefs.TAG, "cannot notify HonorBoard", it)
+            }
+            if (snapshot != lastDockSnapshot) {
+                send(Prefs.ACTION_RELOAD_DOCK, LauncherGridSettings.PACKAGE, decor)
+                lastDockSnapshot = snapshot
+            }
         }.onFailure { Log.w(Prefs.TAG, "cannot notify the launcher", it) }
     }
 

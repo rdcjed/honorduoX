@@ -23,6 +23,107 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class WidgetCardAppearanceTest {
+    @Test fun boardPaletteSnapshotAndBackupNeverChangeDesktopColors() {
+        val original = DecorSettings.read("widgetTransparencyEnabled=1;widgetTransparency=59;widgetStart=21414;widgetBackground=1")
+        val updated = original.change(Decor.BoardBackground, 4)
+            .cardColor(Decor.BoardStart, 0x234567, 80)
+            .cardColor(Decor.BoardEnd, 0x654321, null)
+        val expected = WidgetCardAppearance(null, 80, 4, 0x234567, 0x654321)
+        assertEquals(expected, BoardCardHook.appearance(true, DecorSettings.read(updated.boardSnapshot())))
+        assertEquals(expected, BoardCardHook.appearance(true, DecorSettings.read(updated.encode())))
+        assertEquals(WidgetCardAppearance.of(original), WidgetCardAppearance.of(updated))
+        assertFalse(BoardCardHook.appearance(false, updated).active)
+        assertEquals("", original.boardSnapshot())
+        val reset = updated.change(Decor.BoardTransparencyEnabled, 0).change(Decor.BoardBackground, 0)
+        assertFalse(BoardCardHook.appearance(true, reset).active)
+    }
+
+    private class BoardEngine {
+        var updates = 0
+        fun updateTransparentEffect(view: View) { if (view is BoardItem) updates++ }
+    }
+    private open class BoardBase : FrameLayout(RuntimeEnvironment.getApplication()) {
+        val transparentEngine = BoardEngine()
+        fun getCardRoundRadius() = 31f
+    }
+    private class BoardItem : BoardBase()
+    private class BoardWidget : BoardBase() {
+        val innerHostView = FrameLayout(context)
+        init { addView(innerHostView) }
+    }
+
+    @Test fun boardWidgetFollowInnerBackgroundAndRestoreRecycledContent() {
+        val view = BoardWidget()
+        val holder = ColorDrawable(0xff334455.toInt())
+        view.background = holder
+        val host = view.innerHostView
+        val original = GradientDrawable().apply { cornerRadius = 28f }
+        val content = FrameLayout(view.context).apply { background = original }
+        host.addView(content)
+        host.layout(0, 0, 600, 320)
+        content.layout(0, 0, 600, 320)
+        val next = WidgetCardAppearance(0, 40, 2)
+        val state = BoardCardHook.State(false)
+        state.apply(view, next, true)
+        assertEquals(0, view.background.alpha)
+        assertEquals(153, content.background.alpha)
+        assertEquals(0f, (content.background as GradientDrawable).cornerRadius, 0f)
+        assertEquals(1f, content.alpha, 0f)
+        host.removeView(content)
+        val fresh = View(host.context)
+        host.addView(fresh)
+        state.apply(view, next, true)
+        assertSame(original, content.background)
+        assertEquals(153, host.background.alpha)
+        assertNull(fresh.background)
+        state.apply(view, WidgetCardAppearance(), true)
+        assertNull(host.background)
+        assertSame(holder, view.background)
+        assertEquals(255, holder.alpha)
+    }
+
+    @Test fun attachedBoardCardRepaintsInheritedMaterialAndRestoresOnDisable() {
+        val view = BoardItem()
+        val content = View(view.context).apply { alpha = .85f }
+        view.addView(content)
+        val original = ColorDrawable(0xff202020.toInt())
+        view.background = original
+        val state = BoardCardHook.State(false)
+        state.apply(view, WidgetCardAppearance(radiusDp = 0), true)
+        assertEquals(1, view.transparentEngine.updates)
+        val custom = WidgetCardAppearance(backgroundMode = 3, transparency = 60)
+        state.apply(view, custom, true)
+        val fill = view.background as GradientDrawable
+        assertEquals(31f, fill.cornerRadius, 0f)
+        assertEquals(102, fill.alpha)
+        assertEquals(GradientDrawable.Orientation.TOP_BOTTOM, fill.orientation)
+        repeat(100) { state.apply(view, custom.copy(radiusDp = 0, transparency = it + 1), true) }
+        assertSame(fill, view.background)
+        assertEquals(0f, fill.cornerRadius, 0f)
+        assertEquals(0, fill.alpha)
+        assertEquals(.85f, content.alpha, 0f)
+        assertEquals(1f, view.alpha, 0f)
+        state.apply(view, WidgetCardAppearance(), true)
+        assertSame(original, view.background)
+        assertEquals(255, original.alpha)
+        assertEquals(2, view.transparentEngine.updates)
+    }
+
+    @Test fun boardTransparencyWithoutCustomColorSurvivesZeroAndReturn() {
+        val view = BoardItem()
+        val state = BoardCardHook.State(false)
+        for (color in listOf(0xff334455.toInt(), 0x78000000)) {
+            val original = ColorDrawable(color)
+            view.background = original
+            for (percent in listOf(50, 100, 80, 0)) {
+                state.apply(view, WidgetCardAppearance(transparency = percent), true)
+                assertSame(original, view.background)
+                assertEquals((color ushr 24) * (100 - percent) / 100.0, original.alpha.toDouble(), .5)
+            }
+            assertEquals(color, original.color)
+        }
+    }
+
     @Test fun boardRadiusIsIndependentAndRestoresNativeWithEitherSwitchOff() {
         val desktop = DecorSettings.read("widgetRadiusEnabled=1;widgetRadius=0;widgetTransparencyEnabled=1;widgetTransparency=59")
         assertFalse(BoardCardHook.appearance(true, desktop).active)

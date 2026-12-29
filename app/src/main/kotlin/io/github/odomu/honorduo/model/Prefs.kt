@@ -56,6 +56,7 @@ object Prefs {
      */
     const val SYSTEMUI_PACKAGE = "com.android.systemui"
     const val BOARD_PACKAGE = "com.hihonor.hiboard"
+    const val ACTION_RELOAD_BOARD = "io.github.rdcjed.honorduox.action.RELOAD_BOARD"
     const val ACTION_RELOAD_DOCK = "io.github.rdcjed.honorduox.action.RELOAD_DOCK"
 
     /** Application package name. */

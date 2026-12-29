@@ -246,8 +246,18 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         Toggle(Decor.BoardRadiusEnabled, R.string.board_card_radius)
         if (values.on(Decor.BoardRadiusEnabled)) DependentSettings {
             Slider(Decor.BoardRadius, R.string.decor_radius)
-            Note(R.string.board_card_scope)
         }
+        Toggle(Decor.BoardTransparencyEnabled, R.string.board_card_transparency)
+        if (values.on(Decor.BoardTransparencyEnabled)) DependentSettings {
+            Slider(Decor.BoardTransparency, R.string.decor_transparency, "%")
+        }
+        Choice(Decor.BoardBackground, R.string.board_card_background, R.string.dock_grid_default,
+            R.string.duo_dock_solid, R.string.duo_dock_horizontal, R.string.duo_dock_vertical, R.string.duo_dock_diagonal)
+        if (values[Decor.BoardBackground] != 0) DependentSettings {
+            WidgetColor(Decor.BoardStart, R.string.widget_card_start)
+            if (values[Decor.BoardBackground] > 1) WidgetColor(Decor.BoardEnd, R.string.widget_card_end)
+        }
+        Note(R.string.board_card_scope)
     }
 
     @Composable
@@ -258,7 +268,9 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         ArrowPreference(title = label, insideMargin = SettingsItemMargin,
             startAction = { Swatch(color) }, onClick = { show = true })
         if (show) OverlayDialog(show = true, title = label, onDismissRequest = { show = false }) {
-            val transparency = if (values.on(Decor.WidgetTransparencyEnabled)) values[Decor.WidgetTransparency] else 0
+            val board = key == Decor.BoardStart || key == Decor.BoardEnd
+            val enabled = if (board) Decor.BoardTransparencyEnabled else Decor.WidgetTransparencyEnabled
+            val transparency = if (values.on(enabled)) values[if (board) Decor.BoardTransparency else Decor.WidgetTransparency] else 0
             ColorPalette(color = UiColor(color).copy(alpha = (100 - transparency) / 100f), onColorChanged = { picked ->
                 val rgb = picked.toArgb() and 0xffffff
                 val next = (100 - picked.alpha * 100).roundToInt().coerceIn(0, 100)

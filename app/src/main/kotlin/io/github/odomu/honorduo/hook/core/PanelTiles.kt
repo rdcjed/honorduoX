@@ -5,6 +5,7 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isGone
+import androidx.core.view.doOnPreDraw
 import android.graphics.Matrix
 import android.graphics.Rect
 import java.lang.ref.WeakReference
@@ -99,6 +100,37 @@ internal object PanelTiles {
         val cls = Refl.cls("$PKG.HnControlCenterContainer", loader) ?: return 0
         val layout = Refl.methodNamed(cls, "onLayout", 5)?.takeIf { it.declaringClass == cls } ?: return 0
         val api = runCatching { Fields(cls, loader) }.getOrNull() ?: return 0
+        val visibleHook = SystemUiHook.hook(module, Refl.methodNamed(cls, "onWindowVisibilityChanged", 1),
+            "honorduox-cc-open-style") { chain ->
+            val result = chain.proceed()
+            val panel = chain.thisObject as? ViewGroup ?: return@hook result
+            if (chain.getArg(0) == View.VISIBLE && style.on(Decor.PanelSurface)) {
+                // Let the ROM finish its one-shot G2 layout and active drawable updates first.
+                panel.doOnPreDraw {
+                    val state = bindings[panel] ?: return@doOnPreDraw
+                    if (!style.on(Decor.PanelSurface) || !panel.isShown) return@doOnPreDraw
+                    runCatching {
+                        state.invalidateBackgrounds()
+                        state.updateBackgrounds(panel, api, style)
+                        state.report(panel)
+                    }.onFailure { if (SystemUiHook.debugLog()) Log.w("HonorDuoXTiles", "Open style", it) }
+                }
+            }
+            result
+        }
+        // Resource changes replace active and inactive drawables on the same tile.
+        // The layout signature stays unchanged, so refresh the affected layers here.
+        val resources = Refl.methodNamed(api.tile.type, "updateResources\$7", 0)
+        val tileHook = SystemUiHook.hook(module, resources, "honorduox-cc-tile-resources") { chain ->
+            val result = chain.proceed()
+            val tile = chain.thisObject as? View ?: return@hook result
+            if (style.on(Decor.PanelSurface) && tile.isAttachedToWindow) {
+                SurfaceStyle.refreshPanel(tile)
+                SurfaceStyle.refreshPanel(Refl.get(api.iconFrame, tile) as? View)
+                for (field in api.backgrounds) SurfaceStyle.refreshPanel(Refl.get(field, tile) as? View)
+            }
+            result
+        }
         val scroll = Refl.cls("$PKG.HnControlCenterScrollView", loader)
         val range = Refl.methodNamed(scroll, "getScrollRange\$1", 0)
         val content = Refl.field(scroll, "mControlCenterView")
@@ -112,7 +144,7 @@ internal object PanelTiles {
         val editorHooks = PanelEditor.install(module, cls) { panel, source ->
             bindings[panel]?.let { if (source in it.moves) it.editor else null }
         }
-        return installSpecial(module, loader) + scrollHook + editorHooks + SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
+        return installSpecial(module, loader) + visibleHook + tileHook + scrollHook + editorHooks + SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
             val result = chain.proceed()
             val panel = chain.thisObject as? ViewGroup ?: return@hook result
             val state = bindings.getOrPut(panel) { Binding().also { panel.addOnAttachStateChangeListener(it) } }
@@ -227,6 +259,29 @@ internal object PanelTiles {
         var backgrounds: PanelBackgrounds? = null
             private set
         private var backgroundSignature: Long? = null
+        private var reported = false
+
+        fun report(panel: ViewGroup) {
+            if (!io.github.odomu.honorduo.BuildConfig.DEBUG || reported) return
+            reported = true
+            fun inspect(v: View) {
+                if (v.width < 90 || v.visibility != View.VISIBLE || v.alpha == 0f) return
+                val image = (v as? android.widget.ImageView)?.drawable
+                val radius = (image as? android.graphics.drawable.GradientDrawable)?.cornerRadius
+                val field = when (v.javaClass.simpleName) {
+                    "HnBlurView" -> "mRadius"
+                    "HnCentralToggleSlider" -> "mOriRadius"
+                    else -> null
+                }
+                val native = field?.let { Refl.get(Refl.field(v.javaClass, it), v) }
+                Log.d("DuoSurface", "${v.javaClass.simpleName} ${v.width}x${v.height} clip=${v.clipToOutline}/${v.outlineProvider?.javaClass?.simpleName} bg=${v.background?.javaClass?.simpleName} image=${image?.javaClass?.simpleName}/$radius r=$native")
+                if (v is ViewGroup) for (i in 0 until v.childCount) inspect(v.getChildAt(i))
+            }
+            for (i in 0 until panel.childCount) {
+                val cell = panel.getChildAt(i)
+                if (cell.top < 800 && cell.left < 630) inspect(cell)
+            }
+        }
 
         fun invalidateBackgrounds() { backgroundSignature = null }
 
@@ -258,11 +313,14 @@ internal object PanelTiles {
                     val span = api.span.get(cell) ?: continue
                     val small = api.cols.getInt(span) == 1 && api.rows.getInt(span) == 1
                     val special = api.special?.get(cell) as? View
-                    if (special != null && registerSpecial(special)) continue
+                    if (special != null && registerSpecial(special, refresh = true)) {
+                        matchClip(cell)
+                        continue
+                    }
                     val tile = api.tile.get(cell)
                     if (tile != null) {
                         matchClip(tile as? View)
-                        matchClip(api.iconFrame?.get(tile) as? View)
+                        matchClip(api.iconFrame?.get(tile) as? View, force = small)
                         for (field in if (small) api.backgrounds else api.wideBackgrounds) {
                             val bg = field.get(tile) as? View ?: continue
                             if (bg !== tile) layer(bg)

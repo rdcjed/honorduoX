@@ -167,7 +167,7 @@ private val STATUS_BAR_ENTRIES = listOf(
 
 internal val folderSearchTitles = listOf(
     R.string.widget_card_style, R.string.widget_card_radius, R.string.widget_card_transparency, R.string.widget_card_background,
-    R.string.board_card_radius,
+    R.string.board_card_radius, R.string.board_card_transparency, R.string.board_card_background,
     R.string.folder_surface, R.string.folder_icon_size, R.string.decor_radius, R.string.decor_transparency,
 )
 

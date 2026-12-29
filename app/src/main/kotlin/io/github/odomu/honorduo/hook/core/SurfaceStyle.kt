@@ -119,6 +119,30 @@ internal class SurfaceStyle private constructor(view: View, private val blurRadi
                     ?: view.background as? GradientDrawable)
         }
 
+        // MagicOS schedules G2 outlines after layout. Keep its latest provider for
+        // restoration, then reapply only to views owned by the control panel.
+        internal fun refreshPanel(view: View?) {
+            if (view == null) return
+            val style = styles[view]?.get() ?: return
+            val dp = style.panelRadiusDp ?: return
+            runCatching { style.apply(view, dp, style.panelTransparency) }
+        }
+
+        fun installPanelOutlines(module: XposedModule, loader: ClassLoader): Int {
+            val utils = Refl.cls("com.android.systemui.qs.HwQsUtils", loader) ?: return 0
+            var count = 0
+            for ((name, arity) in listOf("setCurvatureRoundOutline" to 5, "setRoundOutline" to 2)) {
+                val method = Refl.methodNamed(utils, name, arity) ?: continue
+                if (method.parameterTypes[1] != View::class.java) continue
+                count += SystemUiHook.hook(module, method, "honorduox-cc-$name") { chain ->
+                    val result = chain.proceed()
+                    refreshPanel(chain.getArg(1) as? View)
+                    result
+                }
+            }
+            return count
+        }
+
         // Native tile state changes can reset a glass radius without another layout.
         // Restrict interception to glass views already registered by PanelBackgrounds.
         fun installPanelBlur(module: XposedModule, loader: ClassLoader): Int {

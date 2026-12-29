@@ -205,13 +205,15 @@ class AppearanceStyleTest {
         assertEquals(1f, blur.transitionAlpha, 0f)
     }
 
-    private class PanelSlider : SeekBar(RuntimeEnvironment.getApplication()) {
+    private open class PanelSlider : SeekBar(RuntimeEnvironment.getApplication()) {
         @JvmField var mOriRadius = 28
         fun setProgressRadius(px: Int) { mOriRadius = px }
     }
 
+    private class CentralToggleSlider : PanelSlider()
+
     @Test fun sliderTrackAndParentFollowZeroRadiusWithoutFadingProgress() {
-        val slider = PanelSlider().apply { progress = 37; clipToOutline = true }
+        val slider = CentralToggleSlider().apply { progress = 37; clipToOutline = true }
         val outline = slider.outlineProvider
         val backgrounds = PanelBackgrounds()
         repeat(3) { backgrounds.update(100, 0) { slider(slider) } }
@@ -222,6 +224,27 @@ class AppearanceStyleTest {
         backgrounds.clear()
         assertEquals(28, slider.mOriRadius)
         assertSame(outline, slider.outlineProvider)
+    }
+
+    @Test fun latePanelOutlineAndReplacedActiveFillRestoreLatestSystemStyle() {
+        val image = ImageView(RuntimeEnvironment.getApplication())
+        val original = GradientDrawable().apply { cornerRadius = 28f }
+        image.setImageDrawable(original)
+        val layers = PanelBackgrounds()
+        layers.update(80, 0) { layer(image) }
+        val replacement = GradientDrawable().apply { cornerRadius = 36f }
+        image.setImageDrawable(replacement)
+        image.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+        image.clipToOutline = true
+        repeat(4) { SurfaceStyle.refreshPanel(image) }
+        assertEquals(28f, original.cornerRadius, 0f)
+        assertEquals(0f, replacement.cornerRadius, 0f)
+        assertEquals(.2f, image.transitionAlpha, .001f)
+        layers.clear()
+        SurfaceStyle.refreshPanel(image)
+        assertSame(android.view.ViewOutlineProvider.BOUNDS, image.outlineProvider)
+        assertEquals(36f, replacement.cornerRadius, 0f)
+        assertEquals(1f, image.transitionAlpha, 0f)
     }
 
     @Test fun headerFallbackUsesZeroCornerAndRestoresNativeShape() {

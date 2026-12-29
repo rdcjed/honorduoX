@@ -22,7 +22,8 @@ internal class PanelBackgrounds {
 
     private class Track(slider: SeekBar) {
         val field = Refl.field(slider.javaClass, "mOriRadius")
-        val setter = Refl.method(slider.javaClass, "setProgressRadius", Int::class.javaPrimitiveType!!)
+        // HnCentralToggleSlider inherits both the path radius and setter from HnCentralSlider.
+        val setter = Refl.method(field?.declaringClass, "setProgressRadius", Int::class.javaPrimitiveType!!)
         var original = Refl.getInt(field, slider, -1)
         var applied = original
         var seen = false
@@ -159,7 +160,7 @@ internal class PanelBackgrounds {
 
     fun slider(slider: SeekBar) {
         radius?.let { dp ->
-            matchClip(slider)
+            matchClip(slider, true)
             val state = tracks.getOrPut(slider) { Track(slider) }
             state.seen = pass
             val px = (dp * slider.resources.displayMetrics.density).roundToInt()
@@ -180,6 +181,7 @@ internal class PanelBackgrounds {
         // The three native cards own their material independently of the tile grid.
         // Only the backing material fades; progress, artwork and glyphs remain opaque.
         matchClip(container, true)
+        matchClip(find("slider_view_frame"))
         val media = Refl.get(Refl.field(container.javaClass, "mBackground"), container) as? View
         layer(media ?: find("media_background"))
         layer(find("slider_blur_view"))

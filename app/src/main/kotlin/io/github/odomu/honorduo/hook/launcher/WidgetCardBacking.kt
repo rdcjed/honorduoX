@@ -1,5 +1,6 @@
 package io.github.odomu.honorduo.hook.launcher
 
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
@@ -55,6 +56,21 @@ internal class WidgetCardBacking {
     private var lastRadius = -1f
     private var captured = false
 
+    internal fun hasNativeFill(view: View): Boolean {
+        val source = if (owned != null && view.background === owned) native else view.background
+        if (source == null) return false
+        val alpha = if (source === native && source.alpha == appliedAlpha) originalAlpha else source.alpha
+        return source !is ColorDrawable || alpha != 0
+    }
+
+    // ColorDrawable.setAlpha multiplies the base color's alpha and rounds down.
+    // Write the exact effective alpha so consecutive edits and restoration don't compound.
+    private fun setOpacity(d: Drawable, value: Int) {
+        if (d.alpha == value) return
+        if (d is ColorDrawable) d.color = (d.color and 0xffffff) or (value shl 24)
+        else d.alpha = value
+    }
+
     private fun replace(view: View, drawable: Drawable?) {
         if (view.background === drawable) return
         val relative = view.isPaddingRelative
@@ -74,7 +90,7 @@ internal class WidgetCardBacking {
 
     private fun resetNative() {
         native?.let { d ->
-            if (appliedAlpha == d.alpha) d.alpha = originalAlpha
+            if (appliedAlpha == d.alpha) setOpacity(d, originalAlpha)
             val gradient = d as? GradientDrawable
             if (gradient != null && appliedRadius == gradient.cornerRadius && gradient.cornerRadii == null) {
                 originalCorners?.let { gradient.cornerRadii = it }
@@ -141,8 +157,8 @@ internal class WidgetCardBacking {
                 d.mutate()
                 if (d.alpha != appliedAlpha) originalAlpha = d.alpha
                 val alpha = (originalAlpha * style.opacity).roundToInt()
-                if (d.alpha != alpha) d.alpha = alpha
-                appliedAlpha = alpha
+                setOpacity(d, alpha)
+                appliedAlpha = d.alpha
                 (d as? GradientDrawable)?.takeIf { it.shape == GradientDrawable.RECTANGLE }?.let { bg ->
                     if (bg.cornerRadius != appliedRadius || bg.cornerRadii != null) {
                         originalRadius = bg.cornerRadius
