@@ -55,6 +55,7 @@ object Prefs {
      * so an explicit package keeps the intent away from every other process.
      */
     const val SYSTEMUI_PACKAGE = "com.android.systemui"
+    const val BOARD_PACKAGE = "com.hihonor.hiboard"
     const val ACTION_RELOAD_DOCK = "io.github.rdcjed.honorduox.action.RELOAD_DOCK"
 
     /** Application package name. */

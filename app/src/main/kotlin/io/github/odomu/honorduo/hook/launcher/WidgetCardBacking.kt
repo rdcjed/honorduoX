@@ -4,7 +4,43 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import io.github.odomu.honorduo.model.WidgetCardAppearance
+import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
+
+/** The inner face owns its color and alpha independently from the launcher backing. */
+internal class WidgetFaceRadius {
+    private var target = WeakReference<GradientDrawable>(null)
+    private var original = 0f
+    private var corners: FloatArray? = null
+    private var applied = -1f
+
+    fun clear() {
+        val bg = target.get()
+        if (bg != null && bg.cornerRadius == applied && bg.cornerRadii == null) {
+            corners?.let { bg.cornerRadii = it } ?: run { bg.cornerRadius = original }
+        }
+        target.clear()
+        corners = null
+    }
+
+    fun apply(view: View?, style: WidgetCardAppearance) {
+        val bg = view?.background as? GradientDrawable
+        if (view == null || bg == null || bg.shape != GradientDrawable.RECTANGLE || style.radiusDp == null) return clear()
+        val px = style.radiusPx(view.resources.displayMetrics.density, view.width, view.height) ?: return clear()
+        if (target.get() !== bg) {
+            clear()
+            bg.mutate()
+            target = WeakReference(bg)
+            applied = -1f
+        }
+        if (bg.cornerRadius != applied || bg.cornerRadii != null) {
+            original = bg.cornerRadius
+            corners = bg.cornerRadii?.clone()
+        }
+        if (bg.cornerRadius != px || bg.cornerRadii != null) bg.cornerRadius = px
+        applied = px
+    }
+}
 
 /** Owns only the backing drawable, not the widget's alpha, padding, content or position. */
 internal class WidgetCardBacking {

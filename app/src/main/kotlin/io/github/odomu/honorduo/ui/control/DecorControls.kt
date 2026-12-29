@@ -243,6 +243,11 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             if (values[Decor.WidgetBackground] > 1) WidgetColor(Decor.WidgetEnd, R.string.widget_card_end)
         }
         Note(R.string.widget_card_note)
+        Toggle(Decor.BoardRadiusEnabled, R.string.board_card_radius)
+        if (values.on(Decor.BoardRadiusEnabled)) DependentSettings {
+            Slider(Decor.BoardRadius, R.string.decor_radius)
+            Note(R.string.board_card_scope)
+        }
     }
 
     @Composable

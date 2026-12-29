@@ -1011,6 +1011,8 @@
     <string name="panel_surface">自定义控件背景</string>
     <string name="widget_card_style">组件卡片外观（实验）</string>
     <string name="widget_card_radius">组件卡片圆角</string>
+    <string name="board_card_radius">负一屏卡片圆角</string>
+    <string name="board_card_scope">仅调整负一屏卡片，0 dp 为直角。首次使用请确认 LSPosed 作用域已勾选「负一屏」，并重新加载负一屏。</string>
     <string name="widget_card_transparency">组件背景透明度</string>
     <string name="widget_card_background">组件背景颜色</string>
     <string name="widget_card_start">起始颜色</string>

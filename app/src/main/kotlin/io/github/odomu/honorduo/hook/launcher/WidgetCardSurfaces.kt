@@ -7,6 +7,9 @@ import android.graphics.Canvas
 import android.graphics.RectF
 import android.view.ViewOutlineProvider
 import android.view.View
+import android.view.ViewGroup
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.DecorSettings
@@ -130,9 +133,20 @@ internal object WidgetCardSurfaces {
         outlines.remove(view)?.restore(view)
     }
 
+    // Honor text widgets paint their own gradient or photo on the RemoteViews root.
+    // Only match a full-size root, never buttons, list rows or nested text backgrounds.
+    internal fun face(host: View): View? {
+        if (host !is ViewGroup || host.childCount != 1 || host.width <= 0 || host.height <= 0) return null
+        val root = host.getChildAt(0)
+        if (root.left != 0 || root.top != 0 || root.width != host.width || root.height != host.height) return null
+        val bg = root.background
+        return root.takeIf { bg is BitmapDrawable || bg is GradientDrawable && bg.shape == GradientDrawable.RECTANGLE }
+    }
+
     private class Entry(val kind: Kind) {
         private var target: WeakReference<View>? = null
         private var backing = WidgetCardBacking()
+        private val inner = WidgetFaceRadius()
         private var clip: WeakReference<View>? = null
         private var applying = false
         private var tintTarget: WeakReference<View>? = null
@@ -171,6 +185,7 @@ internal object WidgetCardSurfaces {
         fun tagChanged(view: View) = tag.get() !== view.tag
 
         fun clear(view: View? = null) {
+            inner.clear()
             if (view != null) resetTint(view) else {
                 tintTarget?.get()?.let { if (tintTargets[it] === this) tintTargets.remove(it) }
                 tintTarget = null
@@ -204,6 +219,8 @@ internal object WidgetCardSurfaces {
                 val next = if (kind == Kind.Round) view
                     else recognized?.takeIf { it.background != null } ?: view.takeIf { it.background != null }
                         ?: recognized ?: explicit
+                val face = if (kind == Kind.Host && d.radiusDp != null) face(view) else null
+                inner.apply(face?.takeUnless { it === next }, d)
                 if (target?.get() !== next) {
                     target?.get()?.let { backing.clear(it) }
                     backing = WidgetCardBacking()
@@ -237,7 +254,7 @@ internal object WidgetCardSurfaces {
                 next?.let { backing.apply(it, backingStyle, nativeRadius(view, kind),
                     kind == Kind.Round || it === recognized) }
                 // Standard RemoteViews with an explicit background may not use the Honor draw path.
-                val clipTarget = (if (kind == Kind.Round) view else recognized ?: explicit)
+                val clipTarget = (if (kind == Kind.Round) view else face ?: recognized ?: explicit ?: next)
                     ?.takeIf { d.radiusDp != null }
                 if (clip?.get() !== clipTarget) {
                     clip?.get()?.let { releaseOutline(it) }
@@ -258,6 +275,7 @@ internal object WidgetCardSurfaces {
         if (next == style) return
         style = next
         report("configure radius=" + next.radiusDp + " background=" + next.backgroundMode + " entries=" + entries.size)
+        runCatching { WidgetStackRadius.configure(next) }.onFailure { report("stack configure", it) }
         if (!mainThread()) return
         val blur = Refl.invoke(manager, null)
         for ((view, entry) in entries.toList()) {
@@ -314,8 +332,8 @@ internal object WidgetCardSurfaces {
             }
         }
 
-        for ((type, name) in listOf(root to "getCardCornerRadius", host to "getCornerRadius",
-            round to "getCornerRadius", host to "getEnforcedCornerRadius")) {
+        for ((type, name) in listOf(root to "getCardCornerRadius", root to "getOutlineRadius", host to "getCornerRadius",
+            round to "getCornerRadius", round to "getRadius", host to "getEnforcedCornerRadius")) {
             val method = Refl.methodNamed(type, name, 0)?.takeIf { it.declaringClass == type } ?: continue
             module.launcherHook(method).setId("honorduox-widget-${type?.simpleName}-$name").intercept { chain ->
                 if (style.radiusDp != null && mainThread()) {
@@ -353,6 +371,19 @@ internal object WidgetCardSurfaces {
             }
         }
 
+        // A preset or photo can replace the inner background without another layout.
+        val text = Refl.cls("$pkg.widget.textwidget.CustomCardTextView", loader)
+        val background = Refl.method(text, "applyBackgroundToParent", ViewGroup::class.java)
+        if (background != null && background.declaringClass == text) runCatching {
+            module.launcherHook(background).setId("honorduox-widget-text-background").intercept { chain ->
+                val result = chain.proceed()
+                if (style.radiusDp != null && mainThread()) runCatching {
+                    val owner = (chain.getArg(0) as? View)?.parent as? View ?: return@runCatching
+                    entries[owner]?.apply(owner)
+                }
+                result
+            }
+        }.onFailure { report("text background", it) }
         // MagicOS skips its outline setter for radius 0 and may replace the
         // provider during a material update; retain only registered widget outlines.
         val utils = Refl.cls("$pkg.cardstyle.utils.CardDynamicBlurUtils", loader)
@@ -372,6 +403,7 @@ internal object WidgetCardSurfaces {
         manager = Refl.methodNamed(blur, "getInstance", 0)
         refresh = Refl.methodNamed(blur, "updateDynamicBlurParams", 1)
         report("core lifecycle and radius installed")
+        runCatching { WidgetStackRadius.install(module, loader, style) }.onFailure { report("stack install", it) }
         delegateTypes = listOf("HnTransFrameLayout", "HnTransLinearLayout", "HnTransRelativeLayout", "HnTransViewGroup")
             .mapNotNull { Refl.cls("com.hihonor.uikit.transparency.widget.$it", loader) }
         val delegate = Refl.cls("com.hihonor.uikit.transparency.widget.HnTransEffectDelegate", loader)

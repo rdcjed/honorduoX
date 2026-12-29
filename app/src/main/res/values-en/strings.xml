@@ -1015,6 +1015,8 @@
     <string name="panel_surface">Customize control backgrounds</string>
     <string name="widget_card_style">Widget card appearance (experimental)</string>
     <string name="widget_card_radius">Widget card corners</string>
+    <string name="board_card_radius">HonorBoard card corners</string>
+    <string name="board_card_scope">Only affects HonorBoard cards. Use 0 dp for square corners. On first use, check HonorBoard in the LSPosed scope and reload HonorBoard.</string>
     <string name="widget_card_transparency">Widget background transparency</string>
     <string name="widget_card_background">Widget background color</string>
     <string name="widget_card_start">Start color</string>

@@ -45,6 +45,7 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     FolderSurface("folderSurface"), FolderRadius("folderRadius", 18, 0..48),
     FolderTransparency("folderTransparency", 35, 0..100), FolderIcons("folderIcons", 100, 60..130),
     WidgetRadiusEnabled("widgetRadiusEnabled"), WidgetRadius("widgetRadius", 20, 0..40),
+    BoardRadiusEnabled("boardRadiusEnabled"), BoardRadius("boardRadius", 20, 0..40),
     WidgetTransparencyEnabled("widgetTransparencyEnabled"), WidgetTransparency("widgetTransparency", 0, 0..100),
     WidgetBackground("widgetBackground", 0, 0..4), WidgetStart("widgetStart", 0x173B77, 0..0xffffff),
     WidgetEnd("widgetEnd", 0x592A86, 0..0xffffff),

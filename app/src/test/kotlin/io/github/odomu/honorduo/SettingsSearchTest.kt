@@ -25,5 +25,6 @@ class SettingsSearchTest {
         check(SettingsPart.Notifications, R.string.shade_card_radius, R.string.shade_opacity)
         assertTrue(R.string.folder_icon_size in folderSearchTitles)
         assertTrue(R.string.folder_surface in folderSearchTitles)
+        assertTrue(R.string.board_card_radius in folderSearchTitles)
     }
 }

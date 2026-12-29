@@ -6,6 +6,10 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.FrameLayout
 import io.github.odomu.honorduo.hook.launcher.WidgetCardBacking
+import io.github.odomu.honorduo.hook.launcher.BoardCardHook
+import io.github.odomu.honorduo.hook.launcher.WidgetCardSurfaces
+import io.github.odomu.honorduo.hook.launcher.WidgetFaceRadius
+import io.github.odomu.honorduo.hook.launcher.WidgetStackRadius
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.WidgetCardAppearance
@@ -19,6 +23,63 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class WidgetCardAppearanceTest {
+    @Test fun boardRadiusIsIndependentAndRestoresNativeWithEitherSwitchOff() {
+        val desktop = DecorSettings.read("widgetRadiusEnabled=1;widgetRadius=0;widgetTransparencyEnabled=1;widgetTransparency=59")
+        assertFalse(BoardCardHook.appearance(true, desktop).active)
+        val on = desktop.change(Decor.BoardRadiusEnabled, 1).change(Decor.BoardRadius, 40)
+        val restored = DecorSettings.read(on.encode())
+        assertEquals(WidgetCardAppearance.of(desktop), WidgetCardAppearance.of(restored))
+        assertEquals(WidgetCardAppearance(radiusDp = 40), BoardCardHook.appearance(true, restored))
+        assertEquals(0, BoardCardHook.appearance(true, on.change(Decor.BoardRadius, 0)).radiusDp)
+        assertFalse(BoardCardHook.appearance(false, on).active)
+        assertFalse(BoardCardHook.appearance(true, on.change(Decor.BoardRadiusEnabled, 0)).active)
+    }
+
+    @Test fun innerTextGradientFollowsZeroAndReplacementWithoutChangingAlpha() {
+        val host = FrameLayout(RuntimeEnvironment.getApplication())
+        val face = FrameLayout(host.context)
+        val text = View(host.context).apply { alpha = .8f }
+        face.addView(text)
+        host.addView(face)
+        host.layout(0, 0, 300, 400)
+        face.layout(0, 0, 300, 400)
+        val state = WidgetFaceRadius()
+        val bg = GradientDrawable().apply { cornerRadius = 26f; alpha = 141 }
+        face.background = bg
+        assertSame(face, WidgetCardSurfaces.face(host))
+        repeat(3) { state.apply(face, WidgetCardAppearance(radiusDp = 0)) }
+        assertEquals(0f, bg.cornerRadius, 0f)
+        assertEquals(141, bg.alpha)
+        assertEquals(.8f, text.alpha, 0f)
+        val next = GradientDrawable().apply { cornerRadius = 31f }
+        face.background = next
+        state.apply(face, WidgetCardAppearance(radiusDp = 40))
+        assertEquals(26f, bg.cornerRadius, 0f)
+        assertEquals(minOf(150f, 40 * face.resources.displayMetrics.density), next.cornerRadius, .01f)
+        state.apply(face, WidgetCardAppearance())
+        assertEquals(31f, next.cornerRadius, 0f)
+        face.layout(0, 0, 150, 240)
+        assertNull(WidgetCardSurfaces.face(host))
+    }
+
+    private class StackCard : View(RuntimeEnvironment.getApplication()) {
+        var radius = 42f
+    }
+
+    @Test fun stackFillRestoresLatestNativeRadiusAndNeverChangesLayout() {
+        val card = StackCard().apply { layout(10, 20, 320, 180) }
+        val state = WidgetStackRadius.CardRadius(card.javaClass)
+        repeat(5) { state.apply(card, 0f) }
+        assertEquals(0f, card.radius, 0f)
+        card.radius = 33f
+        state.apply(card, 80f)
+        assertEquals(80f, card.radius, 0f)
+        state.apply(card, null)
+        assertEquals(33f, card.radius, 0f)
+        assertEquals(10, card.left)
+        assertEquals(20, card.top)
+    }
+
     @Test fun settingsDefaultToNativeAndRoundTrip() {
         val original = DecorSettings.Default
         assertFalse(WidgetCardAppearance.of(original).active)

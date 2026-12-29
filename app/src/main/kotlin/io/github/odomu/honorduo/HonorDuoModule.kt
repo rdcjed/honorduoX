@@ -15,6 +15,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.odomu.honorduo.hook.core.SystemUiHook
 import io.github.odomu.honorduo.hook.launcher.LauncherGridHook
+import io.github.odomu.honorduo.hook.launcher.BoardCardHook
 import io.github.odomu.honorduo.log.LogManager
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.LauncherGridSettings
@@ -34,6 +35,7 @@ class HonorDuoModule : XposedModule() {
             when (param.packageName) {
                 Prefs.SYSTEMUI_PACKAGE -> SystemUiHook.install(this, param.classLoader)
                 LauncherGridSettings.PACKAGE -> LauncherGridHook.install(this, param.classLoader)
+                Prefs.BOARD_PACKAGE -> BoardCardHook.install(this, param.classLoader)
             }
         } catch (t: Throwable) {
             log(5, "install failed: $t")
