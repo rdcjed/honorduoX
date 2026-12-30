@@ -218,7 +218,19 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     @Composable
     fun DesktopIcons() {
         Slider(Decor.DesktopIconSize, R.string.desktop_icon_size, "%")
-        Slider(Decor.DesktopIconRadius, R.string.desktop_icon_radius, note = R.string.desktop_icon_radius_note)
+        val radius = Decor.DesktopIconRadius
+        SwitchPreference(
+            checked = values[radius] >= 0, title = stringResource(R.string.desktop_custom_radius),
+            summary = stringResource(R.string.desktop_icon_radius_note), insideMargin = SettingsItemMargin,
+            onCheckedChange = { write(radius, if (it) 0 else radius.default) },
+        )
+        if (values[radius] >= 0) {
+            IntSlider(
+                value = values[radius], min = 0, max = radius.range.last,
+                title = stringResource(R.string.desktop_icon_radius), summary = "", enabled = true,
+                onValueChange = { write(radius, it) }, valueTextSuffix = "dp", onReset = { write(radius, 0) },
+            )
+        }
         Toggle(Decor.DesktopHideLabel, R.string.desktop_hide_label, R.string.desktop_icons_note)
         if (!values.on(Decor.DesktopHideLabel)) {
             Slider(Decor.DesktopLabelSize, R.string.desktop_label_size, "%")

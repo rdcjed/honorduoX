@@ -992,7 +992,8 @@
     <string name="desktop_icons">桌面图标自定义</string>
     <string name="desktop_icons_summary">图标大小、圆角、应用名称与图文间距</string>
     <string name="desktop_icon_radius">图标圆角</string>
-    <string name="desktop_icon_radius_note">0 dp 保留主题原图。只能增加圆角，无法补回原图的透明边角。</string>
+    <string name="desktop_custom_radius">自定义图标圆角</string>
+    <string name="desktop_icon_radius_note">关闭时跟随系统。0 dp 为直角，使用图标边缘颜色补齐圆角。</string>
     <string name="desktop_icon_size">图标大小</string>
     <string name="desktop_hide_label">隐藏应用名称</string>
     <string name="desktop_icons_note">仅调整桌面上的应用图标。空间不足时自动限制大小和间距。</string>

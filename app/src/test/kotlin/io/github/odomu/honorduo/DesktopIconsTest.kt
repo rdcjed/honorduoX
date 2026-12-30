@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.util.TypedValue
 import android.widget.TextView
@@ -46,23 +47,71 @@ class DesktopIconsTest {
         val path = checkNotNull(state.corners)
         val bitmap = Bitmap.createBitmap(160, 200, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val save = canvas.save()
-        canvas.clipOutPath(path)
-        canvas.drawColor(Color.BLUE)
-        canvas.restoreToCount(save)
+        state.draw(canvas) { canvas.drawColor(Color.BLUE) }
         assertEquals(Color.TRANSPARENT, bitmap.getPixel(42, 2))
         assertEquals(Color.TRANSPARENT, bitmap.getPixel(117, 77))
         assertEquals(Color.BLUE, bitmap.getPixel(80, 40))
         assertEquals(Color.BLUE, bitmap.getPixel(42, 96))
-        assertEquals(Color.BLUE, bitmap.getPixel(125, 5))
+        assertEquals(Color.TRANSPARENT, bitmap.getPixel(125, 5))
         state.apply(view, settings.change(Decor.DesktopIconSize, 75))
         assertSame(path, state.corners)
-        canvas.clipOutPath(path)
-        canvas.drawColor(Color.RED)
-        assertEquals(Color.RED, bitmap.getPixel(42, 2))
+        state.draw(canvas) { canvas.drawColor(Color.RED) }
+        assertEquals(Color.TRANSPARENT, bitmap.getPixel(42, 2))
         assertEquals(Color.TRANSPARENT, bitmap.getPixel(52, 2))
+        assertEquals(Color.RED, bitmap.getPixel(80, 30))
         state.apply(view, DecorSettings.Default)
         assertNull(state.corners)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun paddedIconUsesVisiblePixelsAndRestoresTranslatedCanvas() {
+        val view = shortcut()
+        val source = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint().apply { color = Color.BLUE }
+        Canvas(source).drawRect(10f, 10f, 70f, 70f, paint)
+        val icon = BitmapDrawable(view.resources, source).apply { setBounds(0, 0, 80, 80) }
+        state.updateCorners(view, icon, 40f, local = true)
+        assertTrue(state.owns(icon))
+        assertFalse(state.owns(view.compoundDrawables[1]))
+        val bitmap = Bitmap.createBitmap(160, 200, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate(31f, 18f)
+        state.draw(canvas) { icon.draw(canvas) }
+        assertEquals(Color.TRANSPARENT, bitmap.getPixel(45, 32))
+        assertEquals(Color.BLUE, bitmap.getPixel(71, 58))
+        canvas.drawRect(0f, 90f, 80f, 100f, paint)
+        assertEquals(Color.BLUE, bitmap.getPixel(34, 110))
+        state.updateCorners(view, icon, -1f, local = true)
+        assertFalse(state.owns(icon))
+        state.draw(canvas) { icon.draw(canvas) }
+        assertEquals(Color.BLUE, bitmap.getPixel(45, 32))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun zeroSquaresThemedBitmapAndOffRestoresItsTransparency() {
+        val key = Decor.DesktopIconRadius
+        val square = DecorSettings.Default.change(key, 0)
+        assertEquals(-1, DecorSettings.Default[key])
+        assertEquals(0, DecorSettings.read(square.encode())[key])
+        assertEquals("", square.change(key, key.default).encode())
+        val view = shortcut()
+        val source = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        val ink = android.graphics.Paint().apply { color = Color.BLUE }
+        Canvas(source).drawRoundRect(8f, 8f, 72f, 72f, 20f, 20f, ink)
+        val icon = BitmapDrawable(view.resources, source).apply { setBounds(0, 0, 80, 80) }
+        val result = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        for (radius in listOf(0f, 40f, 0f, -1f)) {
+            result.eraseColor(Color.TRANSPARENT)
+            state.updateCorners(view, icon, radius, local = true)
+            state.draw(canvas) { icon.draw(canvas) }
+            for (x in listOf(9, 70)) for (y in listOf(9, 70)) {
+                assertEquals(if (radius == 0f) Color.BLUE else Color.TRANSPARENT, result.getPixel(x, y))
+                assertEquals(Color.TRANSPARENT, source.getPixel(x, y))
+            }
+            assertEquals(Color.BLUE, result.getPixel(40, 40))
+            assertEquals(Color.TRANSPARENT, result.getPixel(5, 5))
+        }
     }
 
     @Test fun repeatedLayoutsDoNotAccumulateOrWriteAgain() {

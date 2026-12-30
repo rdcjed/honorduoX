@@ -43,7 +43,7 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     GapX("gapX", 1, 0..6), GapY("gapY", 1, 0..4), VerticalFirst("verticalFirst"),
     OverflowDot("overflowDot", 1), Colored("colored"),
     HidePowerSaveIcon("hideSaver"),
-    DesktopIconSize("deskIcon", 100, 60..130), DesktopIconRadius("deskRound", 0, 0..40),
+    DesktopIconSize("deskIcon", 100, 60..130), DesktopIconRadius("deskRound", -1, -1..40),
     DesktopLabelSize("deskText", 100, 70..130),
     DesktopLabelWeight("deskWeight", 0, 0..900), DesktopHideLabel("deskHide"),
     DesktopLabelGap("deskGap", 0, -8..12),

@@ -1,16 +1,20 @@
 package io.github.odomu.honorduo.hook.launcher
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.util.TypedValue
-import android.view.View
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.LauncherGridSettings
+import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.WeakHashMap
 import kotlin.math.ceil
@@ -29,6 +33,8 @@ internal object DesktopIcons {
     private lateinit var info: Method
     private lateinit var container: Method
     private lateinit var resize: Method
+    private var bitmapClass: Class<*>? = null
+    private var getBitmap: Method? = null
 
     fun install(module: XposedModule, loader: ClassLoader, initial: DecorSettings) {
         val pkg = LauncherGridSettings.PACKAGE
@@ -56,19 +62,29 @@ internal object DesktopIcons {
             if (view != null && view.isAttachedToWindow) reconcile(view)
             result
         }
+        // The launcher translates the canvas before drawing the compound icon.
+        // Clip there, without touching the label, badge or the view's hit area.
+        val fast = Refl.cls("$pkg.FastBitmapDrawable", loader)
+        val paint = Refl.method(fast, "draw", Canvas::class.java)?.takeIf { it.declaringClass == fast }
+        if (paint != null) {
+            module.launcherHook(paint).setId("honorduox-desktop-bitmap").intercept { chain ->
+                if (style[Decor.DesktopIconRadius] < 0) return@intercept chain.proceed()
+                val icon = chain.thisObject as? Drawable ?: return@intercept chain.proceed()
+                val owner = icon.callback as? TextView ?: return@intercept chain.proceed()
+                val state = attached[owner] ?: return@intercept chain.proceed()
+                if (!state.owns(icon)) return@intercept chain.proceed()
+                state.draw(chain.getArg(0) as Canvas) { chain.proceed() }
+            }
+            bitmapClass = fast
+            getBitmap = Refl.method(fast, "getBitmap")
+        }
         val draw = Refl.method(bubble, "onDraw", Canvas::class.java)?.takeIf { it.declaringClass == bubble } ?: return
         module.launcherHook(draw).setId("honorduox-desktop-corners").intercept { chain ->
-            if (style[Decor.DesktopIconRadius] == 0) return@intercept chain.proceed()
+            if (style[Decor.DesktopIconRadius] < 0) return@intercept chain.proceed()
             val view = chain.thisObject as? TextView ?: return@intercept chain.proceed()
-            val corners = attached[view]?.corners ?: return@intercept chain.proceed()
-            val canvas = chain.getArg(0) as Canvas
-            val save = canvas.save()
-            try {
-                canvas.clipOutPath(corners)
-                chain.proceed()
-            } finally {
-                canvas.restoreToCount(save)
-            }
+            val state = attached[view] ?: return@intercept chain.proceed()
+            if (state.localClip) return@intercept chain.proceed()
+            state.draw(chain.getArg(0) as Canvas) { chain.proceed() }
         }
     }
 
@@ -121,6 +137,11 @@ internal object DesktopIcons {
         private var autoSizes: IntArray? = null
         var corners: Path? = null
             private set
+        private var ownerIcon: WeakReference<Drawable>? = null
+        var localClip = false
+            private set
+        private var inset = 0f
+        private var backing: CornerFill? = null
         private var clipLeft = 0f
         private var clipTop = 0f
         private var clipSize = 0
@@ -181,30 +202,139 @@ internal object DesktopIcons {
             appliedIcon = size
             appliedGap = if (d[Decor.DesktopLabelGap] == 0 && !d.on(Decor.DesktopHideLabel)) originalGap else gap
             if (view.compoundDrawablePadding != appliedGap) view.compoundDrawablePadding = appliedGap
-            updateCorners(view, size, d[Decor.DesktopIconRadius] * density)
+            val current = if (size == bound) drawable else view.compoundDrawables[1] ?: return
+            updateCorners(view, current, d[Decor.DesktopIconRadius] * density)
         }
 
-        // Cut only the four corners of the compound drawable. The label and
-        // the launcher badge (drawn separately after onDraw) keep native bounds.
-        private fun updateCorners(view: TextView, size: Int, radius: Float) {
-            if (radius <= 0f) {
+        fun owns(icon: Drawable) = localClip && ownerIcon?.get() === icon
+
+        private fun drawBacking(canvas: Canvas) {
+            backing?.draw(canvas)
+        }
+
+        inline fun <T> draw(canvas: Canvas, paint: () -> T): T {
+            val path = corners ?: return paint()
+            val save = canvas.save()
+            try {
+                canvas.clipPath(path)
+                drawBacking(canvas)
+                return paint()
+            } finally {
+                canvas.restoreToCount(save)
+            }
+        }
+
+        // Some themes bake transparent margins into the bitmap. Read only
+        // matching borders, once per icon, never on the frame drawing path.
+        private fun margin(bitmap: Bitmap?): Float {
+            if (bitmap == null || bitmap.isRecycled || bitmap.config == Bitmap.Config.HARDWARE ||
+                bitmap.width != bitmap.height) return 0f
+            val n = bitmap.width
+            val mid = n / 2
+            for (i in 0 until n / 4) {
+                val end = n - i - 1
+                if ((bitmap.getPixel(i, mid) or bitmap.getPixel(end, mid) or
+                        bitmap.getPixel(mid, i) or bitmap.getPixel(mid, end)) ushr 24 >= 128)
+                    return i.toFloat() / n
+            }
+            return 0f
+        }
+
+        // Honor supplies a flattened themed bitmap. A wider clip alone cannot
+        // restore transparent corners. Fill only outside the central diamond,
+        // behind the original pixels, without modifying the launcher's cache.
+        private class CornerFill(private val colors: IntArray) {
+            private val paint = Paint()
+            private val patches = Array(4) { Path() }
+            private var visible = false
+
+            fun layout(left: Float, top: Float, edge: Float, radius: Float) {
+                val half = edge / 2
+                visible = radius < half
+                if (!visible) return
+                patches.forEachIndexed { index, path ->
+                    val x = if (index % 2 == 0) left else left + edge
+                    val y = if (index < 2) top else top + edge
+                    path.rewind()
+                    path.moveTo(x, y)
+                    path.lineTo(left + half, y)
+                    path.lineTo(x, top + half)
+                    path.close()
+                }
+            }
+
+            fun draw(canvas: Canvas) {
+                if (!visible) return
+                patches.forEachIndexed { index, path ->
+                    paint.color = colors[index]
+                    canvas.drawPath(path, paint)
+                }
+            }
+        }
+
+        private fun cornerFill(bitmap: Bitmap, padding: Int): CornerFill? {
+            val end = bitmap.width - 1 - padding
+            val edge = end - padding + 1
+            if (edge < 8) return null
+            val colors = IntArray(4)
+            for (i in colors.indices) {
+                // Sample the first opaque pixel just inside each rounded edge.
+                // Leave irregular/transparent artwork alone if an edge is missing.
+                for (step in 0..edge / 5) {
+                    val x = if (i % 2 == 0) padding + step else end - step
+                    val y = if (i < 2) padding + step else end - step
+                    val color = bitmap.getPixel(x, y)
+                    if (color ushr 24 >= 244) {
+                        colors[i] = color or 0xff000000.toInt()
+                        break
+                    }
+                }
+                if (colors[i] == 0) return null
+            }
+            return CornerFill(colors)
+        }
+
+        internal fun updateCorners(view: TextView, icon: Drawable, radius: Float,
+                                   local: Boolean = bitmapClass?.isInstance(icon) == true && icon.callback === view) {
+            if (radius < 0f) {
                 if (corners != null) view.invalidate()
                 corners = null
+                ownerIcon = null
+                backing = null
+                localClip = false
                 return
             }
-            val left = view.paddingLeft + (view.width - view.paddingLeft - view.paddingRight - size) / 2f
-            val top = view.paddingTop.toFloat()
-            val r = minOf(radius, size / 2f)
-            if (corners != null && left == clipLeft && top == clipTop && size == clipSize && clipRadius == r) return
+            val changed = ownerIcon?.get() !== icon || localClip != local
+            if (changed) {
+                ownerIcon = WeakReference(icon)
+                localClip = local
+                val bitmap = if (icon is BitmapDrawable) icon.bitmap else Refl.invoke(getBitmap, icon) as? Bitmap
+                inset = runCatching { margin(bitmap) }.getOrDefault(0f)
+                backing = if (bitmap == null || bitmap.isRecycled || bitmap.config == Bitmap.Config.HARDWARE ||
+                    bitmap.width != bitmap.height) null else runCatching {
+                    cornerFill(bitmap, (inset * bitmap.width).roundToInt())
+                }.getOrNull()
+            }
+            val size = icon.bounds.width()
+            val padding = inset * size
+            val left = padding + if (local) icon.bounds.left else
+                view.paddingLeft + (view.width - view.paddingLeft - view.paddingRight - size) / 2
+            val top = padding + if (local) icon.bounds.top else view.paddingTop
+            val edge = size - 2 * padding
+            val r = minOf(radius, edge / 2f)
+            if (!changed && corners != null && left == clipLeft && top == clipTop && size == clipSize && clipRadius == r) return
             clipLeft = left
             clipTop = top
             clipSize = size
             clipRadius = r
+            backing?.layout(left, top, edge, r)
             val path = corners ?: Path().also { corners = it }
             path.rewind()
-            path.fillType = Path.FillType.EVEN_ODD
-            path.addRect(left, top, left + size, top + size, Path.Direction.CW)
-            path.addRoundRect(left, top, left + size, top + size, r, r, Path.Direction.CW)
+            path.addRoundRect(left, top, left + edge, top + edge, r, r, Path.Direction.CW)
+            if (!local) {
+                // Other drawable types are rendered by the TextView itself.
+                path.addRect(0f, top + edge, view.width.toFloat(), view.height.toFloat(), Path.Direction.CW)
+            }
             view.invalidate()
         }
 
@@ -216,6 +346,9 @@ internal object DesktopIcons {
                 setSize(view, originalIcon)
             if (corners != null) view.invalidate()
             corners = null
+            ownerIcon = null
+            backing = null
+            localClip = false
         }
     }
 }

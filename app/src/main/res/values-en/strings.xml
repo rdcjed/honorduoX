@@ -996,7 +996,8 @@
     <string name="desktop_icons">Home screen icons</string>
     <string name="desktop_icons_summary">Icon size, corners, app labels and spacing</string>
     <string name="desktop_icon_radius">Icon corner radius</string>
-    <string name="desktop_icon_radius_note">0 dp keeps the theme icon. Rounding cannot fill transparent corners in the original icon.</string>
+    <string name="desktop_custom_radius">Custom icon corners</string>
+    <string name="desktop_icon_radius_note">Turn off to follow the system. At 0 dp, edge colors fill rounded corners to make them square.</string>
     <string name="desktop_icon_size">Icon size</string>
     <string name="desktop_hide_label">Hide app names</string>
     <string name="desktop_icons_note">Only affects apps on the home screen. Size and spacing are limited to fit the available space.</string>
