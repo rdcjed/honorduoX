@@ -1,5 +1,8 @@
 package io.github.odomu.honorduo
 
+import io.github.odomu.honorduo.model.ModuleSettings
+import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.ui.control.ContentControl
 import io.github.odomu.honorduo.ui.control.SettingsPart
 import io.github.odomu.honorduo.ui.control.contentControlsFor
@@ -11,6 +14,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorSectionsTest {
+    @Test fun sizeDialogsKeepAnimationAndLunarDependencies() {
+        val settings = ModuleSettings.defaults().apply {
+            enabled = true
+            boltAnim = Prefs.BOLT_ANIM_OFF
+            clockLunar = false
+        }
+        fun visible(part: SettingsPart): List<Int> {
+            val appearance = StatusAppearance(settings)
+            return slidersForEditor(part).filter { it.enabled(appearance) }.map { it.titleRes(appearance) }
+        }
+        val battery = visible(SettingsPart.Battery)
+        val clock = visible(SettingsPart.Clock)
+        assertTrue(R.string.bolt_speed_title !in battery)
+        assertTrue(R.string.clock_lunar_gap_title !in clock)
+        settings.boltAnim = Prefs.BOLT_ANIM_FLOW
+        settings.clockLunar = true
+        assertEquals(battery + R.string.bolt_speed_title, visible(SettingsPart.Battery))
+        assertEquals(clock + R.string.clock_lunar_gap_title, visible(SettingsPart.Clock))
+    }
+
     @Test fun controlCenterAndNotificationsHaveSeparateControls() {
         val controls = editorSections(SettingsPart.Shade)
         assertEquals(listOf(R.string.settings_group_panel), controls.keys.toList())

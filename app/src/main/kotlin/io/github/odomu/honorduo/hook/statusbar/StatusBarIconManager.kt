@@ -14,6 +14,7 @@ package io.github.odomu.honorduo.hook.statusbar
 import android.content.res.Resources
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import androidx.core.view.isGone
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.hook.tracker.WifiPresence
@@ -22,6 +23,7 @@ import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.StatusState
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
+import java.util.WeakHashMap
 
 /**
  * Manages resource id resolution, ownership arbitration, suppression (hide),
@@ -158,6 +160,30 @@ internal object StatusBarIconManager {
 
     /** The stylus icon the bar also draws from the Bluetooth slot family. */
     private const val BLUETOOTH_PENCIL_SLOT = "bluetooth_pencil"
+    // Honor publishes the mode and its cooling fan as separate icons.
+    private const val GEEK_SLOT = "geekmode"
+    private const val FAN_SLOT = "coolingfan"
+    private const val POWER_SAVE_SLOT = "powersavingmode"
+
+    // Honor switches between two children of the battery. Leave the host in
+    // charge of visibility, layout, capsule fades and the actual power mode.
+    private val saverImages = WeakHashMap<ImageView, Int?>()
+
+    internal fun trackSaverImage(image: ImageView, a: StatusAppearance) {
+        if (!saverImages.containsKey(image)) saverImages[image] = null
+        setSaverHidden(image, a.hidePowerSaveIcon && !StatusBarRowManager.suppressed)
+    }
+
+    private fun setSaverHidden(image: ImageView, hide: Boolean) {
+        val saved = saverImages[image]
+        if (hide && image.imageAlpha != 0) {
+            saverImages[image] = image.imageAlpha
+            image.imageAlpha = 0
+        } else if (!hide && saved != null) {
+            if (image.imageAlpha == 0) image.imageAlpha = saved
+            saverImages[image] = null
+        }
+    }
 
     /** The two carrier badges that draw the same "HD" mark, one per network path. */
     private const val VOLTE_SLOT = "volte_call"
@@ -285,6 +311,9 @@ internal object StatusBarIconManager {
         }
         val slot = slotOf(view) ?: return false
         if (a.hideAlarmIcon && (slot == "alarm_clock" || (alarmSlot.isNotEmpty() && slot == alarmSlot))) return true
+        if (a.hideGeekIcon && slot == GEEK_SLOT) return true
+        if (a.hideFanIcon && slot == FAN_SLOT) return true
+        if (a.hidePowerSaveIcon && slot == POWER_SAVE_SLOT) return true
         if (a.hideBluetoothIcon && (slot == bluetoothSlot || slot == BLUETOOTH_PENCIL_SLOT)) return true
         if (a.hideHdVolte && (slot == VOLTE_SLOT || slot == UNICOM_SLOT)) return true
         if (a.hideHdVowifi && slot == VOWIFI_SLOT) return true
@@ -296,7 +325,8 @@ internal object StatusBarIconManager {
 
     /** Whether any slot-based suppression is switched on at all. */
     private fun wantsSlotSuppression(a: StatusAppearance): Boolean =
-        a.hideAlarmIcon || a.hideBluetoothIcon || a.hideHdVolte || a.hideHdVowifi
+        a.hideAlarmIcon || a.hideGeekIcon || a.hideFanIcon || a.hidePowerSaveIcon ||
+            a.hideBluetoothIcon || a.hideHdVolte || a.hideHdVowifi
 
     /**
      * Whether [view] could carry a slot this module suppresses, judged without reflection.
@@ -429,6 +459,7 @@ internal object StatusBarIconManager {
      * mounting a row.
      */
     fun applyIconVisibility(a: StatusAppearance = ModuleConfig.appearance(), rowsSettled: Boolean = false) {
+        saverImages.keys.forEach { setSaverHidden(it, a.hidePowerSaveIcon && !StatusBarRowManager.suppressed) }
         // Nothing the module owns may be drawn while it has stood down: no clock
         // text, no re-hiding. Only the hand-back below runs.
         if (StatusBarRowManager.suppressed) {

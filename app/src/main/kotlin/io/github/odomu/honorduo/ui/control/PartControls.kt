@@ -143,7 +143,11 @@ internal class SliderSpec(
     /** The gates whose titles explain a greyed-out row, in reading order. */
     val step: Int = 1,
     val suffix: String? = null,
-    val editorOwner: SettingsPart = SettingsPart.Appearance,
+    val editorOwner: SettingsPart = when (part) {
+        IconZones.Part.VALUE, IconZones.Part.BOLT -> SettingsPart.Battery
+        IconZones.Part.CLOCK -> SettingsPart.Clock
+        else -> SettingsPart.Appearance
+    },
 )
 
 /**
@@ -787,12 +791,9 @@ internal fun slidersForPart(part: IconZones.Part): List<SliderSpec> =
 
 internal fun slidersForEditor(part: SettingsPart): List<SliderSpec> = when (part) {
     SettingsPart.Appearance, SettingsPart.SmartCapsule, SettingsPart.Trio,
-    SettingsPart.Battery, SettingsPart.Readouts, SettingsPart.NetworkSpeed, SettingsPart.Shade ->
-        geometrySliders().filter {
-            (it.part == null && it.editorOwner == part) ||
-                (part == SettingsPart.Battery &&
-                    (it.part == IconZones.Part.VALUE || it.part == IconZones.Part.BOLT))
-        }
+    SettingsPart.Readouts, SettingsPart.NetworkSpeed, SettingsPart.Shade ->
+        geometrySliders().filter { it.part == null && it.editorOwner == part }
+    SettingsPart.Battery, SettingsPart.Clock -> geometrySliders().filter { it.editorOwner == part }
     // Each card gets its own rows. For the signal card those are the out-of-ring readings' two sizes plus the in-ring dot size.
     else -> part.part?.let(::slidersForPart).orEmpty()
 }

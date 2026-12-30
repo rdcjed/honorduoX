@@ -2,6 +2,7 @@ package io.github.odomu.honorduo.hook.core
 
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.statusbar.BarClockManager
@@ -176,6 +177,8 @@ internal object SystemBarHook {
         val battery = Refl.cls("com.android.systemui.battery.HwStatusBarBatteryView", cl) ?: return 0
         var n = 0
         n += hookBatteryLevelColor(module, battery)
+        val insideSave = Refl.field(battery, "mInsideSaveView")
+        val outsideSave = Refl.field(battery, "mOutsideSaveView")
 
         // Intercept stock battery update events to sync glyph state and hide stock icon.
         n += SystemUiHook.hook(module, Refl.method(battery, "onBatteryUpdate"), "honorduo-battery-update") { chain ->
@@ -201,6 +204,9 @@ internal object SystemBarHook {
             val result = chain.proceed()
             val self = chain.thisObject
             if (self is View) {
+                val appearance = ModuleConfig.appearance()
+                (Refl.get(insideSave, self) as? ImageView)?.let { StatusBarIconManager.trackSaverImage(it, appearance) }
+                (Refl.get(outsideSave, self) as? ImageView)?.let { StatusBarIconManager.trackSaverImage(it, appearance) }
                 SystemUiHook.ensureScreenStateTracker(self.context)
                 StatusState.attachContext(self.context)
                 ModuleConfig.installReceiver(self.context)

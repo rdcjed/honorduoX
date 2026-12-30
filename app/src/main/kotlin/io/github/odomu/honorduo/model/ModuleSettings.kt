@@ -115,6 +115,9 @@ class ModuleSettings {
     @JvmField
     var hideAlarmIcon = Prefs.DEF_HIDE_ALARM_ICON
 
+    @JvmField var hideGeekIcon = Prefs.DEF_HIDE_GEEK_ICON
+    @JvmField var hideFanIcon = Prefs.DEF_HIDE_FAN_ICON
+
     /** Hides the bar's Bluetooth icon; see [Prefs.KEY_HIDE_BLUETOOTH_ICON]. */
     @JvmField
     var hideBluetoothIcon = Prefs.DEF_HIDE_BLUETOOTH_ICON
@@ -534,6 +537,8 @@ class ModuleSettings {
             replaceStatusIcon = Prefs.DEF_REPLACE_STATUS_ICON
             hideStatusClock = Prefs.DEF_HIDE_STATUS_CLOCK
             hideAlarmIcon = Prefs.DEF_HIDE_ALARM_ICON
+            hideGeekIcon = Prefs.DEF_HIDE_GEEK_ICON
+            hideFanIcon = Prefs.DEF_HIDE_FAN_ICON
             hideBluetoothIcon = Prefs.DEF_HIDE_BLUETOOTH_ICON
             hidePrivacyChip = Prefs.DEF_HIDE_PRIVACY_CHIP
             hideSim2 = Prefs.DEF_HIDE_SIM2
@@ -784,6 +789,8 @@ class ModuleSettings {
             s.replaceStatusIcon = p.getBoolean(Prefs.KEY_REPLACE_STATUS_ICON, Prefs.DEF_REPLACE_STATUS_ICON)
             s.hideStatusClock = p.getBoolean(Prefs.KEY_HIDE_STATUS_CLOCK, Prefs.DEF_HIDE_STATUS_CLOCK)
             s.hideAlarmIcon = p.getBoolean(Prefs.KEY_HIDE_ALARM_ICON, Prefs.DEF_HIDE_ALARM_ICON)
+            s.hideGeekIcon = p.getBoolean(Prefs.KEY_HIDE_GEEK_ICON, Prefs.DEF_HIDE_GEEK_ICON)
+            s.hideFanIcon = p.getBoolean(Prefs.KEY_HIDE_FAN_ICON, Prefs.DEF_HIDE_FAN_ICON)
             s.hideBluetoothIcon = p.getBoolean(Prefs.KEY_HIDE_BLUETOOTH_ICON, Prefs.DEF_HIDE_BLUETOOTH_ICON)
             s.hidePrivacyChip = p.getBoolean(Prefs.KEY_HIDE_PRIVACY_CHIP, Prefs.DEF_HIDE_PRIVACY_CHIP)
             s.hideSim2 = p.getBoolean(Prefs.KEY_HIDE_SIM2, Prefs.DEF_HIDE_SIM2)
@@ -1173,6 +1180,8 @@ class ModuleSettings {
             s.replaceStatusIcon = bundle.getBoolean(Prefs.KEY_REPLACE_STATUS_ICON, Prefs.DEF_REPLACE_STATUS_ICON)
             s.hideStatusClock = bundle.getBoolean(Prefs.KEY_HIDE_STATUS_CLOCK, Prefs.DEF_HIDE_STATUS_CLOCK)
             s.hideAlarmIcon = bundle.getBoolean(Prefs.KEY_HIDE_ALARM_ICON, Prefs.DEF_HIDE_ALARM_ICON)
+            s.hideGeekIcon = bundle.getBoolean(Prefs.KEY_HIDE_GEEK_ICON, Prefs.DEF_HIDE_GEEK_ICON)
+            s.hideFanIcon = bundle.getBoolean(Prefs.KEY_HIDE_FAN_ICON, Prefs.DEF_HIDE_FAN_ICON)
             s.hideBluetoothIcon = bundle.getBoolean(Prefs.KEY_HIDE_BLUETOOTH_ICON, Prefs.DEF_HIDE_BLUETOOTH_ICON)
             s.hidePrivacyChip = bundle.getBoolean(Prefs.KEY_HIDE_PRIVACY_CHIP, Prefs.DEF_HIDE_PRIVACY_CHIP)
             s.hideSim2 = bundle.getBoolean(Prefs.KEY_HIDE_SIM2, Prefs.DEF_HIDE_SIM2)
@@ -1822,6 +1831,8 @@ class ModuleSettings {
         s.currentUnit = currentUnit
         s.hideStatusClock = hideStatusClock
         s.hideAlarmIcon = hideAlarmIcon
+        s.hideGeekIcon = hideGeekIcon
+        s.hideFanIcon = hideFanIcon
         s.hideBluetoothIcon = hideBluetoothIcon
         s.hidePrivacyChip = hidePrivacyChip
         s.hideSim2 = hideSim2
@@ -2044,6 +2055,8 @@ class ModuleSettings {
             Prefs.KEY_REPLACE_STATUS_ICON -> replaceStatusIcon = src.replaceStatusIcon
             Prefs.KEY_HIDE_STATUS_CLOCK -> hideStatusClock = src.hideStatusClock
             Prefs.KEY_HIDE_ALARM_ICON -> hideAlarmIcon = src.hideAlarmIcon
+            Prefs.KEY_HIDE_GEEK_ICON -> hideGeekIcon = src.hideGeekIcon
+            Prefs.KEY_HIDE_FAN_ICON -> hideFanIcon = src.hideFanIcon
             Prefs.KEY_HIDE_BLUETOOTH_ICON -> hideBluetoothIcon = src.hideBluetoothIcon
             Prefs.KEY_HIDE_PRIVACY_CHIP -> hidePrivacyChip = src.hidePrivacyChip
             Prefs.KEY_HIDE_SIM2 -> hideSim2 = src.hideSim2
@@ -2232,6 +2245,8 @@ class ModuleSettings {
         putBoolean(Prefs.KEY_REPLACE_STATUS_ICON, replaceStatusIcon)
         putBoolean(Prefs.KEY_HIDE_STATUS_CLOCK, hideStatusClock)
         putBoolean(Prefs.KEY_HIDE_ALARM_ICON, hideAlarmIcon)
+        putBoolean(Prefs.KEY_HIDE_GEEK_ICON, hideGeekIcon)
+        putBoolean(Prefs.KEY_HIDE_FAN_ICON, hideFanIcon)
         putBoolean(Prefs.KEY_HIDE_BLUETOOTH_ICON, hideBluetoothIcon)
         putBoolean(Prefs.KEY_HIDE_PRIVACY_CHIP, hidePrivacyChip)
         putBoolean(Prefs.KEY_HIDE_SIM2, hideSim2)
@@ -2330,6 +2345,7 @@ class ModuleSettings {
             shadeHideChargeNotif == other.shadeHideChargeNotif && shadeHideHotspotNotif == other.shadeHideHotspotNotif &&
             shadeHideAdbNotif == other.shadeHideAdbNotif &&
             replaceStatusIcon == other.replaceStatusIcon && hideAlarmIcon == other.hideAlarmIcon &&
+            hideGeekIcon == other.hideGeekIcon && hideFanIcon == other.hideFanIcon &&
             hideBluetoothIcon == other.hideBluetoothIcon &&
             hidePrivacyChip == other.hidePrivacyChip &&
             hideSim2 == other.hideSim2 && screenshotSignal == other.screenshotSignal && hideNetType == other.hideNetType &&

@@ -154,6 +154,12 @@ object Prefs {
     const val KEY_HIDE_ALARM_ICON = "hide_alarm_icon"
     const val DEF_HIDE_ALARM_ICON = false
 
+    const val KEY_HIDE_GEEK_ICON = "hide_geek_icon"
+    const val DEF_HIDE_GEEK_ICON = false
+
+    const val KEY_HIDE_FAN_ICON = "hide_fan_icon"
+    const val DEF_HIDE_FAN_ICON = false
+
     /** Hides the status bar's Bluetooth icon; the connection itself is unaffected. */
     const val KEY_HIDE_BLUETOOTH_ICON = "hide_bluetooth_icon"
     const val DEF_HIDE_BLUETOOTH_ICON = false

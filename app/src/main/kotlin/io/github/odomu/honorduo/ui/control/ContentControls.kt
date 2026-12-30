@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.ModuleSettings
 import io.github.odomu.honorduo.model.ClockPattern
+import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.ReadoutPlacement
 import io.github.odomu.honorduo.ui.dialog.ClockPatternControl
@@ -190,6 +191,9 @@ internal enum class ContentControl(val owner: SettingsPart) {
     ClockWeatherStyle(SettingsPart.Clock),
     ClockStyle(SettingsPart.Clock),
     HideAlarmIcon(SettingsPart.Appearance),
+    HideGeekIcon(SettingsPart.Appearance),
+    HideFanIcon(SettingsPart.Appearance),
+    HidePowerSaveIcon(SettingsPart.Appearance),
     HideBluetoothIcon(SettingsPart.Bluetooth),
     BluetoothIconColor(SettingsPart.Bluetooth),
     BluetoothDeviceIconColor(SettingsPart.Bluetooth),
@@ -553,6 +557,24 @@ private fun ContentControlBody(
             summaryRes = R.string.hide_alarm_icon_summary,
             dependencies = listOf(settings.enabled to R.string.master_module_title),
         ) { value -> update { it.setHideAlarmIcon(value) } }
+        ContentControl.HideGeekIcon -> ContentToggle(
+            checked = settings.hideGeekIcon,
+            title = R.string.hide_geek_icon_title,
+            summaryRes = R.string.hide_geek_icon_summary,
+            dependencies = listOf(settings.enabled to R.string.master_module_title),
+        ) { value -> update { it.setHideGeekIcon(value) } }
+        ContentControl.HideFanIcon -> ContentToggle(
+            checked = settings.hideFanIcon,
+            title = R.string.hide_fan_icon_title,
+            summaryRes = R.string.hide_fan_icon_summary,
+            dependencies = listOf(settings.enabled to R.string.master_module_title),
+        ) { value -> update { it.setHideFanIcon(value) } }
+        ContentControl.HidePowerSaveIcon -> ContentToggle(
+            checked = settings.decor.on(Decor.HidePowerSaveIcon),
+            title = R.string.hide_power_save_icon_title,
+            summaryRes = R.string.hide_power_save_icon_summary,
+            dependencies = listOf(settings.enabled to R.string.master_module_title),
+        ) { value -> update { it.setDecor(Decor.HidePowerSaveIcon, if (value) 1 else 0) } }
         ContentControl.HideBluetoothIcon -> ContentToggle(
             checked = settings.hideBluetoothIcon,
             title = R.string.hide_bluetooth_icon_title,

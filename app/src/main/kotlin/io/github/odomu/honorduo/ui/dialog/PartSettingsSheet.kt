@@ -70,7 +70,7 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val dependentControls = mapOf(
+internal val dependentControls = mapOf(
     ContentControl.BoltAnimEnabled to listOf(ContentControl.BoltAnim),
     ContentControl.Temperature to listOf(ContentControl.TempChargingOnly),
     ContentControl.Current to listOf(ContentControl.CurrentUnit, ContentControl.CurrentPositive),
@@ -94,6 +94,9 @@ internal fun editorSections(part: SettingsPart) = contentControlsFor(part)
     }
     .groupBy { control ->
         when (control) {
+            ContentControl.ReplaceStatusIcon, ContentControl.HideAlarmIcon,
+            ContentControl.HideGeekIcon, ContentControl.HideFanIcon,
+            ContentControl.HidePowerSaveIcon, ContentControl.HidePrivacyChip -> R.string.settings_appearance_icons
             ContentControl.MergeIcons, ContentControl.Style, ContentControl.CapsuleThreeCentre ->
                 R.string.settings_group_style_layout
             ContentControl.ShowBatteryIndicator, ContentControl.BatteryGreenAbove20,
@@ -146,7 +149,7 @@ internal fun PartSettingsSheet(
     ringSettings: ModuleSettings = settings,
 ) {
     val a = StatusAppearance.of(settings)
-    val rows = slidersForEditor(part)
+    val rows = remember(part) { slidersForEditor(part) }
     val colors = part.part?.let(::roleColorsForPart).orEmpty()
     val sections = remember(part) { editorSections(part) }
     var showDigitColorDialog by remember { mutableStateOf(false) }
@@ -194,6 +197,10 @@ internal fun PartSettingsSheet(
                     }
                     if (part == SettingsPart.NetworkSpeed) DecorControls(settings, update).SpeedControls()
                     sections.forEach { (title, controls) ->
+                        if (part == SettingsPart.Battery && title == R.string.settings_group_charging) {
+                            SectionLink(SettingsSection.ChargingAnimation, settings, openSection)
+                            return@forEach
+                        }
                         if (title == R.string.settings_group_notifications) {
                             SectionLink(SettingsSection.HiddenNotifications, settings, openSection)
                             return@forEach
@@ -256,12 +263,15 @@ internal fun PartSettingsSheet(
                         SectionLink(SettingsSection.BatteryColors, settings, openSection)
                     }
 
-                    if (part != SettingsPart.Shade) {
+                    val sizeSection = sizeSectionFor(part)
+                    if (sizeSection != null) {
+                        SectionLink(sizeSection, settings, openSection)
+                    } else if (part != SettingsPart.Shade) {
                         val visibleRows = rows.filter { it.enabled(a) }
                         if (visibleRows.isNotEmpty() && part != SettingsPart.Wifi && part != SettingsPart.Type) {
                             val title = when (part) {
                                 SettingsPart.Readouts -> R.string.settings_group_readout_style
-                                SettingsPart.Battery, SettingsPart.Bolt ->
+                                SettingsPart.Bolt ->
                                     if (a.boltAnimates()) R.string.settings_group_size_motion else R.string.group_scale
                                 else -> R.string.settings_appearance_size
                             }
@@ -307,7 +317,7 @@ internal fun PartSettingsSheet(
         }
     }
     if (show) section?.let { selected ->
-        SettingsSectionDialog(selected, settings, update, onEditColor) { section = null }
+        SettingsSectionDialog(selected, settings, update, onEditColor, ringSettings) { section = null }
     }
 }
 

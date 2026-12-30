@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -29,7 +30,9 @@ import io.github.odomu.honorduo.ui.component.LocalCompactSettings
 import io.github.odomu.honorduo.ui.control.ContentControlRow
 import io.github.odomu.honorduo.ui.control.DecorControls
 import io.github.odomu.honorduo.ui.control.SettingsPart
+import io.github.odomu.honorduo.ui.control.SliderRow
 import io.github.odomu.honorduo.ui.control.roleColorsForPart
+import io.github.odomu.honorduo.ui.control.slidersForEditor
 import io.github.odomu.honorduo.ui.manager.SettingsStore
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -40,16 +43,26 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 internal enum class SettingsSection(val part: SettingsPart, @StringRes val title: Int) {
     StatusBar(SettingsPart.Appearance, R.string.bar_style),
+    StatusIcons(SettingsPart.Appearance, R.string.settings_appearance_icons),
     NotificationIcons(SettingsPart.Appearance, R.string.decor_notifications),
     ShadeBackground(SettingsPart.Notifications, R.string.shade_background),
     ShadeCards(SettingsPart.Notifications, R.string.section_notification_cards),
     HiddenNotifications(SettingsPart.Notifications, R.string.settings_group_notifications),
     PanelBackground(SettingsPart.Shade, R.string.panel_backdrop),
     PanelSurface(SettingsPart.Shade, R.string.section_panel_surface),
+    ChargingAnimation(SettingsPart.Battery, R.string.settings_group_charging),
+    BatterySize(SettingsPart.Battery, R.string.settings_group_size_motion),
     BatteryColors(SettingsPart.Battery, R.string.color_role_title),
     BatteryBar(SettingsPart.Battery, R.string.decor_bar),
     ChargeColors(SettingsPart.Battery, R.string.decor_charge),
+    ClockSize(SettingsPart.Clock, R.string.settings_appearance_size),
     ClockColors(SettingsPart.Clock, R.string.section_clock_colors),
+}
+
+internal fun sizeSectionFor(part: SettingsPart): SettingsSection? = when (part) {
+    SettingsPart.Battery -> SettingsSection.BatterySize
+    SettingsPart.Clock -> SettingsSection.ClockSize
+    else -> null
 }
 
 @Composable
@@ -72,6 +85,16 @@ private fun SettingsSection.summary(settings: ModuleSettings): String {
                 else -> R.string.dock_grid_default
             })
             if (ink == system && background == system) system else "$ink · $background"
+        }
+        SettingsSection.StatusIcons -> {
+            val count = listOf(
+                settings.hideAlarmIcon, settings.hideGeekIcon, settings.hideFanIcon,
+                d.on(Decor.HidePowerSaveIcon), settings.hidePrivacyChip,
+            ).count { it }
+            listOfNotNull(
+                if (settings.replaceStatusIcon) stringResource(R.string.replace_status_icon_title) else null,
+                if (count > 0) stringResource(R.string.section_hidden_count, count) else null,
+            ).joinToString(" · ").ifEmpty { system }
         }
         SettingsSection.NotificationIcons -> listOfNotNull(
             if (d.on(Decor.TwoRows)) stringResource(R.string.section_rows, d[Decor.Columns]) else null,
@@ -97,6 +120,20 @@ private fun SettingsSection.summary(settings: ModuleSettings): String {
         SettingsSection.PanelSurface -> if (d.on(Decor.PanelSurface))
             stringResource(R.string.section_surface_summary, d[Decor.PanelRadius], d[Decor.PanelTransparency])
         else system
+        SettingsSection.ChargingAnimation -> when (settings.boltAnim) {
+            Prefs.BOLT_ANIM_PULSE -> stringResource(R.string.bolt_anim_pulse)
+            Prefs.BOLT_ANIM_FLOW -> stringResource(R.string.bolt_anim_flow)
+            Prefs.BOLT_ANIM_SPARK -> stringResource(R.string.bolt_anim_spark)
+            else -> off
+        }
+        SettingsSection.BatterySize -> {
+            val size = "${stringResource(R.string.battery_icon_scale_title)} ${settings.batteryIconScale}%"
+            if (settings.boltAnim == Prefs.BOLT_ANIM_OFF) size
+            else "$size · ${stringResource(R.string.bolt_speed_title)} ${settings.boltSpeed}%"
+        }
+        SettingsSection.ClockSize ->
+            "${stringResource(R.string.clock_size_title)} ${settings.clockSize} · " +
+                "${stringResource(R.string.clock_row_gap_title)} ${settings.clockRowGap} dp"
         SettingsSection.BatteryColors -> if (StatusAppearance.of(settings).roleColors)
             stringResource(R.string.section_battery_threshold, settings.lowThreshold) else off
         SettingsSection.BatteryBar -> if (d.on(Decor.Bar)) "$on · ${d[Decor.Thickness]} px" else off
@@ -156,6 +193,7 @@ internal fun SettingsSectionDialog(
     settings: ModuleSettings,
     update: ((SettingsStore) -> Unit) -> Unit,
     onEditColor: (RoleColor) -> Unit,
+    ringSettings: ModuleSettings = settings,
     onDismiss: () -> Unit,
 ) {
     CenteredSettingsDialog(section.title, onDismiss) {
@@ -165,8 +203,21 @@ internal fun SettingsSectionDialog(
             SettingsSection.NotificationIcons -> decor.Notifications()
             SettingsSection.ShadeBackground -> decor.ShadeStyle()
             SettingsSection.ShadeCards -> decor.ShadeCards()
-            SettingsSection.HiddenNotifications ->
-                editorSections(section.part).getValue(section.title).forEach { ContentControlRow(it, settings, update) }
+            SettingsSection.StatusIcons, SettingsSection.HiddenNotifications, SettingsSection.ChargingAnimation ->
+                remember(section) { editorSections(section.part).getValue(section.title) }.forEach { control ->
+                    ContentControlRow(control, settings, update, ringSettings)
+                    dependentControls[control]?.let { children ->
+                        DependentSettings {
+                            children.forEach { ContentControlRow(it, settings, update, ringSettings) }
+                        }
+                    }
+                }
+            SettingsSection.BatterySize, SettingsSection.ClockSize -> {
+                val appearance = StatusAppearance.of(settings)
+                remember(section) { slidersForEditor(section.part) }.forEach { slider ->
+                    if (slider.enabled(appearance)) SliderRow(slider, settings, update)
+                }
+            }
             SettingsSection.PanelBackground -> decor.PanelBackground()
             SettingsSection.PanelSurface -> decor.PanelSurface()
             SettingsSection.BatteryBar -> decor.BatteryBar()

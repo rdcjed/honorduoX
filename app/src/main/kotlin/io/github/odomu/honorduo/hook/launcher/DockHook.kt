@@ -71,6 +71,7 @@ internal object DockHook {
 
     private fun publish(next: DecorSettings) {
         if (next == options) return
+        DesktopIcons.configure(next)
         FolderSurfaces.configure(next)
         WidgetCardSurfaces.configure(next)
         val update = options.on(Decor.Dock) != next.on(Decor.Dock) ||

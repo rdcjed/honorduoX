@@ -61,10 +61,10 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     }
 
     @Composable
-    private fun Slider(key: Decor, title: Int, unit: String = "dp", step: Int = 1) {
+    private fun Slider(key: Decor, title: Int, unit: String = "dp", step: Int = 1, note: Int? = null) {
         IntSlider(
             value = values[key], min = key.range.first, max = key.range.last, step = step,
-            title = stringResource(title), summary = "", enabled = true,
+            title = stringResource(title), summary = note?.let { stringResource(it) }.orEmpty(), enabled = true,
             onValueChange = { write(key, it) }, valueTextSuffix = unit, onReset = { write(key, key.default) },
         )
     }
@@ -212,6 +212,24 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
                 Color(Decor.DockEdge, R.string.duo_dock_edge)
                 Slider(Decor.DockEdgeAlpha, R.string.duo_dock_opacity, "%")
             }
+        }
+    }
+
+    @Composable
+    fun DesktopIcons() {
+        Slider(Decor.DesktopIconSize, R.string.desktop_icon_size, "%")
+        Slider(Decor.DesktopIconRadius, R.string.desktop_icon_radius, note = R.string.desktop_icon_radius_note)
+        Toggle(Decor.DesktopHideLabel, R.string.desktop_hide_label, R.string.desktop_icons_note)
+        if (!values.on(Decor.DesktopHideLabel)) {
+            Slider(Decor.DesktopLabelSize, R.string.desktop_label_size, "%")
+            val weight = Decor.DesktopLabelWeight
+            IntSlider(
+                value = values[weight], min = weight.range.first, max = weight.range.last, step = 100,
+                title = stringResource(R.string.desktop_label_weight),
+                summary = stringResource(R.string.desktop_label_weight_note), enabled = true,
+                onValueChange = { write(weight, it) }, onReset = { write(weight, weight.default) },
+            )
+            Slider(Decor.DesktopLabelGap, R.string.desktop_label_gap)
         }
     }
 

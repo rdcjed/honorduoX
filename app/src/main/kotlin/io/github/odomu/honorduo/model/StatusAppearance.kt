@@ -218,6 +218,9 @@ class StatusAppearance(c: ModuleSettings) {
 
     /** The bar's alarm icon is hidden; see [Prefs.KEY_HIDE_ALARM_ICON]. */
     @JvmField val hideAlarmIcon: Boolean = enabled && c.hideAlarmIcon
+    @JvmField val hideGeekIcon: Boolean = enabled && c.hideGeekIcon
+    @JvmField val hideFanIcon: Boolean = enabled && c.hideFanIcon
+    @JvmField val hidePowerSaveIcon: Boolean = decor.on(Decor.HidePowerSaveIcon)
 
     /** The bar's Bluetooth icon is hidden; see [Prefs.KEY_HIDE_BLUETOOTH_ICON]. */
     @JvmField val hideBluetoothIcon: Boolean = enabled && c.hideBluetoothIcon

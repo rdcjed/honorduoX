@@ -53,6 +53,9 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal enum class DesktopAppearance(val title: Int, val summary: Int, vararg options: Int) {
+    Icons(R.string.desktop_icons, R.string.desktop_icons_summary,
+        R.string.desktop_icon_size, R.string.desktop_icon_radius, R.string.desktop_label_size, R.string.desktop_label_weight,
+        R.string.desktop_hide_label, R.string.desktop_label_gap),
     Folder(R.string.folder_style, R.string.folder_style_summary,
         R.string.folder_surface, R.string.folder_icon_size, R.string.decor_radius, R.string.decor_transparency),
     Widget(R.string.widget_card_style, R.string.card_style_summary,
@@ -73,6 +76,7 @@ internal fun DesktopAppearanceDialog(
     CenteredSettingsDialog(section.title, onDismiss) {
         val controls = DecorControls(settings, update)
         when (section) {
+            DesktopAppearance.Icons -> controls.DesktopIcons()
             DesktopAppearance.Folder -> controls.FolderStyle()
             DesktopAppearance.Widget -> controls.WidgetCardStyle()
             DesktopAppearance.Board -> controls.BoardCardStyle()

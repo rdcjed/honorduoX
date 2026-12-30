@@ -22,6 +22,8 @@ class SettingsSearchTest {
                 assertTrue(DesktopAppearance.entries.single { title in it.searchTitles } == section)
             }
         }
+        check(DesktopAppearance.Icons, R.string.desktop_icons, R.string.desktop_icon_size, R.string.desktop_icon_radius,
+            R.string.desktop_label_size, R.string.desktop_label_weight, R.string.desktop_hide_label, R.string.desktop_label_gap)
         check(DesktopAppearance.Folder, R.string.folder_style, R.string.folder_surface,
             R.string.folder_icon_size, R.string.decor_radius, R.string.decor_transparency)
         check(DesktopAppearance.Widget, R.string.widget_card_style, R.string.widget_card_radius,
@@ -39,12 +41,22 @@ class SettingsSearchTest {
             }
         }
         check(SettingsSection.StatusBar, R.string.bar_fill_opacity, R.string.bar_text_shadow)
+        check(SettingsSection.StatusIcons, R.string.replace_status_icon_title, R.string.hide_alarm_icon_title,
+            R.string.hide_geek_icon_title, R.string.hide_fan_icon_title, R.string.hide_power_save_icon_title,
+            R.string.hide_privacy_chip_title)
         check(SettingsSection.NotificationIcons, R.string.decor_gap_y, R.string.decor_colored)
         check(SettingsSection.ShadeBackground, R.string.panel_tint, R.string.shade_opacity)
         check(SettingsSection.ShadeCards, R.string.shade_card_radius)
         check(SettingsSection.HiddenNotifications, R.string.hide_hd_vowifi_title, R.string.shade_hide_bell_title)
         check(SettingsSection.PanelBackground, R.string.panel_tint, R.string.bar_fill_opacity)
         check(SettingsSection.PanelSurface, R.string.panel_radius, R.string.panel_surface)
+        check(SettingsSection.ChargingAnimation, R.string.show_bolt_title, R.string.bolt_anim_enabled_title,
+            R.string.bolt_anim_style_title)
+        check(SettingsSection.BatterySize, R.string.battery_icon_scale_title, R.string.value_size_title,
+            R.string.value_weight_title, R.string.bolt_scale_title, R.string.bolt_speed_title)
+        check(SettingsSection.ClockSize, R.string.clock_size_title, R.string.clock_weight_title,
+            R.string.clock_top_offset_x_title, R.string.clock_bottom_offset_x_title,
+            R.string.clock_row_gap_title, R.string.clock_lunar_gap_title)
         check(SettingsSection.BatteryBar, R.string.decor_thickness)
         check(SettingsSection.ChargeColors, R.string.decor_ultra, R.string.decor_bypass)
         check(SettingsSection.BatteryColors, R.string.low_threshold_title, R.string.color_charging_title)

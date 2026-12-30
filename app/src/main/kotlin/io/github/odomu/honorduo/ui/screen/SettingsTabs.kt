@@ -61,6 +61,8 @@ import io.github.odomu.honorduo.ui.component.ActivatedContent
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
 import io.github.odomu.honorduo.ui.dialog.SectionLink
 import io.github.odomu.honorduo.ui.dialog.SettingsSection
+import io.github.odomu.honorduo.ui.dialog.editorSections
+import io.github.odomu.honorduo.ui.dialog.sizeSectionFor
 import io.github.odomu.honorduo.ui.component.SettingTile
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.SmartCapsuleThemePicker
@@ -392,13 +394,12 @@ internal fun LazyListScope.appearanceSettingsTab(
             SectionLink(SettingsSection.StatusBar, settings, onOpenSection)
         }
     }
-    settingsGroupTitle(R.string.settings_appearance_icons)
+    settingsGroupTitle(R.string.settings_appearance_display)
     item(key = "appearance-icons") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            controls.filterNot { it in displayControls }.forEach { ContentControlRow(it, settings, update) }
+            SectionLink(SettingsSection.StatusIcons, settings, onOpenSection)
         }
     }
-    settingsGroupTitle(R.string.settings_appearance_display)
     item(key = "appearance-display") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             displayControls.filter { it in controls }.forEach { ContentControlRow(it, settings, update) }
@@ -491,6 +492,7 @@ private val CONTROL_TITLE_ALIASES = mapOf(
     ContentControl.Sim2 to "show_sim_2_title",
     ContentControl.Value to "show_value_title",
     ContentControl.Bolt to "show_bolt_title",
+    ContentControl.BoltAnim to "bolt_anim_style_title",
     ContentControl.BatteryIconVertical to "battery_icon_vertical_title",
     ContentControl.BatteryGreenAbove20 to "battery_green_above_20_title",
     ContentControl.Clock to "drawing_occupant_clock",
@@ -517,13 +519,19 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         ContentControl.HideHdVolte to R.string.hide_hd_volte_title,
         ContentControl.HideHdVowifi to R.string.hide_hd_vowifi_title,
     )
+    val statusIcons = editorSections(SettingsPart.Appearance).getValue(SettingsSection.StatusIcons.title)
     val controls = ContentControl.entries.map { control ->
         val name = camelToSnake(control.name)
         val titleName = CONTROL_TITLE_ALIASES[control] ?: "${name}_title"
         val title = hiddenTitles[control] ?: stringId(titleName).takeIf { it != 0 } ?: control.owner.labelRes
         val summary = stringId(titleName.removeSuffix("_title") + "_summary").takeIf { it != 0 }
-        SearchSetting("control-${control.name}", title, summary, control.owner,
-            if (control in hiddenTitles) SettingsSection.HiddenNotifications else null)
+        val section = when {
+            control in hiddenTitles -> SettingsSection.HiddenNotifications
+            control in statusIcons -> SettingsSection.StatusIcons
+            control.owner == SettingsPart.Bolt -> SettingsSection.ChargingAnimation
+            else -> null
+        }
+        SearchSetting("control-${control.name}", title, summary, section?.part ?: control.owner, section)
     }
 
     val appearance = StatusAppearance.of(ModuleSettings.defaults())
@@ -534,6 +542,7 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
             titleRes = title,
             summaryRes = slider.summaryRes(appearance).takeIf { it != 0 },
             part = slider.editorOwner,
+            section = sizeSectionFor(slider.editorOwner),
         )
     }
     val decor = listOf(
@@ -567,6 +576,7 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         }
         group(SettingsSection.StatusBar, R.string.bar_ink, R.string.bar_text_shadow,
             R.string.bar_backdrop, R.string.bar_fill, R.string.bar_fill_opacity)
+        group(SettingsSection.StatusIcons)
         group(SettingsSection.NotificationIcons, R.string.decor_two_rows, R.string.decor_columns,
             R.string.decor_gap_x, R.string.decor_gap_y, R.string.decor_order, R.string.decor_overflow,
             R.string.decor_colored, R.string.decor_size)
@@ -578,6 +588,9 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         group(SettingsSection.PanelBackground, R.string.panel_start, R.string.panel_end,
             R.string.panel_tint, R.string.bar_fill_opacity)
         group(SettingsSection.PanelSurface, R.string.panel_surface, R.string.panel_transparency, R.string.panel_radius)
+        group(SettingsSection.ChargingAnimation)
+        group(SettingsSection.BatterySize)
+        group(SettingsSection.ClockSize)
         group(SettingsSection.BatteryBar, R.string.decor_bar_enable, R.string.decor_thickness, R.string.decor_opacity,
             R.string.decor_position, R.string.decor_direction, R.string.decor_bar_color, R.string.decor_only)
         group(SettingsSection.ChargeColors, R.string.decor_charge_enable, R.string.decor_normal, R.string.decor_fast,
@@ -1032,7 +1045,8 @@ fun hookCount(settings: ModuleSettings): Int {
     if (!a.enabled) return 0
     return 1 + listOf( // the bar and row hooks every enabled module installs
         a.mobile,
-        a.replaceStatusIcon || a.hideAlarmIcon || a.hideBluetoothIcon || a.hidePrivacyChip,
+        a.replaceStatusIcon || a.hideAlarmIcon || a.hideGeekIcon || a.hideFanIcon ||
+            a.hidePowerSaveIcon || a.hideBluetoothIcon || a.hidePrivacyChip,
         a.shadeHidePower || a.shadeHideBell || a.shadeSeconds || a.shadeLunar || a.shadeWeather || a.shadeHideChargeNotif || a.shadeHideHotspotNotif || a.shadeHideAdbNotif,
         a.btBatteryMode != 0,
         a.capsuleNoScale,
@@ -1056,7 +1070,7 @@ fun enabledCount(settings: ModuleSettings): Int {
         a.perfFps,
         a.clockTimePattern.isNotEmpty() || a.clockSeconds || a.clockDate || a.clockWeekday || a.clockLunar || a.clockWeather,
         a.shadeHidePower || a.shadeHideBell || a.shadeSeconds || a.shadeLunar || a.shadeWeather,
-        a.replaceStatusIcon || a.hideAlarmIcon || a.hideBluetoothIcon,
+        a.replaceStatusIcon || a.hideAlarmIcon || a.hideGeekIcon || a.hideFanIcon || a.hidePowerSaveIcon || a.hideBluetoothIcon,
     ).count { it }
 }
 
