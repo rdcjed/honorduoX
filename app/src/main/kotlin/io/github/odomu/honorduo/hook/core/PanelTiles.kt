@@ -4,8 +4,9 @@ import android.content.res.Configuration
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.isGone
+import android.view.ViewTreeObserver
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.isGone
 import android.graphics.Matrix
 import android.graphics.Rect
 import java.lang.ref.WeakReference
@@ -56,7 +57,8 @@ internal object PanelTiles {
         val layers = specialCards[card] ?: return
         runCatching {
             if (!style.on(Decor.PanelSurface)) return layers.clear()
-            layers.update(style[Decor.PanelTransparency], style[Decor.PanelRadius]) { card(card) }
+            val fade = if (PanelSliderGlass.isMirror(card)) 0 else style[Decor.PanelTransparency]
+            layers.update(fade, style[Decor.PanelRadius]) { card(card) }
         }.onFailure { layers.clear() }
     }
 
@@ -93,7 +95,47 @@ internal object PanelTiles {
                 }
             }
         }
-        return n
+        // Reconcile after MagicOS has positioned the standalone brightness
+        // mirror and before the first visible frame of each drag.
+        val controller = Refl.cls("com.android.systemui.statusbar.policy.BrightnessMirrorController", loader)
+        val mirror = Refl.field(controller, "mBrightnessMirrorView")
+        val shadow = Refl.method(controller, "getBrightnessShadowView")
+        val locate = Refl.method(controller, "setLocation", View::class.java)
+        return n + SystemUiHook.hook(module, locate, "honorduox-cc-brightness-mirror") { chain ->
+            val result = chain.proceed()
+            val source = chain.getArg(0) as? View ?: return@hook result
+            val card = Refl.get(mirror, chain.thisObject) as? View ?: return@hook result
+            if (!PanelSliderGlass.isControlCard(source) || !PanelSliderGlass.isMirror(card)) return@hook result
+            registerSpecial(card, refresh = true)
+            val view = Refl.invoke(shadow, chain.thisObject) as? View ?: return@hook result
+            val dp = style[Decor.PanelRadius].takeIf { style.on(Decor.PanelSurface) }
+            PanelSliderGlass.updateShadow(view, PanelSliderGlass.lightRadius(source, dp))
+            result
+        }
+    }
+
+    private fun installTileRefresh(module: XposedModule, api: Fields): Int {
+        // MagicOS rebuilds the active fill even for label-only updates (mobile
+        // data usage). The numeric suffix of updateResources varies by build.
+        val refresh = Refl.methodNamed(api.tile.type, "updateResources\$7", 0)
+            ?: api.tile.type.declaredMethods.firstOrNull {
+                it.name.substringBefore('$') == "updateResources" && it.parameterCount == 0 &&
+                    it.returnType == Void.TYPE
+            }
+        return SystemUiHook.hook(module, refresh, "honorduox-tile-fill-refresh") { chain ->
+            val result = chain.proceed()
+            val tile = chain.thisObject as? View ?: return@hook result
+            if (!style.on(Decor.PanelSurface) || !tile.isAttachedToWindow ||
+                !api.container.type.isInstance(tile.parent)) return@hook result
+            // Native G2 clipping is installed during global layout. Reconcile
+            // only this tile afterwards, before the next frame reaches screen.
+            tile.doOnPreDraw {
+                SurfaceStyle.refreshPanel(tile)
+                SurfaceStyle.refreshPanel(Refl.get(api.iconFrame, tile) as? View)
+                for (field in api.backgrounds) SurfaceStyle.refreshPanel(Refl.get(field, tile) as? View)
+            }
+            result
+        }
     }
 
     fun install(module: XposedModule, loader: ClassLoader): Int {
@@ -118,19 +160,6 @@ internal object PanelTiles {
             }
             result
         }
-        // Resource changes replace active and inactive drawables on the same tile.
-        // The layout signature stays unchanged, so refresh the affected layers here.
-        val resources = Refl.methodNamed(api.tile.type, "updateResources\$7", 0)
-        val tileHook = SystemUiHook.hook(module, resources, "honorduox-cc-tile-resources") { chain ->
-            val result = chain.proceed()
-            val tile = chain.thisObject as? View ?: return@hook result
-            if (style.on(Decor.PanelSurface) && tile.isAttachedToWindow) {
-                SurfaceStyle.refreshPanel(tile)
-                SurfaceStyle.refreshPanel(Refl.get(api.iconFrame, tile) as? View)
-                for (field in api.backgrounds) SurfaceStyle.refreshPanel(Refl.get(field, tile) as? View)
-            }
-            result
-        }
         val scroll = Refl.cls("$PKG.HnControlCenterScrollView", loader)
         val range = Refl.methodNamed(scroll, "getScrollRange\$1", 0)
         val content = Refl.field(scroll, "mControlCenterView")
@@ -144,10 +173,30 @@ internal object PanelTiles {
         val editorHooks = PanelEditor.install(module, cls) { panel, source ->
             bindings[panel]?.let { if (source in it.moves) it.editor else null }
         }
-        return installSpecial(module, loader) + visibleHook + tileHook + scrollHook + editorHooks + SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
+        val config = Refl.method(cls, "onConfigurationChanged", Configuration::class.java)
+        val configHook = SystemUiHook.hook(module, config, "honorduox-cc-configuration") { chain ->
+            val result = chain.proceed()
+            val panel = chain.thisObject as? ViewGroup ?: return@hook result
+            if (style.on(Decor.PanelSurface)) {
+                bindings[panel]?.invalidateBackgrounds()
+                panel.doOnPreDraw {
+                    if (!style.on(Decor.PanelSurface)) return@doOnPreDraw
+                    headers.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateHeader)
+                    specialCards.keys.toList().filter { it.isAttachedToWindow }.forEach {
+                        PanelSliderGlass.refresh(it)
+                        updateSpecial(it)
+                    }
+                }
+                panel.requestLayout()
+            }
+            result
+        }
+        return visibleHook + configHook + installTileRefresh(module, api) + installSpecial(module, loader) + scrollHook + editorHooks +
+            SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
             val result = chain.proceed()
             val panel = chain.thisObject as? ViewGroup ?: return@hook result
             val state = bindings.getOrPut(panel) { Binding().also { panel.addOnAttachStateChangeListener(it) } }
+            state.awaitFirstShow(panel, api)
             if (style.on(Decor.PanelSurface) || state.backgrounds != null) {
                 runCatching { state.updateBackgrounds(panel, api, style) }
                     .onFailure { state.clearBackgrounds() }
@@ -256,6 +305,35 @@ internal object PanelTiles {
     }
 
     private class Binding : View.OnAttachStateChangeListener {
+        private var firstShow: ViewTreeObserver.OnGlobalLayoutListener? = null
+        private var initialized = false
+
+        // On a cold SystemUI start the hidden grid is laid out before MagicOS
+        // finishes binding active tile backgrounds and the three special cards.
+        // Reconcile once when visible, before drawing, never on animation frames.
+        fun awaitFirstShow(panel: ViewGroup, api: Fields) {
+            if (initialized || firstShow != null || !panel.isAttachedToWindow) return
+            val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    if (!panel.isShown || panel.windowVisibility != View.VISIBLE || panel.childCount == 0) return
+                    panel.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    firstShow = null
+                    initialized = true
+                    if (!style.on(Decor.PanelSurface)) return
+                    runCatching {
+                        invalidateBackgrounds()
+                        updateBackgrounds(panel, api, style)
+                        specialCards.keys.toList().filter { it.isShown && it.rootView === panel.rootView }.forEach {
+                            PanelSliderGlass.refresh(it)
+                            updateSpecial(it)
+                        }
+                    }.onFailure { if (SystemUiHook.debugLog()) Log.w("HonorDuoXTiles", "Initial card refresh", it) }
+                }
+            }
+            firstShow = listener
+            panel.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        }
+
         var backgrounds: PanelBackgrounds? = null
             private set
         private var backgroundSignature: Long? = null
@@ -296,12 +374,18 @@ internal object PanelTiles {
             // The system calls onLayout repeatedly while opening, scrolling and rebounding.
             // Rebind surfaces only when the actual cells, dimensions or settings change.
             var key = (d[Decor.PanelRadius] * 101L + d[Decor.PanelTransparency]) * 31 + panel.childCount
+            key = key * 31 + panel.resources.displayMetrics.densityDpi
             for (i in 0 until panel.childCount) {
                 val child = panel.getChildAt(i)
                 key = key * 31 + System.identityHashCode(child)
                 if (!api.container.type.isInstance(child)) continue
                 key = key * 31 + System.identityHashCode(api.tile.get(child))
                 key = key * 31 + System.identityHashCode(api.special?.get(child))
+                val span = api.span.get(child)
+                if (span != null) {
+                    key = key * 31 + api.cols.getInt(span)
+                    key = key * 31 + api.rows.getInt(span)
+                }
             }
             if (backgroundSignature == key) return
             backgroundSignature = key
@@ -341,6 +425,8 @@ internal object PanelTiles {
 
         override fun onViewAttachedToWindow(v: View) = Unit
         override fun onViewDetachedFromWindow(v: View) {
+            firstShow?.let { v.viewTreeObserver.removeOnGlobalLayoutListener(it) }
+            firstShow = null
             bindings.remove(v)
             v.removeOnAttachStateChangeListener(this)
             clearBackgrounds()

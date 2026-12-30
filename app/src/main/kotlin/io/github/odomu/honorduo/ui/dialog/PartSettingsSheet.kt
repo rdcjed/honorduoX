@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,13 +147,11 @@ internal fun PartSettingsSheet(
 ) {
     val a = StatusAppearance.of(settings)
     val rows = slidersForEditor(part)
+    val colors = part.part?.let(::roleColorsForPart).orEmpty()
     val sections = remember(part) { editorSections(part) }
     var showDigitColorDialog by remember { mutableStateOf(false) }
-    val colors = when (part) {
-        SettingsPart.Battery ->
-            listOf(RoleColor.Low, RoleColor.Charging, RoleColor.Critical)
-        else -> part.part?.let(::roleColorsForPart).orEmpty()
-    }
+    var section by rememberSaveable(part) { mutableStateOf<SettingsSection?>(null) }
+    val openSection: (SettingsSection) -> Unit = { section = it }
     val density = LocalDensity.current
     val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -190,18 +189,21 @@ internal fun PartSettingsSheet(
                 ) {
                     preview?.invoke()
                     if (part == SettingsPart.Notifications) {
-                        SettingsGroupTitle(R.string.shade_background)
-                        val decor = DecorControls(settings, update)
-                        decor.ShadeStyle()
-                        SettingsGroupTitle(R.string.shade_cards)
-                        decor.ShadeCards()
+                        SectionLink(SettingsSection.ShadeBackground, settings, openSection)
+                        SectionLink(SettingsSection.ShadeCards, settings, openSection)
                     }
                     if (part == SettingsPart.NetworkSpeed) DecorControls(settings, update).SpeedControls()
                     sections.forEach { (title, controls) ->
+                        if (title == R.string.settings_group_notifications) {
+                            SectionLink(SettingsSection.HiddenNotifications, settings, openSection)
+                            return@forEach
+                        }
                         title?.let { SettingsGroupTitle(it) }
                         if (title == R.string.settings_group_panel) {
                             rows.forEach { SliderRow(it, settings, update) }
-                            DecorControls(settings, update).PanelStyle()
+                            SectionLink(SettingsSection.PanelBackground, settings, openSection)
+                            DecorControls(settings, update).PanelColumns()
+                            SectionLink(SettingsSection.PanelSurface, settings, openSection)
                         }
                         controls.forEach { control ->
                             ContentControlRow(control, settings, update, ringSettings)
@@ -249,31 +251,9 @@ internal fun PartSettingsSheet(
 
                     if (part == SettingsPart.Battery) {
                         SettingsGroupTitle(R.string.settings_group_bar_colors)
-                        DecorControls(settings, update).Battery()
-                    }
-                    if (colors.isNotEmpty() && part == SettingsPart.Battery) {
-                        SwitchPreference(
-                            checked = a.roleColors,
-                            title = stringResource(R.string.color_role_title),
-                            summary = stringResource(R.string.color_role_summary),
-                            insideMargin = SettingsItemMargin,
-                            onCheckedChange = { value -> update { it.setRoleColors(value) } },
-                        )
-                        if (a.roleColors) {
-                            DependentSettings {
-                                IntSlider(
-                                    value = settings.lowThreshold,
-                                    min = Prefs.MIN_LOW_THRESHOLD,
-                                    max = Prefs.MAX_LOW_THRESHOLD,
-                                    title = stringResource(R.string.low_threshold_title),
-                                    summary = stringResource(R.string.low_threshold_summary),
-                                    enabled = true,
-                                    onValueChange = { value -> update { it.setLowThreshold(value) } },
-                                    onReset = { update { it.setLowThreshold(Prefs.DEF_LOW_THRESHOLD) } },
-                                )
-                                if (a.glyph) colors.forEach { RoleColorRow(it, settings, onEditColor) }
-                            }
-                        }
+                        SectionLink(SettingsSection.BatteryBar, settings, openSection)
+                        SectionLink(SettingsSection.ChargeColors, settings, openSection)
+                        SectionLink(SettingsSection.BatteryColors, settings, openSection)
                     }
 
                     if (part != SettingsPart.Shade) {
@@ -290,16 +270,16 @@ internal fun PartSettingsSheet(
                         visibleRows.forEach { SliderRow(it, settings, update) }
                     }
 
-                    if (part == SettingsPart.Clock || part == SettingsPart.Bolt) {
-                        if (part == SettingsPart.Clock) {
-                            SettingsGroupTitle(R.string.settings_group_colors)
-                            ArrowPreference(
-                                title = stringResource(R.string.clock_digit_colors_title),
-                                summary = stringResource(R.string.color_field_summary),
-                                insideMargin = SettingsItemMargin,
-                                onClick = { showDigitColorDialog = true },
-                            )
-                        }
+                    if (part == SettingsPart.Clock) {
+                        SettingsGroupTitle(R.string.settings_group_colors)
+                        ArrowPreference(
+                            title = stringResource(R.string.clock_digit_colors_title),
+                            summary = stringResource(R.string.color_field_summary),
+                            insideMargin = SettingsItemMargin,
+                            onClick = { showDigitColorDialog = true },
+                        )
+                        SectionLink(SettingsSection.ClockColors, settings, openSection)
+                    } else if (part == SettingsPart.Bolt) {
                         colors.forEach { RoleColorRow(it, settings, onEditColor) }
                     }
 
@@ -325,6 +305,9 @@ internal fun PartSettingsSheet(
                 )
             }
         }
+    }
+    if (show) section?.let { selected ->
+        SettingsSectionDialog(selected, settings, update, onEditColor) { section = null }
     }
 }
 
@@ -361,7 +344,7 @@ private fun TemperatureAlertSettings(
 }
 
 @Composable
-private fun RoleColorRow(role: RoleColor, settings: ModuleSettings, onEditColor: (RoleColor) -> Unit) {
+internal fun RoleColorRow(role: RoleColor, settings: ModuleSettings, onEditColor: (RoleColor) -> Unit) {
     ArrowPreference(
         title = stringResource(role.labelRes),
         summary = stringResource(R.string.color_field_summary),

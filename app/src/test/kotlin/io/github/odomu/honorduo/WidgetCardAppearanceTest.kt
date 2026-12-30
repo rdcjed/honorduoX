@@ -82,6 +82,108 @@ class WidgetCardAppearanceTest {
         assertEquals(255, holder.alpha)
     }
 
+    @Test fun boardWidgetKeepsConfiguredOpacityAfterLateSystemFade() {
+        val view = BoardWidget()
+        val host = view.innerHostView
+        val native = ColorDrawable(0xff456789.toInt())
+        host.background = native
+        val state = BoardCardHook.State(false)
+        val style = WidgetCardAppearance(radiusDp = 0, transparency = 24, backgroundMode = 3)
+        state.apply(view, style, true)
+        host.background.alpha = 0
+        assertEquals(194, host.background.alpha)
+        state.apply(view, style.copy(transparency = 60, backgroundMode = 1), true)
+        host.background.alpha = 255
+        assertEquals(102, host.background.alpha)
+        state.apply(view, style.copy(transparency = 100), true)
+        assertEquals(0, host.background.alpha)
+        state.apply(view, WidgetCardAppearance(), true)
+        assertSame(native, host.background)
+        assertEquals(255, native.alpha)
+        native.alpha = 0
+        assertEquals(0, native.alpha)
+    }
+
+    @Test fun boardCalendarRestoresNestedFullSizeFacesWithoutFadingDates() {
+        for (root in listOf(false, true)) {
+            val view = BoardWidget()
+            val host = view.innerHostView
+            val shell = FrameLayout(view.context)
+            val calendar = FrameLayout(view.context)
+            val date = android.widget.TextView(view.context).apply { text = "29" }
+            val nativeDate = ColorDrawable(0xff123456.toInt())
+            val original = ColorDrawable(0xff558899.toInt())
+            val wrapper = GradientDrawable().apply { setColor(0xff334455.toInt()) }
+            val base = ColorDrawable(0xff000000.toInt())
+            host.background = base
+            shell.background = wrapper
+            calendar.background = original
+            date.background = nativeDate
+            host.addView(shell)
+            shell.addView(calendar)
+            calendar.addView(date)
+            val style = WidgetCardAppearance(radiusDp = 0, transparency = 24, backgroundMode = 3)
+            val state = BoardCardHook.State(false, root)
+            state.apply(view, style, false)
+            for (v in listOf(view, host, shell, calendar, date)) v.layout(0, 0, 600, 320)
+            repeat(3) { state.apply(view, style, false) }
+            val fill = calendar.background as GradientDrawable
+            assertEquals(GradientDrawable.Orientation.TOP_BOTTOM, fill.orientation)
+            assertEquals(194, fill.alpha)
+            assertEquals(0, shell.background.alpha)
+            assertEquals(0, host.background.alpha)
+            assertSame(nativeDate, date.background)
+            assertEquals(1f, date.alpha, 0f)
+            state.apply(view, style.copy(backgroundMode = 1, start = 0x655412), true)
+            assertEquals(0xff655412.toInt(), (calendar.background as GradientDrawable).color!!.defaultColor)
+            state.apply(view, WidgetCardAppearance(), true)
+            assertSame(base, host.background)
+            assertSame(wrapper, shell.background)
+            assertSame(original, calendar.background)
+        }
+    }
+
+    @Test fun standaloneBoardRootSupportsSolidColorAndDoesNotRepaintInsetControls() {
+        val view = FrameLayout(RuntimeEnvironment.getApplication())
+        val child = FrameLayout(view.context)
+        val original = ColorDrawable(0xff558899.toInt())
+        val inset = GradientDrawable()
+        view.background = original
+        child.background = inset
+        view.addView(child)
+        view.layout(0, 0, 600, 320)
+        child.layout(10, 10, 110, 120)
+        val state = BoardCardHook.State(false, true)
+        state.apply(view, WidgetCardAppearance(backgroundMode = 1, start = 0x226677), true)
+        assertEquals(0xff226677.toInt(), (view.background as GradientDrawable).color!!.defaultColor)
+        assertSame(inset, child.background)
+        state.apply(view, WidgetCardAppearance(), true)
+        assertSame(original, view.background)
+    }
+
+    @Test fun boardCalendarReplacementReleasesOldContentAndWrapper() {
+        val view = BoardWidget()
+        val host = view.innerHostView
+        val wrapper = FrameLayout(view.context)
+        val face = FrameLayout(view.context)
+        val original = GradientDrawable()
+        val outer = ColorDrawable(0xff111111.toInt())
+        face.background = original
+        wrapper.background = outer
+        host.addView(wrapper)
+        wrapper.addView(face)
+        for (v in listOf(host, wrapper, face)) v.layout(0, 0, 600, 320)
+        val state = BoardCardHook.State(false)
+        val style = WidgetCardAppearance(8, 40, 3)
+        state.apply(view, style, false)
+        assertNotSame(original, face.background)
+        host.removeView(wrapper)
+        state.apply(view, style, true)
+        assertSame(original, face.background)
+        assertSame(outer, wrapper.background)
+        assertEquals(153, host.background.alpha)
+    }
+
     @Test fun attachedBoardCardRepaintsInheritedMaterialAndRestoresOnDisable() {
         val view = BoardItem()
         val content = View(view.context).apply { alpha = .85f }
@@ -163,8 +265,92 @@ class WidgetCardAppearanceTest {
         assertNull(WidgetCardSurfaces.face(host))
     }
 
-    private class StackCard : View(RuntimeEnvironment.getApplication()) {
+    private class RemoteHolder : BoardBase() {
+        val innerHostView = android.appwidget.AppWidgetHostView(context)
+        init { addView(innerHostView) }
+    }
+
+    @Test fun coldWidgetBindKeepsSystemColorAfterDelayedAlphaReset() {
+        val card = RemoteHolder()
+        val host = card.innerHostView
+        val child = FrameLayout(card.context)
+        val original = GradientDrawable().apply { setColor(0xffac1234.toInt()); cornerRadius = 32f }
+        child.background = original
+        host.addView(child)
+        host.layout(0, 0, 640, 320)
+        child.layout(0, 0, 640, 320)
+        val state = BoardCardHook.State(false)
+        val style = WidgetCardAppearance(radiusDp = 0, transparency = 90)
+        state.apply(card, style, false)
+        val face = child.background
+        face.alpha = 0
+        assertEquals(26, face.alpha)
+        assertEquals(0xffac1234.toInt(), original.color!!.defaultColor)
+        state.apply(card, style, false)
+        assertSame(face, child.background)
+        state.apply(card, style.copy(transparency = 50), true)
+        assertEquals(128, child.background.alpha)
+        state.apply(card, style.copy(backgroundMode = 1), true)
+        state.apply(card, style, true)
+        child.background.alpha = 0
+        assertEquals(26, child.background.alpha)
+        state.apply(card, WidgetCardAppearance(), true)
+        assertSame(original, child.background)
+        assertEquals(255, original.alpha)
+        assertEquals(32f, original.cornerRadius, 0f)
+        assertSame(child, original.callback)
+    }
+
+    @Test fun boardSwitchToSystemUsesOriginalHolderOnFirstRefresh() {
+        val card = BoardWidget()
+        val original = ColorDrawable(0xff445566.toInt())
+        card.background = original
+        val state = BoardCardHook.State(false)
+        state.apply(card, WidgetCardAppearance(backgroundMode = 3, transparency = 50), true)
+        repeat(2) {
+            state.apply(card, WidgetCardAppearance(transparency = 50), true)
+            assertNull(card.innerHostView.background)
+            assertSame(original, card.background)
+            assertEquals(128, original.alpha)
+        }
+        state.apply(card, WidgetCardAppearance(), true)
+        assertEquals(255, original.alpha)
+    }
+
+    @Test fun boardInnerNativeColorAndCornersAreIndependentOfCustomFill() {
+        val card = BoardWidget()
+        val host = card.innerHostView
+        val child = FrameLayout(card.context)
+        val original = GradientDrawable().apply { setColor(0xffac1234.toInt()); cornerRadius = 32f }
+        child.background = original
+        host.addView(child)
+        host.layout(0, 0, 640, 320)
+        child.layout(0, 0, 640, 320)
+        val state = BoardCardHook.State(false)
+        state.apply(card, WidgetCardAppearance(radiusDp = 0, backgroundMode = 3), true)
+        for (opacity in listOf(50, 0, 50, 0)) {
+            state.apply(card, WidgetCardAppearance(radiusDp = 0, transparency = opacity), true)
+            assertSame(original, child.background)
+            assertEquals(if (opacity == 50) 128 else 255, original.alpha)
+            assertEquals(0f, original.cornerRadius, 0f)
+        }
+        state.apply(card, WidgetCardAppearance(), true)
+        assertEquals(32f, original.cornerRadius, 0f)
+    }
+
+    private open class StackCard : View(RuntimeEnvironment.getApplication()) {
         var radius = 42f
+    }
+
+    private class InheritedStackCard : StackCard()
+
+    @Test fun inheritedStackRadiusRestoresOriginalValue() {
+        val card = InheritedStackCard()
+        val state = WidgetStackRadius.CardRadius(card.javaClass)
+        state.apply(card, 0f)
+        assertEquals(0f, card.radius, 0f)
+        state.apply(card, null)
+        assertEquals(42f, card.radius, 0f)
     }
 
     @Test fun stackFillRestoresLatestNativeRadiusAndNeverChangesLayout() {

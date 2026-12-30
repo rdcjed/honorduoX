@@ -23,6 +23,7 @@ internal object NotificationCards {
     private var updateRadius: Method? = null
     private var setRadius: Method? = null
     private var current: Style? = null
+    private var retryPending = false
     private var activeStack: WeakReference<ViewGroup>? = null
     private var stackExpanded = false
 
@@ -139,7 +140,15 @@ internal object NotificationCards {
         val retaining = keepDuringCollapse(ScopeTracker.panelExpanded, ScopeTracker.headsUpActive,
             stackExpanded && activeStack?.get()?.isAttachedToWindow == true, current != null)
         val next = style(a, retaining)
-        if (current == next) return
+        val retryOnly = current == next
+        if (retryOnly && !retryPending) return
+        retryPending = false
+        if (retryOnly) {
+            if (next != null) rows.forEach { (row, card) ->
+                if (card.needsRetry) apply(row, card, next)
+            }
+            return
+        }
         val opening = current == null && next != null
         current = next
         if (opening) {
@@ -159,15 +168,24 @@ internal object NotificationCards {
         if (next == null) rows.clear()
     }
 
-    private fun apply(row: ViewGroup, card: Card, style: Style?) {
+    private fun apply(row: ViewGroup, card: Card, style: Style?, retry: Boolean = true) {
         val background = backgroundClass ?: return
         runCatching {
             card.update(row, style, background, targets?.background(row)) {
-                if (style == null) updateRadius?.invoke(row)
-                else setRadius?.invoke(row, style.radiusDp * row.resources.displayMetrics.density)
+                if (style == null) checkNotNull(updateRadius).invoke(row)
+                else checkNotNull(setRadius).invoke(row, style.radiusDp * row.resources.displayMetrics.density)
             }
         }.onFailure {
             card.clear()
+            if (style != null && card.needsRetry) retryPending = true
+            if (retry && style != null && card.needsRetry) {
+                row.postOnAnimation {
+                    // The row may have been detached, reused as a banner, or restyled.
+                    if (row.isAttachedToWindow && rows[row] === card && current == style && card.needsRetry) {
+                        apply(row, card, style, retry = false)
+                    }
+                }
+            }
             if (BuildConfig.DEBUG) Log.w("HonorDuoXCards", "Could not apply notification style", it)
         }
     }
@@ -176,12 +194,24 @@ internal object NotificationCards {
         private val backgrounds = PanelBackgrounds()
         var radiusDp: Int? = null
             private set
+        var needsRetry = false
+            private set
 
         fun update(row: ViewGroup, style: Style?, background: Class<*>, normal: View? = null, refreshRadius: () -> Unit) {
-            if (radiusDp != style?.radiusDp) {
+            if (needsRetry || radiusDp != style?.radiusDp) {
+                // Synchronous callbacks read the requested radius. Roll it back
+                // on failure so it never counts as a successful application.
+                val previous = radiusDp
                 radiusDp = style?.radiusDp
-                refreshRadius()
-                row.invalidateOutline()
+                needsRetry = false
+                try {
+                    refreshRadius()
+                    row.invalidateOutline()
+                } catch (failure: Throwable) {
+                    radiusDp = previous
+                    needsRetry = true
+                    throw failure
+                }
             }
             // Honor can put the normal background inside a swipe container.
             backgrounds.update(style?.transparency ?: 0) {

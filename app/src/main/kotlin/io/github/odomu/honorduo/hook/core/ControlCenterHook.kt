@@ -19,6 +19,7 @@ import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.hook.tracker.SliderPress
 import io.github.odomu.honorduo.model.StatusAppearance
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.model.Prefs
 
 /**
  * Hooks for the MagicOS control center (right pull panel).
@@ -103,7 +104,9 @@ internal object ControlCenterHook {
             val self = chain.thisObject
             if (self is View) {
                 val button = Refl.get(Refl.field(self.javaClass, FIELD_POWER_BUTTON), self)
-                if (button is View) HiddenViews.register(button) { a -> a.shadeHidePower }
+                if (button is View) HiddenViews.register(button) { a ->
+                    a.shadeHidePower && ScopeTracker.allowsPanel(a.effectiveScope, Prefs.SCOPE_BIT_CC)
+                }
                 PanelTiles.registerHeader(self)
             }
             result
@@ -148,7 +151,6 @@ internal object ControlCenterHook {
     }
 
     fun onConfigChanged(a: StatusAppearance) {
-        HiddenViews.applyAll(a)
         refreshPanels(a)
     }
 

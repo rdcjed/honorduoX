@@ -93,6 +93,35 @@ class ShadeClockTest {
         assertFalse(handler.hasCallbacks(ticker))
     }
 
+    @Test fun excludedShadeStopsSecondsWithoutChangingTheStoredSwitch() {
+        val settings = ModuleSettings.defaults().apply { enabled = true; shadeSeconds = true }
+        val handler = Handler(Looper.getMainLooper())
+        val ticker = ShadeClockTicker(handler) { true }
+        fun change(type: Int, scope: Int) {
+            settings.effectiveScope = scope
+            ScopeTracker.onPanelType(type)
+            val a = StatusAppearance.of(settings)
+            ticker.setActive(ShadeClock.shouldShowSeconds(true, ShadeClock.secondsEnabled(a)))
+        }
+        try {
+            change(1, Prefs.SCOPE_BIT_CC)
+            assertTrue(handler.hasCallbacks(ticker))
+            change(1, Prefs.SCOPE_BIT_SHADE)
+            assertFalse(handler.hasCallbacks(ticker))
+            change(5, Prefs.SCOPE_BIT_SHADE)
+            assertFalse(handler.hasCallbacks(ticker))
+            change(4, Prefs.SCOPE_BIT_KEYGUARD)
+            change(5, Prefs.SCOPE_BIT_KEYGUARD)
+            assertFalse(handler.hasCallbacks(ticker))
+            change(1, Prefs.SCOPE_ALL)
+            assertTrue(handler.hasCallbacks(ticker))
+            assertTrue(settings.shadeSeconds)
+        } finally {
+            ticker.setActive(false)
+            ScopeTracker.onPanelType(0)
+        }
+    }
+
     @Test fun shadeSecondsAreIndependentAndSurvivePreferenceAndBundleChanges() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("shadeClock", 0)
         prefs.edit().putBoolean(Prefs.KEY_CLOCK_SECONDS, true).commit()

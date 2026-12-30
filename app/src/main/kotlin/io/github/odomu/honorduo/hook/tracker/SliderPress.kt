@@ -19,6 +19,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.model.Prefs
 import java.lang.ref.WeakReference
 
 private const val ACTION_MEDIA_OUTPUT = "com.android.systemui.action.LAUNCH_SYSTEM_MEDIA_OUTPUT_DIALOG"
@@ -47,11 +48,16 @@ internal object SliderPress {
         return false
     }
 
+    private fun enabled(): Boolean {
+        val a = ModuleConfig.appearance()
+        return a.ccSliderLongPress && ScopeTracker.allowsPanel(a.effectiveScope, Prefs.SCOPE_BIT_CC)
+    }
+
     fun onTouch(view: View, event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 cancel()
-                if (!ModuleConfig.appearance().ccSliderLongPress) return
+                if (!enabled()) return
                 sTarget = WeakReference(view)
                 sDownX = event.x
                 sDownY = event.y
@@ -69,7 +75,7 @@ internal object SliderPress {
     private val press = Runnable {
         val view = sTarget?.get()
         sTarget = null
-        if (view == null || !ModuleConfig.appearance().ccSliderLongPress) return@Runnable
+        if (view == null || !view.isAttachedToWindow || !enabled()) return@Runnable
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         trigger(view)
     }

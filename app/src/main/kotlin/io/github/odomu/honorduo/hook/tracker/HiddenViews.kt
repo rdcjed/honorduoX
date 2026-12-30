@@ -27,17 +27,33 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal object HiddenViews {
 
-    private class Entry(val view: WeakReference<View>, val rule: (StatusAppearance) -> Boolean)
+    private class Entry(val view: WeakReference<View>, val rule: (StatusAppearance) -> Boolean) {
+        private var original: Int? = null
+
+        fun apply(target: View, a: StatusAppearance) {
+            if (rule(a)) {
+                if (target.visibility != View.GONE) {
+                    original = target.visibility
+                    target.visibility = View.GONE
+                }
+            } else {
+                val restore = original ?: return
+                original = null
+                if (target.visibility == View.GONE) target.visibility = restore
+            }
+        }
+    }
 
     private val entries = ConcurrentHashMap<Int, Entry>()
 
     fun register(view: View, rule: (StatusAppearance) -> Boolean) {
         val key = System.identityHashCode(view)
-        val fresh = entries.putIfAbsent(key, Entry(WeakReference(view), rule)) == null
-        apply(view, rule(ModuleConfig.appearance()))
-        if (fresh) {
+        val entry = Entry(WeakReference(view), rule)
+        val existing = entries.putIfAbsent(key, entry)
+        (existing ?: entry).apply(view, ModuleConfig.appearance())
+        if (existing == null) {
             view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                apply(v, rule(ModuleConfig.appearance()))
+                entry.apply(v, ModuleConfig.appearance())
             }
         }
     }
@@ -47,18 +63,12 @@ internal object HiddenViews {
         while (it.hasNext()) {
             val entry = it.next()
             val view = entry.value.view.get()
-            if (view == null || view.parent == null) {
+            if (view == null) {
                 it.remove()
             } else {
-                apply(view, entry.value.rule(a))
-                view.requestLayout()
-                (view.parent as? View)?.requestLayout()
+                entry.value.apply(view, a)
             }
         }
     }
 
-    private fun apply(view: View, hidden: Boolean) {
-        val wanted = if (hidden) View.GONE else View.VISIBLE
-        if (view.visibility != wanted) view.visibility = wanted
-    }
 }

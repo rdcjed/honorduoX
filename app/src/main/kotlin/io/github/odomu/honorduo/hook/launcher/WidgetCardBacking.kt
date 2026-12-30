@@ -2,6 +2,7 @@ package io.github.odomu.honorduo.hook.launcher
 
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import io.github.odomu.honorduo.model.WidgetCardAppearance
@@ -44,9 +45,23 @@ internal class WidgetFaceRadius {
 }
 
 /** Owns only the backing drawable, not the widget's alpha, padding, content or position. */
-internal class WidgetCardBacking {
+internal class WidgetCardBacking(private val keepBoardOpacity: Boolean = false) {
+    // HiBoard resets the widget face's drawable alpha to zero after binding.
+    // Only our replacement owns its opacity. View animations remain untouched.
+    private class BoardFill : GradientDrawable() {
+        override fun setAlpha(alpha: Int) = Unit
+        fun setOpacity(alpha: Int) = super.setAlpha(alpha)
+    }
+
+    // On cold bind HiBoard also fades the original RemoteViews background.
+    // Delegate drawing, state and bounds to the real drawable. Only the module
+    // adjusts its alpha while the user has explicitly selected transparency.
+    internal class BoardFace(source: Drawable) : DrawableWrapper(source) {
+        override fun setAlpha(alpha: Int) = Unit
+    }
+
     private var native: Drawable? = null
-    private var owned: GradientDrawable? = null
+    private var owned: Drawable? = null
     private var originalAlpha = 255
     private var appliedAlpha: Int? = null
     private var originalRadius: Float? = null
@@ -110,7 +125,8 @@ internal class WidgetCardBacking {
         last = null
     }
 
-    fun apply(view: View, style: WidgetCardAppearance, nativeRadius: Float, allowEmpty: Boolean) {
+    fun apply(view: View, style: WidgetCardAppearance, nativeRadius: Float, allowEmpty: Boolean,
+              protectNative: Boolean = false) {
         if (!style.active) {
             if (captured) clear(view)
             return
@@ -128,13 +144,16 @@ internal class WidgetCardBacking {
         }
         val px = style.radiusPx(view.resources.displayMetrics.density, view.width, view.height)
         val radius = px ?: nativeRadius.coerceAtLeast(0f)
-        if (style.backgroundMode == 0 && last == style && lastRadius == radius && owned == null && current === native &&
+        val guard = keepBoardOpacity && protectNative && style.transparency > 0 &&
+            (native is ColorDrawable || native is GradientDrawable)
+        val nativeVisible = if (guard) owned is BoardFace && current === owned else owned == null && current === native
+        if (style.backgroundMode == 0 && last == style && lastRadius == radius && nativeVisible &&
             (native == null || native?.alpha == appliedAlpha) &&
             (appliedRadius == null || (native as? GradientDrawable)?.cornerRadius == appliedRadius)) return
         if (style.backgroundMode != 0 && (native != null || allowEmpty)) {
             resetNative()
             if (owned != null && current === owned && last == style && lastRadius == radius) return
-            val fill = owned ?: GradientDrawable()
+            val fill = owned as? GradientDrawable ?: if (keepBoardOpacity) BoardFill() else GradientDrawable()
             fill.shape = GradientDrawable.RECTANGLE
             fill.cornerRadius = radius
             val start = style.start or 0xff000000.toInt()
@@ -147,18 +166,28 @@ internal class WidgetCardBacking {
                 }
                 fill.colors = intArrayOf(start, end)
             }
-            fill.alpha = (255 * style.opacity).roundToInt()
+            val alpha = (255 * style.opacity).roundToInt()
+            if (fill is BoardFill) fill.setOpacity(alpha) else fill.alpha = alpha
             replace(view, fill)
             owned = fill
         } else {
-            if (owned != null && current === owned) replace(view, native)
-            owned = null
+            if (!guard) {
+                if (owned != null && current === owned) replace(view, native)
+                owned = null
+            }
             native?.let { d ->
                 d.mutate()
                 if (d.alpha != appliedAlpha) originalAlpha = d.alpha
                 val alpha = (originalAlpha * style.opacity).roundToInt()
                 setOpacity(d, alpha)
                 appliedAlpha = d.alpha
+                if (guard && !nativeVisible) {
+                    val face = BoardFace(d)
+                    replace(view, face)
+                    // View.setBackground detaches the previous drawable callback.
+                    d.callback = face
+                    owned = face
+                }
                 (d as? GradientDrawable)?.takeIf { it.shape == GradientDrawable.RECTANGLE }?.let { bg ->
                     if (bg.cornerRadius != appliedRadius || bg.cornerRadii != null) {
                         originalRadius = bg.cornerRadius

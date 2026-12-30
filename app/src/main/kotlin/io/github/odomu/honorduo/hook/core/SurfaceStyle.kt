@@ -32,6 +32,8 @@ internal class SurfaceStyle private constructor(view: View, private val blurRadi
 
     private fun resetShape() {
         shape?.get()?.let {
+            // The ROM may have already restyled this drawable before replacing it.
+            if (it.cornerRadius != radius || it.cornerRadii != null) return@let
             if (originalCorners != null) it.cornerRadii = originalCorners else it.cornerRadius = originalRadius
         }
         shape = null
@@ -114,8 +116,12 @@ internal class SurfaceStyle private constructor(view: View, private val blurRadi
 
         fun current(view: View): Boolean {
             val style = view.outlineProvider as? SurfaceStyle ?: return false
+            val dp = style.panelRadiusDp
+            if (dp != null && style.radius != dp * view.resources.displayMetrics.density) return false
+            val drawable = style.shape?.get()
+            if (drawable != null && (drawable.cornerRadius != style.radius || drawable.cornerRadii != null)) return false
             return view.clipToOutline && view.transitionAlpha == style.appliedAlpha &&
-                style.shape?.get() === (((view as? ImageView)?.drawable as? GradientDrawable)
+                drawable === (((view as? ImageView)?.drawable as? GradientDrawable)
                     ?: view.background as? GradientDrawable)
         }
 
@@ -125,7 +131,7 @@ internal class SurfaceStyle private constructor(view: View, private val blurRadi
             if (view == null) return
             val style = styles[view]?.get() ?: return
             val dp = style.panelRadiusDp ?: return
-            runCatching { style.apply(view, dp, style.panelTransparency) }
+            if (!current(view)) updatePanel(view, dp, style.panelTransparency)
         }
 
         fun installPanelOutlines(module: XposedModule, loader: ClassLoader): Int {

@@ -8,6 +8,8 @@ import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.hook.tracker.ScreenStateTracker
 import io.github.odomu.honorduo.model.ModuleConfig
+import io.github.odomu.honorduo.model.Prefs
+import io.github.odomu.honorduo.model.StatusAppearance
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 
@@ -19,11 +21,15 @@ internal object ShadeClock {
     private var render: Method? = null
     private var ticker: ShadeClockTicker? = null
 
+    // Keyguard exclusions can change while the cached appearance stays the same.
+    internal fun secondsEnabled(a: StatusAppearance = ModuleConfig.appearance()): Boolean =
+        a.shadeSeconds && ScopeTracker.panelExclusions(a.effectiveScope) and Prefs.SCOPE_BIT_SHADE == 0
+
     // MagicOS keeps the notification header on screen during a swipe in either direction.
     // Let the native header animation hide it before restoring the minute-only clock.
     internal fun shouldShowSeconds(
         screenOn: Boolean = ScreenStateTracker.isScreenOn,
-        enabled: Boolean = ModuleConfig.appearance().shadeSeconds,
+        enabled: Boolean = secondsEnabled(),
     ): Boolean = screenOn && enabled && (ScopeTracker.shadeActive || ScopeTracker.panelSwiping)
 
     fun install(module: XposedModule, cl: ClassLoader, interactor: String): Int {

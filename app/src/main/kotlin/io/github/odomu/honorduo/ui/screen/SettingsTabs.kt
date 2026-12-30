@@ -59,7 +59,8 @@ import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.component.ActivatedContainerDark
 import io.github.odomu.honorduo.ui.component.ActivatedContent
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
-import io.github.odomu.honorduo.ui.control.DecorControls
+import io.github.odomu.honorduo.ui.dialog.SectionLink
+import io.github.odomu.honorduo.ui.dialog.SettingsSection
 import io.github.odomu.honorduo.ui.component.SettingTile
 import io.github.odomu.honorduo.ui.component.SettingsGroupTitle
 import io.github.odomu.honorduo.ui.component.SmartCapsuleThemePicker
@@ -165,12 +166,6 @@ private val STATUS_BAR_ENTRIES = listOf(
     ),
 )
 
-internal val folderSearchTitles = listOf(
-    R.string.widget_card_style, R.string.widget_card_radius, R.string.widget_card_transparency, R.string.widget_card_background,
-    R.string.board_card_radius, R.string.board_card_transparency, R.string.board_card_background,
-    R.string.folder_surface, R.string.folder_icon_size, R.string.decor_radius, R.string.decor_transparency,
-)
-
 private data class SettingsLink(
     @StringRes val title: Int,
     @StringRes val summary: Int,
@@ -183,7 +178,9 @@ internal fun LazyListScope.settingsTab(
     query: String,
     onQueryChange: (String) -> Unit,
     onOpenPart: (SettingsPart) -> Unit,
+    onOpenSection: (SettingsSection) -> Unit,
     onOpenLauncherGrid: () -> Unit,
+    onOpenAppearance: (DesktopAppearance) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
@@ -229,10 +226,13 @@ internal fun LazyListScope.settingsTab(
                 launcherGrid.copy(title = R.string.smallest_width_title, summary = R.string.smallest_width_summary),
                 dock,
             )
-            val folderLinks = folderSearchTitles.map { title ->
-                launcherGrid.copy(title = title, summary = R.string.launcher_grid_title)
+            val appearanceLinks = DesktopAppearance.entries.flatMap { section ->
+                section.searchTitles.map { title ->
+                    launcherGrid.copy(title = title, summary = R.string.launcher_grid_title,
+                        open = { onOpenAppearance(section) })
+                }
             }
-            val links = (listOf(trio) + desktopLinks + folderLinks + backup).filter {
+            val links = (listOf(trio) + desktopLinks + appearanceLinks + backup).filter {
                 settingSearchMatches(needle, resources.getString(it.title), resources.getString(it.summary))
             }
             if (results.isEmpty() && links.isEmpty()) {
@@ -256,7 +256,7 @@ internal fun LazyListScope.settingsTab(
                             summary = entry.summaryRes?.let { stringResource(it) }
                                 ?: stringResource(entry.part.labelRes),
                             query = needle,
-                            onClick = { onOpenPart(entry.part) },
+                            onClick = { entry.section?.let(onOpenSection) ?: onOpenPart(entry.part) },
                         )
                     }
                     links.forEach { entry ->
@@ -338,6 +338,7 @@ private fun LazyListScope.settingsGroupTitle(@StringRes title: Int) {
 @Composable
 internal fun AppearanceSettingsSheet(
     part: SettingsPart,
+    onOpenSection: (SettingsSection) -> Unit,
     settings: ModuleSettings,
     onDismiss: () -> Unit,
     update: ((SettingsStore) -> Unit) -> Unit,
@@ -366,7 +367,7 @@ internal fun AppearanceSettingsSheet(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (part == SettingsPart.SmartCapsule) smartCapsuleSettingsTab(settings, update)
-                else appearanceSettingsTab(settings, update)
+                else appearanceSettingsTab(settings, update, onOpenSection)
             }
         }
     }
@@ -375,6 +376,7 @@ internal fun AppearanceSettingsSheet(
 internal fun LazyListScope.appearanceSettingsTab(
     settings: ModuleSettings,
     update: ((SettingsStore) -> Unit) -> Unit,
+    onOpenSection: (SettingsSection) -> Unit,
 ) {
     val controls = contentControlsFor(SettingsPart.Appearance) - ContentControl.Enabled
     val displayControls = setOf(ContentControl.AntiBurnIn, ContentControl.EffectiveScope)
@@ -385,10 +387,9 @@ internal fun LazyListScope.appearanceSettingsTab(
     }
     settingsGroupTitle(R.string.settings_appearance_size)
     appearanceSizeRows(SettingsPart.Appearance, settings, update)
-    settingsGroupTitle(R.string.bar_style)
     item(key = "appearance-bar-style") {
         Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            DecorControls(settings, update).StatusBarStyle()
+            SectionLink(SettingsSection.StatusBar, settings, onOpenSection)
         }
     }
     settingsGroupTitle(R.string.settings_appearance_icons)
@@ -403,9 +404,10 @@ internal fun LazyListScope.appearanceSettingsTab(
             displayControls.filter { it in controls }.forEach { ContentControlRow(it, settings, update) }
         }
     }
-    settingsGroupTitle(R.string.decor_notifications)
     item(key = "appearance-notifications") {
-        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { DecorControls(settings, update).Notifications() }
+        Card(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            SectionLink(SettingsSection.NotificationIcons, settings, onOpenSection)
+        }
     }
 }
 
@@ -473,6 +475,7 @@ internal data class SearchSetting(
     @StringRes val titleRes: Int,
     @StringRes val summaryRes: Int?,
     val part: SettingsPart,
+    val section: SettingsSection? = null,
 )
 
 /** Only names whose strings do not follow the enum name; the rest resolve by convention. */
@@ -506,12 +509,21 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
     fun stringId(name: String): Int =
         resources.getIdentifier(name, "string", context.packageName)
 
+    val hiddenTitles = mapOf(
+        ContentControl.ShadeHideBell to R.string.shade_hide_bell_title,
+        ContentControl.ShadeHideChargeNotif to R.string.shade_hide_charge_notif_title,
+        ContentControl.ShadeHideHotspotNotif to R.string.shade_hide_hotspot_notif_title,
+        ContentControl.ShadeHideAdbNotif to R.string.shade_hide_adb_notif_title,
+        ContentControl.HideHdVolte to R.string.hide_hd_volte_title,
+        ContentControl.HideHdVowifi to R.string.hide_hd_vowifi_title,
+    )
     val controls = ContentControl.entries.map { control ->
         val name = camelToSnake(control.name)
         val titleName = CONTROL_TITLE_ALIASES[control] ?: "${name}_title"
-        val title = stringId(titleName).takeIf { it != 0 } ?: control.owner.labelRes
+        val title = hiddenTitles[control] ?: stringId(titleName).takeIf { it != 0 } ?: control.owner.labelRes
         val summary = stringId(titleName.removeSuffix("_title") + "_summary").takeIf { it != 0 }
-        SearchSetting("control-${control.name}", title, summary, control.owner)
+        SearchSetting("control-${control.name}", title, summary, control.owner,
+            if (control in hiddenTitles) SettingsSection.HiddenNotifications else null)
     }
 
     val appearance = StatusAppearance.of(ModuleSettings.defaults())
@@ -543,31 +555,39 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         SearchSetting("speedUnit", R.string.duo_speed_unit, R.string.duo_speed_decimals, SettingsPart.NetworkSpeed),
         SearchSetting("capsuleTheme", R.string.smart_capsule_theme_title, R.string.card_capsule_summary, SettingsPart.SmartCapsule),
         SearchSetting("capsuleMusic", R.string.smart_capsule_music_progress_title, R.string.smart_capsule_music_progress_summary, SettingsPart.SmartCapsule),
-        SearchSetting("shadeCardRadius", R.string.shade_card_radius, R.string.shade_card_style, SettingsPart.Notifications),
-        SearchSetting("shadeCardTransparency", R.string.shade_card_transparency, R.string.shade_card_style, SettingsPart.Notifications),
-        SearchSetting("shadeTint", R.string.shade_tint, R.string.shade_background, SettingsPart.Notifications),
-        SearchSetting("shadeTransparency", R.string.shade_transparency, R.string.shade_transparency_note, SettingsPart.Notifications),
-        SearchSetting("shadeOpacity", R.string.shade_opacity, R.string.shade_background, SettingsPart.Notifications),
-        SearchSetting("panelBackdrop", R.string.panel_backdrop, R.string.card_shade_summary, SettingsPart.Shade),
         SearchSetting("panelColumns", R.string.panel_columns, R.string.panel_columns_note, SettingsPart.Shade),
-        SearchSetting("panelSurface", R.string.panel_surface, R.string.settings_group_panel, SettingsPart.Shade),
-        SearchSetting("panelTransparency", R.string.panel_transparency, R.string.panel_surface, SettingsPart.Shade),
-        SearchSetting("panelRadius", R.string.panel_radius, R.string.panel_surface, SettingsPart.Shade),
-        SearchSetting("panelStart", R.string.panel_start, R.string.panel_gradient, SettingsPart.Shade),
-        SearchSetting("panelEnd", R.string.panel_end, R.string.panel_gradient, SettingsPart.Shade),
-        SearchSetting("panelTint", R.string.panel_tint, R.string.panel_backdrop, SettingsPart.Shade),
-        SearchSetting("panelOpacity", R.string.bar_fill_opacity, R.string.panel_backdrop, SettingsPart.Shade),
-        SearchSetting("barInk", R.string.bar_ink, R.string.bar_ink_note, SettingsPart.Appearance),
-        SearchSetting("barShadow", R.string.bar_text_shadow, R.string.bar_style, SettingsPart.Appearance),
-        SearchSetting("barBackdrop", R.string.bar_backdrop, R.string.bar_style, SettingsPart.Appearance),
-        SearchSetting("barFill", R.string.bar_fill, R.string.bar_backdrop, SettingsPart.Appearance),
-        SearchSetting("barOpacity", R.string.bar_fill_opacity, R.string.bar_backdrop, SettingsPart.Appearance),
-        SearchSetting("twoRows", R.string.decor_two_rows, R.string.decor_two_rows_detail, SettingsPart.Appearance),
-        SearchSetting("colored", R.string.decor_colored, R.string.decor_colored_detail, SettingsPart.Appearance),
-        SearchSetting("bar", R.string.decor_bar, R.string.decor_bar_detail, SettingsPart.Battery),
-        SearchSetting("charge", R.string.decor_charge, R.string.decor_charge_detail, SettingsPart.Battery),
     )
-    return controls + sliders + decor
+    val sections = buildList {
+        fun group(section: SettingsSection, vararg options: Int) {
+            val part = section.part
+            add(SearchSetting("section-${section.name}", section.title, part.labelRes, part, section))
+            options.forEach { title ->
+                add(SearchSetting("section-${section.name}-$title", title, section.title, part, section))
+            }
+        }
+        group(SettingsSection.StatusBar, R.string.bar_ink, R.string.bar_text_shadow,
+            R.string.bar_backdrop, R.string.bar_fill, R.string.bar_fill_opacity)
+        group(SettingsSection.NotificationIcons, R.string.decor_two_rows, R.string.decor_columns,
+            R.string.decor_gap_x, R.string.decor_gap_y, R.string.decor_order, R.string.decor_overflow,
+            R.string.decor_colored, R.string.decor_size)
+        group(SettingsSection.ShadeBackground, R.string.shade_transparency, R.string.shade_tint,
+            R.string.panel_tint, R.string.shade_opacity)
+        group(SettingsSection.ShadeCards, R.string.shade_card_style, R.string.shade_card_radius,
+            R.string.shade_card_transparency)
+        group(SettingsSection.HiddenNotifications)
+        group(SettingsSection.PanelBackground, R.string.panel_start, R.string.panel_end,
+            R.string.panel_tint, R.string.bar_fill_opacity)
+        group(SettingsSection.PanelSurface, R.string.panel_surface, R.string.panel_transparency, R.string.panel_radius)
+        group(SettingsSection.BatteryBar, R.string.decor_bar_enable, R.string.decor_thickness, R.string.decor_opacity,
+            R.string.decor_position, R.string.decor_direction, R.string.decor_bar_color, R.string.decor_only)
+        group(SettingsSection.ChargeColors, R.string.decor_charge_enable, R.string.decor_normal, R.string.decor_fast,
+            R.string.decor_super, R.string.decor_ultra, R.string.decor_bypass)
+        group(SettingsSection.BatteryColors, R.string.low_threshold_title, R.string.color_low_title,
+            R.string.color_charging_title, R.string.color_critical_title)
+        group(SettingsSection.ClockColors, R.string.color_clock_time_title, R.string.color_clock_weekday_title,
+            R.string.color_clock_date_title, R.string.color_clock_lunar_title, R.string.color_clock_weather_title)
+    }
+    return controls + sliders + decor + sections
 }
 
 internal fun settingSearchMatches(query: String, vararg values: String): Boolean =

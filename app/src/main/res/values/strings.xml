@@ -502,6 +502,9 @@
     <string name="backup_import_summary">从外部 JSON 文件恢复配置并同步生效</string>
     <string name="backup_export_success">备份已成功导出</string>
     <string name="backup_import_success">已成功导入 %1$d 项设置</string>
+    <string name="backup_adjusted">%1$s。已调整或跳过不兼容的设置（%2$s）</string>
+    <string name="backup_invalid_key">配置项「%1$s」格式错误或重复</string>
+    <string name="backup_framework_failed">配置已读取，但同步到模块框架失败，请检查框架连接</string>
     <string name="backup_failed">备份或恢复失败：%1$s</string>
     <string name="config_rollback_failed">无法完整回退配置，已保留导入前的本地备份。</string>
 
@@ -978,7 +981,9 @@
     <string name="smart_capsule_music_progress_linear">线性进度</string>
     <string name="smart_capsule_music_progress_ring">环形进度</string>
     <string name="smart_capsule_music_progress_wave_ring">波浪圆环</string>
+    <string name="desktop_appearance">桌面外观</string>
     <string name="folder_style">文件夹外观</string>
+    <string name="folder_style_summary">背景圆角、透明度和图标大小</string>
     <string name="folder_surface">自定义文件夹背景</string>
     <string name="folder_surface_note">调整桌面上普通文件夹和大文件夹的底板，不影响图标、名称和展开后的全屏模糊。</string>
     <string name="folder_icon_size">文件夹内图标大小</string>
@@ -1001,7 +1006,7 @@
     <string name="panel_end">底部颜色</string>
     <string name="panel_tint">背景颜色</string>
     <string name="panel_palette_opacity">下方滑块调整整页背景的不透明度，顶部和底部共用。</string>
-    <string name="panel_surface_note">统一调整顶部按钮、卡片、滑块和快捷开关的背景。圆角设为 0 dp 时显示直角。</string>
+    <string name="panel_surface_note">顶部按钮、音乐卡片和快捷开关共用同一圆角。亮度和音量的填充色贴合滑块外沿，设为 0 dp 时显示直角。</string>
     <string name="panel_transparency">控件背景透明度</string>
     <string name="panel_columns">快捷开关列数</string>
     <string name="panel_four">4 列</string>
@@ -1009,8 +1014,10 @@
     <string name="panel_six">6 列</string>
     <string name="panel_columns_note">竖屏下方的小开关和编辑页使用相同列数。大卡片和不兼容的布局保持系统原样。</string>
     <string name="panel_surface">自定义控件背景</string>
-    <string name="widget_card_style">组件卡片外观（实验）</string>
+    <string name="widget_card_style">组件卡片外观</string>
     <string name="widget_card_radius">组件卡片圆角</string>
+    <string name="board_settings_title">负一屏设置</string>
+    <string name="card_style_summary">卡片圆角、背景透明度和背景色</string>
     <string name="board_card_radius">负一屏卡片圆角</string>
     <string name="board_card_transparency">负一屏卡片背景透明度</string>
     <string name="board_card_background">负一屏卡片背景色</string>
@@ -1020,4 +1027,13 @@
     <string name="widget_card_start">起始颜色</string>
     <string name="widget_card_end">结束颜色</string>
     <string name="widget_card_note">仅调整桌面组件的外层背景，保留文字、图标和布局。自行绘制圆角或背景的卡片可能不支持。透明度仅影响背景。</string>
+    <string name="section_notification_cards">通知卡片外观</string>
+    <string name="section_panel_surface">控件背景外观</string>
+    <string name="section_clock_colors">文字配色</string>
+    <string name="section_rows">双排 · 每排最多 %1$d 个</string>
+    <string name="section_transparency">透明度 %1$d%%</string>
+    <string name="section_surface_summary">圆角 %1$d dp · 透明度 %2$d%%</string>
+    <string name="section_hidden_count">已隐藏 %1$d 项</string>
+    <string name="section_battery_threshold">已开启 · 低电量阈值 %1$d%%</string>
+    <string name="section_clock_summary">时间、星期、日期、农历和天气</string>
 </resources>

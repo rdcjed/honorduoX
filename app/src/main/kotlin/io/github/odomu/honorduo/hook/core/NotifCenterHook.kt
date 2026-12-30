@@ -18,6 +18,7 @@ import android.view.View
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.statusbar.ClockTicker
 import io.github.odomu.honorduo.hook.tracker.HiddenViews
+import io.github.odomu.honorduo.hook.tracker.ScopeTracker
 import io.github.odomu.honorduo.hook.tracker.WeatherManager
 import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.Prefs
@@ -53,6 +54,9 @@ internal object NotifCenterHook {
     @Volatile private var clockDateOwner: WeakReference<Any>? = null
     private var configuredDateFlags = -1
 
+    private fun shadeAllowed(a: StatusAppearance) =
+        ScopeTracker.allowsPanel(a.effectiveScope, Prefs.SCOPE_BIT_SHADE)
+
     fun install(module: XposedModule, cl: ClassLoader): Int {
         var n = 0
         n += NotificationCards.install(module, cl)
@@ -75,7 +79,7 @@ internal object NotifCenterHook {
             val result = chain.proceed()
             val self = chain.thisObject
             if (self is View && self.javaClass.name == CLS_NOTIF_BELL) {
-                HiddenViews.register(self) { a -> a.shadeHideBell }
+                HiddenViews.register(self) { a -> a.shadeHideBell && shadeAllowed(a) }
             }
             result
         }
@@ -94,7 +98,7 @@ internal object NotifCenterHook {
             }
             val line = chain.proceed() as? String
             val a = ModuleConfig.appearance()
-            val result = if (!a.enabled || line.isNullOrEmpty() || (!a.shadeLunar && !a.shadeWeather)) {
+            val result = if (!shadeAllowed(a) || line.isNullOrEmpty() || (!a.shadeLunar && !a.shadeWeather)) {
                 line
             } else {
                 decorateDate(line, a.shadeLunar, a.shadeWeather)
@@ -148,7 +152,7 @@ internal object NotifCenterHook {
         val clickMethod = Refl.methodNamed(vmClass, "onClickDate", 0) ?: return 0
         return SystemUiHook.hook(module, clickMethod, "honorduo-notif-date-click") { chain ->
             val a = ModuleConfig.appearance()
-            if (!a.enabled || !a.shadeWeather) {
+            if (!a.shadeWeather || !shadeAllowed(a)) {
                 chain.proceed()
             } else {
                 when (a.shadeWeatherClick) {
@@ -210,8 +214,8 @@ internal object NotifCenterHook {
         return n
     }
 
-    private fun matchesHiddenNotif(sbn: Any, a: StatusAppearance): Boolean {
-        if (!a.enabled) return false
+    internal fun matchesHiddenNotif(sbn: Any, a: StatusAppearance): Boolean {
+        if (!a.enabled || !shadeAllowed(a)) return false
         // Every check below is a reflective invoke on the StatusBarNotification, and the
         // host calls this once per notification per ranking pass. With all three switches
         // off (the shipped default) the answer is known before the first one.
@@ -256,8 +260,8 @@ internal object NotifCenterHook {
             logDebug("matchesHiddenNotif: hotspot notification suppressed (pkg=$pkg, group=$group)")
             return true
         }
-        // 3. Hide USB Debugging Notification
-        if (a.shadeHideAdbNotif && pkg == "android" && channel == "DEVELOPER_IMPORTANT") {
+        // SystemMessage.NOTE_ADB_ACTIVE. Wireless debugging (62) shares this channel.
+        if (a.shadeHideAdbNotif && pkg == "android" && notifId == 26 && channel == "DEVELOPER_IMPORTANT") {
             logDebug("matchesHiddenNotif: USB debugging notification suppressed (pkg=$pkg, channel=$channel)")
             return true
         }
@@ -312,7 +316,7 @@ internal object NotifCenterHook {
 
     fun onConfigChanged(a: StatusAppearance) {
         HiddenViews.applyAll(a)
-        val flags = (if (a.shadeLunar) 1 else 0) or
+        val flags = if (!shadeAllowed(a)) 0 else (if (a.shadeLunar) 1 else 0) or
             (if (a.shadeWeather) (a.shadeWeatherStyle + 1) shl 1 else 0)
         if (flags != configuredDateFlags) {
             val previous = configuredDateFlags
@@ -323,7 +327,8 @@ internal object NotifCenterHook {
 
     /** A new weather reading landed; updates the date line immediately. */
     fun onWeatherChanged() {
-        if (ModuleConfig.appearance().shadeWeather) refreshDateLine()
+        val a = ModuleConfig.appearance()
+        if (a.shadeWeather && shadeAllowed(a)) refreshDateLine()
     }
 
     /**

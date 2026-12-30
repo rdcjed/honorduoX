@@ -454,6 +454,9 @@
     <string name="backup_import_summary">Apply a backup from an external JSON file</string>
     <string name="backup_export_success">Backup exported successfully</string>
     <string name="backup_import_success">Imported %1$d settings successfully</string>
+    <string name="backup_adjusted">%1$s. Adjusted or skipped incompatible settings (%2$s)</string>
+    <string name="backup_invalid_key">Invalid or duplicate setting “%1$s”</string>
+    <string name="backup_framework_failed">The backup was read but sync failed. Check the module framework connection.</string>
     <string name="backup_failed">Backup or restore failed: %1$s</string>
     <string name="config_rollback_failed">Could not fully restore settings. The pre-import backup was retained.</string>
 
@@ -982,7 +985,9 @@
     <string name="smart_capsule_music_progress_linear">Linear progress</string>
     <string name="smart_capsule_music_progress_ring">Circular progress</string>
     <string name="smart_capsule_music_progress_wave_ring">Wave ring</string>
+    <string name="desktop_appearance">Home screen appearance</string>
     <string name="folder_style">Folder appearance</string>
+    <string name="folder_style_summary">Background corners, transparency and icon size</string>
     <string name="folder_surface">Customize folder backgrounds</string>
     <string name="folder_surface_note">Style regular and large folder backgrounds on the home screen. Icons, labels and full-screen blur in open folders stay unchanged.</string>
     <string name="folder_icon_size">Icon size inside folders</string>
@@ -1005,7 +1010,7 @@
     <string name="panel_end">Bottom color</string>
     <string name="panel_tint">Background color</string>
     <string name="panel_palette_opacity">The slider controls opacity for the whole page, including both gradient colors.</string>
-    <string name="panel_surface_note">Apply to header buttons, cards, sliders and shortcuts. Set the radius to 0 dp for square corners.</string>
+    <string name="panel_surface_note">Header buttons, music cards and shortcuts share the same radius. Brightness and volume fills follow the slider outline. Set to 0 dp for square corners.</string>
     <string name="panel_transparency">Control background transparency</string>
     <string name="panel_columns">Shortcut columns</string>
     <string name="panel_four">4 columns</string>
@@ -1013,8 +1018,10 @@
     <string name="panel_six">6 columns</string>
     <string name="panel_columns_note">Small shortcuts at the bottom use the same column count in the panel and editor in portrait. Large cards and unsupported layouts stay unchanged.</string>
     <string name="panel_surface">Customize control backgrounds</string>
-    <string name="widget_card_style">Widget card appearance (experimental)</string>
+    <string name="widget_card_style">Widget card appearance</string>
     <string name="widget_card_radius">Widget card corners</string>
+    <string name="board_settings_title">HonorBoard settings</string>
+    <string name="card_style_summary">Card corners, background transparency and color</string>
     <string name="board_card_radius">HonorBoard card corners</string>
     <string name="board_card_transparency">HonorBoard card background transparency</string>
     <string name="board_card_background">HonorBoard card background color</string>
@@ -1024,4 +1031,13 @@
     <string name="widget_card_start">Start color</string>
     <string name="widget_card_end">End color</string>
     <string name="widget_card_note">Changes only desktop widget backing surfaces, keeping content and layout. Cards with self-drawn corners or backgrounds may not support every option.</string>
+    <string name="section_notification_cards">Notification card appearance</string>
+    <string name="section_panel_surface">Control backgrounds</string>
+    <string name="section_clock_colors">Text colors</string>
+    <string name="section_rows">Two rows · Up to %1$d per row</string>
+    <string name="section_transparency">Transparency %1$d%%</string>
+    <string name="section_surface_summary">Radius %1$d dp · Transparency %2$d%%</string>
+    <string name="section_hidden_count">%1$d hidden</string>
+    <string name="section_battery_threshold">On · Low battery threshold %1$d%%</string>
+    <string name="section_clock_summary">Time, weekday, date, lunar date and weather</string>
 </resources>

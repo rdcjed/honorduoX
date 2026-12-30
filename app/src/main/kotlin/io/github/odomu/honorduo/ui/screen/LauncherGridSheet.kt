@@ -26,6 +26,7 @@ import io.github.odomu.honorduo.BuildConfig
 import io.github.odomu.honorduo.log.LogManager
 import io.github.odomu.honorduo.model.LauncherGrid
 import io.github.odomu.honorduo.model.LauncherGridSettings
+import io.github.odomu.honorduo.ui.dialog.CenteredSettingsDialog
 import io.github.odomu.honorduo.ui.dialog.SmallestWidthPreference
 import io.github.odomu.honorduo.ui.manager.SmallestDisplayWidth
 import io.github.odomu.honorduo.ui.component.GlassDropdownPreference
@@ -47,16 +48,45 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal enum class DesktopAppearance(val title: Int, val summary: Int, vararg options: Int) {
+    Folder(R.string.folder_style, R.string.folder_style_summary,
+        R.string.folder_surface, R.string.folder_icon_size, R.string.decor_radius, R.string.decor_transparency),
+    Widget(R.string.widget_card_style, R.string.card_style_summary,
+        R.string.widget_card_radius, R.string.widget_card_transparency, R.string.widget_card_background),
+    Board(R.string.board_settings_title, R.string.card_style_summary,
+        R.string.board_card_radius, R.string.board_card_transparency, R.string.board_card_background);
+
+    val searchTitles = listOf(title) + options.toList()
+}
+
+@Composable
+internal fun DesktopAppearanceDialog(
+    section: DesktopAppearance,
+    settings: ModuleSettings,
+    update: ((SettingsStore) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    CenteredSettingsDialog(section.title, onDismiss) {
+        val controls = DecorControls(settings, update)
+        when (section) {
+            DesktopAppearance.Folder -> controls.FolderStyle()
+            DesktopAppearance.Widget -> controls.WidgetCardStyle()
+            DesktopAppearance.Board -> controls.BoardCardStyle()
+        }
+    }
+}
 
 @Composable
 internal fun LauncherGridSheet(
     repository: SettingsStore,
     service: XposedService?,
     settings: ModuleSettings,
-    update: ((SettingsStore) -> Unit) -> Unit,
     smallestWidth: SmallestDisplayWidth,
+    onOpenAppearance: (DesktopAppearance) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -136,13 +166,17 @@ internal fun LauncherGridSheet(
                 Card(Modifier.fillMaxWidth()) {
                     SmallestWidthPreference(smallestWidth)
                 }
-                SettingsGroupTitle(R.string.folder_style)
+                SettingsGroupTitle(R.string.desktop_appearance)
                 Card(Modifier.fillMaxWidth()) {
-                    DecorControls(settings, update).FolderStyle()
-                }
-                SettingsGroupTitle(R.string.widget_card_style)
-                Card(Modifier.fillMaxWidth()) {
-                    DecorControls(settings, update).WidgetCardStyle()
+                    DesktopAppearance.entries.forEach { section ->
+                        ArrowPreference(
+                            title = stringResource(section.title),
+                            summary = stringResource(section.summary),
+                            insideMargin = SettingsItemMargin,
+                            enabled = !working,
+                            onClick = { onOpenAppearance(section) },
+                        )
+                    }
                 }
                 SettingsGroupTitle(R.string.settings_group_backup)
                 DesktopLayoutControls(working, repository, onRestored = { restored ->

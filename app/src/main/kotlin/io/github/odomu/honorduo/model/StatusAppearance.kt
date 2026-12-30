@@ -287,18 +287,21 @@ class StatusAppearance(c: ModuleSettings) {
     /** Independent panel sizes; disabling the module returns both to the host. */
     val shadeIconScale: Float = if (enabled) c.shadeIconScale.coerceIn(Prefs.MIN_SHADE_ICON_SCALE, Prefs.MAX_SHADE_ICON_SCALE) / 100f else 1f
 
+    private val controlsEnabled = enabled && c.effectiveScope and Prefs.SCOPE_BIT_CC == 0
+    private val shadeEnabled = enabled && c.effectiveScope and Prefs.SCOPE_BIT_SHADE == 0
+
     /** Control center: the header's power button is hidden. */
-    @JvmField val shadeHidePower: Boolean = enabled && c.shadeHidePower
+    @JvmField val shadeHidePower: Boolean = controlsEnabled && c.shadeHidePower
 
     /** Notification shade: the notification-management bell is hidden. */
-    @JvmField val shadeHideBell: Boolean = enabled && c.shadeHideBell
-    @JvmField val shadeSeconds: Boolean = enabled && c.shadeSeconds
+    @JvmField val shadeHideBell: Boolean = shadeEnabled && c.shadeHideBell
+    @JvmField val shadeSeconds: Boolean = shadeEnabled && c.shadeSeconds
 
     /** Notification shade: the date line carries the lunar date. */
-    @JvmField val shadeLunar: Boolean = enabled && c.shadeLunar
+    @JvmField val shadeLunar: Boolean = shadeEnabled && c.shadeLunar
 
     /** Pull-down panel weather master switch. */
-    @JvmField val shadeWeather: Boolean = enabled && c.shadeWeather
+    @JvmField val shadeWeather: Boolean = shadeEnabled && c.shadeWeather
 
     /** Pull-down panel weather position: 0=after date/time, 1=traffic row. */
     @JvmField val shadeWeatherPosition: Int = c.shadeWeatherPosition
@@ -315,10 +318,10 @@ class StatusAppearance(c: ModuleSettings) {
     @JvmField val smartCapsuleHeightOffset: Int = if (enabled) c.smartCapsuleHeightOffset else 0
     @JvmField val smartCapsuleWidthOffset: Int = if (enabled) c.smartCapsuleWidthOffset else 0
     /** Long press on the control center volume slider opens the audio output picker. */
-    @JvmField val ccSliderLongPress: Boolean = enabled && c.ccSliderLongPress
-    @JvmField val shadeHideChargeNotif: Boolean = enabled && c.shadeHideChargeNotif
-    @JvmField val shadeHideHotspotNotif: Boolean = enabled && c.shadeHideHotspotNotif
-    @JvmField val shadeHideAdbNotif: Boolean = enabled && c.shadeHideAdbNotif
+    @JvmField val ccSliderLongPress: Boolean = controlsEnabled && c.ccSliderLongPress
+    @JvmField val shadeHideChargeNotif: Boolean = shadeEnabled && c.shadeHideChargeNotif
+    @JvmField val shadeHideHotspotNotif: Boolean = shadeEnabled && c.shadeHideHotspotNotif
+    @JvmField val shadeHideAdbNotif: Boolean = shadeEnabled && c.shadeHideAdbNotif
 
     /** Trio Bluetooth headset battery indicator mode: 0=off, 1=arc, 2=digit. */
     @JvmField val btBatteryMode: Int = if (enabled) c.btBatteryMode else Prefs.BT_BATTERY_OFF

@@ -212,6 +212,29 @@ class NotificationCardsTest {
         }
     }
 
+    @Test fun failedRadiusDoesNotCacheSuccessOrBlockSameStyleRetry() {
+        val row = FrameLayout(RuntimeEnvironment.getApplication())
+        val bg = View(row.context)
+        row.addView(bg)
+        val card = NotificationCards.Card()
+        val style = NotificationCards.Style(0, 80)
+        var attempts = 0
+        fun refresh() = card.update(row, style, View::class.java) {
+            if (++attempts == 1) error("Native radius not ready")
+        }
+        assertTrue(runCatching { refresh() }.onFailure { card.clear() }.isFailure)
+        assertNull(card.radiusDp)
+        assertTrue(card.needsRetry)
+        assertEquals(1f, bg.transitionAlpha, .001f)
+        repeat(3) { refresh() }
+        assertEquals(2, attempts)
+        assertEquals(0, card.radiusDp)
+        assertTrue(!card.needsRetry)
+        assertEquals(.2f, bg.transitionAlpha, .001f)
+        card.update(row, null, View::class.java) {}
+        assertEquals(1f, bg.transitionAlpha, .001f)
+    }
+
     @Test fun nativeRadiusResetReappliesOnceWithoutCompoundingTransparency() {
         val row = FrameLayout(RuntimeEnvironment.getApplication())
         val bg = View(row.context)

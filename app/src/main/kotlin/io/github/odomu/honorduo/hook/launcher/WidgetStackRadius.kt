@@ -24,8 +24,9 @@ internal object WidgetStackRadius {
 
     // CardView caches its own fill radius separately from the item's clipping path.
     internal class CardRadius(type: Class<*>) {
-        private val getter = Refl.method(type, "getRadius")
-        private val setter = Refl.method(type, "setRadius", Float::class.javaPrimitiveType!!)
+        private val getter = Refl.methodNamed(type, "getRadius", 0)
+        private val setter = generateSequence<Class<*>>(type) { it.superclass }
+            .firstNotNullOfOrNull { Refl.method(it, "setRadius", Float::class.javaPrimitiveType!!) }
         private var original: Float? = null
         private var applied: Float? = null
 

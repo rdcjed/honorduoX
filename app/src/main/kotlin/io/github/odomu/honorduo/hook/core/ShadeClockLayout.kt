@@ -4,7 +4,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.TypedValue
 import io.github.libxposed.api.XposedModule
-import io.github.odomu.honorduo.model.ModuleConfig
 import io.github.odomu.honorduo.model.StatusState
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
@@ -69,7 +68,7 @@ internal object ShadeClockLayout {
     private fun fit(original: Any, merge: Method): Fit? {
         val old = cached
         val date = dateLine
-        if (!ModuleConfig.appearance().shadeSeconds || date.isBlank() || width <= 0) return null
+        if (!ShadeClock.secondsEnabled() || date.isBlank() || width <= 0) return null
         val res = StatusState.appContext()?.resources ?: return null
         val density = res.displayMetrics.density
         if (old != null && original === old.original && date == old.date &&

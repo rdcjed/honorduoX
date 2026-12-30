@@ -94,6 +94,8 @@ import io.github.odomu.honorduo.ui.control.SettingsPart
 import io.github.odomu.honorduo.ui.dialog.ImportConfigDialog
 import io.github.odomu.honorduo.ui.dialog.ColorDialog
 import io.github.odomu.honorduo.ui.dialog.PartSettingsSheet
+import io.github.odomu.honorduo.ui.dialog.SettingsSection
+import io.github.odomu.honorduo.ui.dialog.SettingsSectionDialog
 import io.github.odomu.honorduo.ui.dialog.ReleaseNotesDialog
 import io.github.odomu.honorduo.ui.dialog.ResetColorsDialog
 import io.github.odomu.honorduo.ui.dialog.RestartDialog
@@ -155,6 +157,8 @@ fun SettingsScreen(repository: SettingsStore) {
     var restarting by remember { mutableStateOf(false) }
     var settingsSearch by rememberSaveable { mutableStateOf("") }
     var launcherGridOpen by rememberSaveable { mutableStateOf(false) }
+    var desktopAppearance by rememberSaveable { mutableStateOf<DesktopAppearance?>(null) }
+    var settingsSection by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var importConfigOpen by rememberSaveable { mutableStateOf(false) }
     var activeSettingPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
     var showOutside by rememberSaveable { mutableStateOf(false) }
@@ -229,10 +233,14 @@ fun SettingsScreen(repository: SettingsStore) {
     val backupManager = rememberBackupManager(
         context = context,
         repository = repository,
-        onExportSuccess = { showMessage(msgBackupExportSuccess) },
-        onImportSuccess = { count ->
+        onExportSuccess = { changes ->
+            showMessage(if (changes.isEmpty()) msgBackupExportSuccess else
+                context.getString(R.string.backup_adjusted, msgBackupExportSuccess, changes))
+        },
+        onImportSuccess = { count, changes ->
             settings = repository.read()
-            showMessage(String.format(msgBackupImportSuccess, count))
+            val message = String.format(msgBackupImportSuccess, count)
+            showMessage(if (changes.isEmpty()) message else context.getString(R.string.backup_adjusted, message, changes))
             if (repository.getAppLanguage() != displayedLanguage) activity?.recreate()
         },
         onAuthorSuccess = {
@@ -519,7 +527,9 @@ fun SettingsScreen(repository: SettingsStore) {
                                     query = settingsSearch,
                                     onQueryChange = { settingsSearch = it },
                                     onOpenPart = { part -> activeSettingPart = part },
+                                    onOpenSection = { settingsSection = it },
                                     onOpenLauncherGrid = { launcherGridOpen = true },
+                                    onOpenAppearance = { desktopAppearance = it },
                                     onExportBackup = { backupManager.exportBackup() },
                                     onImportBackup = { importConfigOpen = true },
                                 )
@@ -547,6 +557,10 @@ fun SettingsScreen(repository: SettingsStore) {
             // Must stay inside the Scaffold: MiuixPopupHost reads LocalRootDialogStates,
             // which Scaffold provides. Composed outside this lambda the dialog would
             // register itself on a list nothing ever renders, and silently never appear.
+            settingsSection?.let { section ->
+                SettingsSectionDialog(section, settingsState.value, { block -> update(block) },
+                    onEditColor = { editing = it }, onDismiss = { settingsSection = null })
+            }
             val current = editing
             if (current != null) {
                 ColorDialog(
@@ -624,14 +638,21 @@ fun SettingsScreen(repository: SettingsStore) {
 
             if (launcherGridOpen) {
                 LauncherGridSheet(
-                    repository, serviceState.value, settingsState.value, { block -> update(block) }, smallestWidth,
+                    repository, serviceState.value, settingsState.value, smallestWidth,
+                    onOpenAppearance = { desktopAppearance = it },
                 ) { launcherGridOpen = false }
+            }
+            desktopAppearance?.let { section ->
+                DesktopAppearanceDialog(section, settingsState.value, { block -> update(block) }) {
+                    desktopAppearance = null
+                }
             }
 
             val activePart = activeSettingPart
             if (activePart == SettingsPart.Appearance || activePart == SettingsPart.SmartCapsule) {
                 AppearanceSettingsSheet(
                     part = activePart,
+                    onOpenSection = { settingsSection = it },
                     settings = settingsState.value,
                     onDismiss = { activeSettingPart = null },
                     update = { block -> update(block) },

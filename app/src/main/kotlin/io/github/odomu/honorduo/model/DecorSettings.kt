@@ -92,12 +92,29 @@ internal data class DecorSettings private constructor(private val values: Map<De
             .change(if (board) Decor.BoardTransparency else Decor.WidgetTransparency, transparency)
     }
 
+    // Forward-compatible fields belong to the saved backup only. Never send
+    // them to hooks or reintroduce a migrated option after the user edits it.
+    fun encodeForStorage(previous: String?): String {
+        val known = encode()
+        if (previous.isNullOrEmpty() || previous.length > MAX_LENGTH) return known
+        val extra = previous.split(';').filter { entry ->
+            val key = entry.substringBefore('=')
+            key.isNotEmpty() && key !in keys && key !in legacyKeys &&
+                entry.substringAfter('=', "").toIntOrNull() != null
+        }.joinToString(";")
+        return listOf(known, extra).filter(String::isNotEmpty).joinToString(";")
+    }
+
     companion object {
         const val KEY = "appearance_decor"
+        // Leave room for a full local edit alongside a future version's options.
+        const val MAX_EXTRA_LENGTH = 2048
+        const val MAX_LENGTH = 2048 + 1 + MAX_EXTRA_LENGTH
+        val legacyKeys = setOf("speedBold", "panelTopTransparency")
         val Default = DecorSettings(emptyMap())
         private val keys = Decor.entries.associateBy { it.key }
         fun read(raw: String?): DecorSettings {
-            if (raw.isNullOrEmpty() || raw.length > 2048) return Default
+            if (raw.isNullOrEmpty() || raw.length > MAX_LENGTH) return Default
             val result = mutableMapOf<Decor, Int>()
             var legacyTop = 0
             for (part in raw.split(';')) {

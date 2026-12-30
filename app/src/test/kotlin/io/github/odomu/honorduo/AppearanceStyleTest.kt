@@ -2,12 +2,15 @@ package io.github.odomu.honorduo
 
 import android.app.Application
 import android.graphics.Color
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.ScaleDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.LayerDrawable
 import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.view.View
+import android.view.Gravity
 import android.widget.ImageView
 import io.github.odomu.honorduo.hook.core.PanelGrid
 import io.github.odomu.honorduo.hook.core.PanelBackgrounds
@@ -32,6 +35,115 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class AppearanceStyleTest {
+    private class TileGridItemContainer : FrameLayout(RuntimeEnvironment.getApplication())
+
+    @Test fun pressLightUsesPanelCornersOnlyWithinTheGrid() {
+        val slider = View(RuntimeEnvironment.getApplication())
+        slider.layout(0, 0, 40, 120)
+        assertNull(PanelSliderGlass.lightRadius(slider, 0))
+        val grid = TileGridItemContainer()
+        grid.addView(slider)
+        assertNull(PanelSliderGlass.lightRadius(slider, null))
+        assertEquals(0f, PanelSliderGlass.lightRadius(slider, 0))
+        assertEquals(2f * slider.resources.displayMetrics.density, PanelSliderGlass.lightRadius(slider, 2))
+        assertEquals(20f, PanelSliderGlass.lightRadius(slider, 100))
+        grid.removeView(slider)
+        assertNull(PanelSliderGlass.lightRadius(slider, 10))
+    }
+
+    private class Shadow : ColorDrawable() {
+        @JvmField var mCornerRadius = 32f
+    }
+
+    private class ShadowView : View(RuntimeEnvironment.getApplication()) {
+        init { background = Shadow() }
+        fun setCornerRadius(px: Float) { (background as Shadow).mCornerRadius = px }
+    }
+
+    @Test fun dragShadowRestoresTheLatestThemeAndLeavesNativeChangesAlone() {
+        val view = ShadowView()
+        PanelSliderGlass.updateShadow(view, 0f)
+        view.background = Shadow().apply { mCornerRadius = 48f }
+        PanelSliderGlass.updateShadow(view, 0f)
+        PanelSliderGlass.updateShadow(view, null)
+        assertEquals(48f, (view.background as Shadow).mCornerRadius)
+        PanelSliderGlass.updateShadow(view, 0f)
+        view.setCornerRadius(36f)
+        PanelSliderGlass.updateShadow(view, null)
+        assertEquals(36f, (view.background as Shadow).mCornerRadius)
+    }
+
+    @Test fun layeredPanelKeepsIndividualOpacitiesAndRestoresEachChild() {
+        fun layer(opacity: Int) = GradientDrawable().apply {
+            setColor(Color.BLACK)
+            alpha = opacity
+            cornerRadius = 18f
+        }
+        val bg = LayerDrawable(arrayOf(layer(230), layer(120)))
+        val state = PanelBackgrounds()
+        fun alphas() = (0..1).map { bg.getDrawable(it).alpha }
+        repeat(3) { state.update(50, 0) { fill(bg) } }
+        assertEquals(listOf(115, 60), alphas())
+        state.clear()
+        assertEquals(listOf(230, 120), alphas())
+        assertEquals(18f, (bg.getDrawable(0) as GradientDrawable).cornerRadius, 0f)
+    }
+
+    @Test fun translucentColorRestoresAcrossRepeatedCycles() {
+        val bg = ColorDrawable(0x80ffffff.toInt())
+        val layers = PanelBackgrounds()
+        repeat(4) {
+            layers.update(50, 0) { fill(bg) }
+            assertEquals(64, bg.alpha)
+            layers.update(100, 0) { fill(bg) }
+            assertEquals(0, bg.alpha)
+            layers.clear()
+            assertEquals(128, bg.alpha)
+        }
+    }
+
+    @Test fun fillRestoresLowAlphaForSolidAndGradientColors() {
+        val layers = PanelBackgrounds()
+        val color = ColorDrawable(Color.BLACK).apply { alpha = 77 }
+        val original = color.alpha
+        val gradient = GradientDrawable().apply { alpha = 77 }
+        repeat(3) {
+            layers.update(50, 0) { fill(color); fill(gradient) }
+            layers.clear()
+            assertEquals(original, color.alpha)
+            assertEquals(77, gradient.alpha)
+        }
+    }
+
+    @Test fun reusedPanelFollowsDensityChangesWithoutLosingItsNativeCorners() {
+        val view = View(RuntimeEnvironment.getApplication())
+        val bg = GradientDrawable().apply { cornerRadius = 17f }
+        view.background = bg
+        val metrics = view.resources.displayMetrics
+        val old = metrics.density
+        try {
+            SurfaceStyle.updatePanel(view, 20, 0)
+            metrics.density = old + 1f
+            SurfaceStyle.refreshPanel(view)
+            assertEquals(20f * (old + 1f), bg.cornerRadius)
+        } finally {
+            metrics.density = old
+            SurfaceStyle.update(view, false, 0, 0)
+        }
+        assertEquals(17f, bg.cornerRadius)
+    }
+
+    @Test fun brightnessDragShadowRestoresNativeRadiusAfterDisablingStyle() {
+        val shadow = ShadowView()
+        val background = shadow.background as Shadow
+        PanelSliderGlass.updateShadow(shadow, 0f)
+        assertEquals(0f, background.mCornerRadius)
+        PanelSliderGlass.updateShadow(shadow, 18f)
+        assertEquals(18f, background.mCornerRadius)
+        PanelSliderGlass.updateShadow(shadow, null)
+        assertEquals(32f, background.mCornerRadius)
+    }
+
     private class AnimationImage : ImageView(RuntimeEnvironment.getApplication()) {
         @JvmField var mResRadius = 12
         @JvmField var mRadius = 42f
@@ -82,6 +194,36 @@ class AppearanceStyleTest {
         assertEquals(1f, icon.transitionAlpha, 0f)
         FolderSurfaces.applyCard(view, layers, DecorSettings.Default)
         assertEquals(255, second.alpha)
+    }
+
+    @Test fun staticCardUsesFolderRadiusEvenAtZeroTransparencyAndRestoresIt() {
+        val workspace = object : FrameLayout(RuntimeEnvironment.getApplication()) {
+            var attached = true
+            override fun isAttachedToWindow() = attached
+        }
+        val shape = GradientDrawable().apply { cornerRadius = 26f }
+        workspace.background = shape
+        val layers = PanelBackgrounds()
+        val corners = FolderSurfaces.CardCorners()
+        val calc = Any()
+        corners.bind(calc, workspace)
+        val enabled = DecorSettings.Default.change(Decor.FolderSurface, 1)
+            .change(Decor.FolderTransparency, 0)
+        for (dp in listOf(0, 18, 48, 0)) {
+            val d = enabled.change(Decor.FolderRadius, dp)
+            FolderSurfaces.applyCard(workspace, layers, d)
+            val px = dp * workspace.resources.displayMetrics.density
+            assertEquals(px, shape.cornerRadius, .001f)
+            assertEquals(px, corners.radius(calc, d)!!, .001f)
+            assertNull(corners.radius(Any(), d))
+            assertEquals(255, shape.alpha)
+            assertFalse(workspace.clipToOutline)
+        }
+        FolderSurfaces.applyCard(workspace, layers, DecorSettings.Default)
+        assertNull(corners.radius(calc, DecorSettings.Default))
+        assertEquals(26f, shape.cornerRadius, .001f)
+        workspace.attached = false
+        assertNull(corners.radius(calc, enabled))
     }
 
     @Test fun editorMapsVisibleSlotsBackToOriginalRowsAcrossFold() {
@@ -247,6 +389,44 @@ class AppearanceStyleTest {
         assertEquals(1f, image.transitionAlpha, 0f)
     }
 
+    @Test fun sliderFillFollowsTrackClipAtLowAndFullLevelsAndRestores() {
+        val slider = object : PanelSlider() {}.apply { layout(0, 0, 60, 160); clipToOutline = false }
+        val native = slider.outlineProvider
+        val base = GradientDrawable().apply { cornerRadius = 21f }
+        val color = GradientDrawable().apply { cornerRadius = 17f }
+        val fill = ScaleDrawable(color, Gravity.BOTTOM, -1f, 1f)
+        val secondary = GradientDrawable().apply { cornerRadius = 14f }
+        slider.progressDrawable = LayerDrawable(arrayOf(base,
+            ClipDrawable(secondary, Gravity.BOTTOM, ClipDrawable.VERTICAL), fill)).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.secondaryProgress)
+            setId(2, android.R.id.progress)
+        }
+        val layers = PanelBackgrounds()
+        for (dp in listOf(0, 48, 8, 0)) {
+            for (level in listOf(0, 4, 60, 100)) {
+                slider.progress = level
+                val before = fill.level
+                layers.update(100, dp) { slider(slider) }
+                assertEquals(before, fill.level)
+                assertEquals(level, slider.progress)
+                assertEquals(0, base.alpha)
+                assertEquals(255, color.alpha)
+                assertEquals(0f, color.cornerRadius, 0f)
+                assertEquals(0f, secondary.cornerRadius, 0f)
+                assertTrue(slider.clipToOutline)
+                assertEquals(minOf(30, Math.round(dp * slider.resources.displayMetrics.density)), slider.mOriRadius)
+            }
+        }
+        layers.clear()
+        assertFalse(slider.clipToOutline)
+        assertSame(native, slider.outlineProvider)
+        assertEquals(21f, base.cornerRadius, 0f)
+        assertEquals(255, base.alpha)
+        assertEquals(17f, color.cornerRadius, 0f)
+        assertEquals(14f, secondary.cornerRadius, 0f)
+    }
+
     @Test fun headerFallbackUsesZeroCornerAndRestoresNativeShape() {
         val header = FrameLayout(RuntimeEnvironment.getApplication())
         val bg = GradientDrawable().apply { cornerRadius = 28f }
@@ -403,6 +583,50 @@ class AppearanceStyleTest {
         assertNull(view.outlineProvider)
         assertFalse(view.clipToOutline)
         assertEquals(.8f, view.transitionAlpha, .001f)
+    }
+
+    @Test fun mobileDataRefreshReplacesActiveFillAndClipWithoutLosingSquareCorners() {
+        val icon = ImageView(RuntimeEnvironment.getApplication()).apply {
+            transitionAlpha = .8f
+            alpha = .55f
+        }
+        val layers = PanelBackgrounds()
+        val old = GradientDrawable().apply { cornerRadius = 18f }
+        icon.setImageDrawable(old)
+        layers.update(80, 0) { layer(icon) }
+        repeat(5) {
+            val fill = GradientDrawable().apply { cornerRadius = 26f; setColor(Color.GREEN) }
+            icon.setImageDrawable(fill)
+            icon.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            icon.clipToOutline = true
+            SurfaceStyle.refreshPanel(icon)
+            assertEquals(0f, fill.cornerRadius, 0f)
+            assertEquals(Color.GREEN, fill.color?.defaultColor)
+            assertEquals(.16f, icon.transitionAlpha, .001f)
+            assertEquals(.55f, icon.alpha, .001f)
+            assertTrue(SurfaceStyle.current(icon))
+        }
+        assertEquals(18f, old.cornerRadius, 0f)
+        val last = icon.drawable as GradientDrawable
+        layers.update(80, 12) { layer(icon) }
+        last.cornerRadius = 33f
+        SurfaceStyle.refreshPanel(icon)
+        assertEquals(12 * icon.resources.displayMetrics.density, last.cornerRadius, .001f)
+        layers.clear()
+        SurfaceStyle.refreshPanel(icon)
+        assertEquals(33f, last.cornerRadius, 0f)
+        assertEquals(.8f, icon.transitionAlpha, .001f)
+        assertSame(android.view.ViewOutlineProvider.BACKGROUND, icon.outlineProvider)
+    }
+
+    @Test fun releaseDoesNotOverwriteARepaintedSystemFill() {
+        val icon = ImageView(RuntimeEnvironment.getApplication())
+        val fill = GradientDrawable().apply { cornerRadius = 26f }
+        icon.setImageDrawable(fill)
+        SurfaceStyle.updatePanel(icon, 0, 80)
+        fill.cornerRadius = 42f
+        SurfaceStyle.update(icon, false, 0, 0)
+        assertEquals(42f, fill.cornerRadius, 0f)
     }
 
     private fun tiles(size: Int, rtl: Boolean = false) = List(size) { i ->

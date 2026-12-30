@@ -243,6 +243,10 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             if (values[Decor.WidgetBackground] > 1) WidgetColor(Decor.WidgetEnd, R.string.widget_card_end)
         }
         Note(R.string.widget_card_note)
+    }
+
+    @Composable
+    fun BoardCardStyle() {
         Toggle(Decor.BoardRadiusEnabled, R.string.board_card_radius)
         if (values.on(Decor.BoardRadiusEnabled)) DependentSettings {
             Slider(Decor.BoardRadius, R.string.decor_radius)
@@ -351,7 +355,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     }
 
     @Composable
-    fun PanelStyle() {
+    fun PanelBackground() {
         Choice(Decor.PanelBackdrop, R.string.panel_backdrop, R.string.dock_grid_default,
             R.string.duo_dock_solid, R.string.bar_fade, R.string.panel_gradient)
         val mode = values[Decor.PanelBackdrop]
@@ -360,9 +364,17 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             if (mode == 3) PanelColor(Decor.PanelEnd, R.string.panel_end)
             Slider(Decor.PanelOpacity, R.string.bar_fill_opacity, "%")
         }
+    }
+
+    @Composable
+    fun PanelColumns() {
         Choice(Decor.PanelColumns, R.string.panel_columns, R.string.dock_grid_default,
             R.string.panel_four, R.string.panel_five, R.string.panel_six)
         Note(R.string.panel_columns_note)
+    }
+
+    @Composable
+    fun PanelSurface() {
         Toggle(Decor.PanelSurface, R.string.panel_surface, R.string.panel_surface_note)
         if (values.on(Decor.PanelSurface)) DependentSettings {
             Slider(Decor.PanelTransparency, R.string.panel_transparency, "%")
@@ -393,30 +405,27 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     }
 
     @Composable
-    fun Battery() {
-        CollapsibleControls(R.string.decor_bar, statusSummary(Decor.Bar)) {
-            Toggle(Decor.Bar, R.string.decor_bar_enable, R.string.decor_bar_detail)
-            if (values.on(Decor.Bar)) DependentSettings {
-                Slider(Decor.Thickness, R.string.decor_thickness, "px")
-                Slider(Decor.Opacity, R.string.decor_opacity, "%")
-                Choice(Decor.Bottom, R.string.decor_position, R.string.decor_top, R.string.decor_bottom)
-                Choice(Decor.Direction, R.string.decor_direction, R.string.decor_ltr, R.string.decor_rtl, R.string.decor_middle)
-                Color(Decor.BarColor, R.string.decor_bar_color)
-                Toggle(Decor.ChargingOnly, R.string.decor_only)
-            }
-        }
-        CollapsibleControls(R.string.decor_charge, statusSummary(Decor.ChargeColors)) {
-            Toggle(Decor.ChargeColors, R.string.decor_charge_enable, R.string.decor_charge_detail)
-            if (values.on(Decor.ChargeColors)) DependentSettings {
-                Color(Decor.Normal, R.string.decor_normal)
-                Color(Decor.Fast, R.string.decor_fast)
-                Color(Decor.Super, R.string.decor_super)
-                Color(Decor.Ultra, R.string.decor_ultra)
-                Color(Decor.Bypass, R.string.decor_bypass)
-            }
+    fun BatteryBar() {
+        Toggle(Decor.Bar, R.string.decor_bar_enable, R.string.decor_bar_detail)
+        if (values.on(Decor.Bar)) DependentSettings {
+            Slider(Decor.Thickness, R.string.decor_thickness, "px")
+            Slider(Decor.Opacity, R.string.decor_opacity, "%")
+            Choice(Decor.Bottom, R.string.decor_position, R.string.decor_top, R.string.decor_bottom)
+            Choice(Decor.Direction, R.string.decor_direction, R.string.decor_ltr, R.string.decor_rtl, R.string.decor_middle)
+            Color(Decor.BarColor, R.string.decor_bar_color)
+            Toggle(Decor.ChargingOnly, R.string.decor_only)
         }
     }
 
-    private fun statusSummary(key: Decor) =
-        if (values.on(key)) R.string.settings_section_on else R.string.settings_section_off
+    @Composable
+    fun ChargeColors() {
+        Toggle(Decor.ChargeColors, R.string.decor_charge_enable, R.string.decor_charge_detail)
+        if (values.on(Decor.ChargeColors)) DependentSettings {
+            Color(Decor.Normal, R.string.decor_normal)
+            Color(Decor.Fast, R.string.decor_fast)
+            Color(Decor.Super, R.string.decor_super)
+            Color(Decor.Ultra, R.string.decor_ultra)
+            Color(Decor.Bypass, R.string.decor_bypass)
+        }
+    }
 }

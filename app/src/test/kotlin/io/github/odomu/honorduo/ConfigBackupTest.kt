@@ -62,6 +62,30 @@ class ConfigBackupTest {
     }
 
     @Test
+    fun restoresSquareControlCardsIndependentlyOfNotificationCorners() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        store.setDecor(Decor.PanelSurface, 1)
+        store.setDecor(Decor.PanelRadius, 0)
+        store.setDecor(Decor.PanelTransparency, 80)
+        store.setDecor(Decor.ShadeCardStyle, 1)
+        store.setDecor(Decor.ShadeCardRadius, 16)
+        val backup = ConfigBackupManager.exportToJson(context)
+        assertTrue(backup.contains("panelRadius=0"))
+        store.setDecor(Decor.PanelSurface, 0)
+        store.setDecor(Decor.PanelRadius, 48)
+        store.setDecor(Decor.PanelTransparency, 0)
+        store.setDecor(Decor.ShadeCardRadius, 0)
+        restore(context, backup)
+        val restored = ModuleSettings.fromBundle(store.read().toBundle()).decor
+        assertTrue(restored.on(Decor.PanelSurface))
+        assertEquals(0, restored[Decor.PanelRadius])
+        assertEquals(80, restored[Decor.PanelTransparency])
+        assertTrue(restored.on(Decor.ShadeCardStyle))
+        assertEquals(16, restored[Decor.ShadeCardRadius])
+    }
+
+    @Test
     fun olderBackupsClearNewAppearanceOptions() {
         val context = RuntimeEnvironment.getApplication()
         val store = SettingsStore(context)
@@ -441,6 +465,167 @@ class ConfigBackupTest {
         assertEquals(before, prefs.all)
         assertEquals(1, org.json.JSONObject(recovery.readText()).getJSONObject("preferences")
             .getInt(Prefs.KEY_APP_LANGUAGE))
+    }
+
+    @Test fun resaveKeepsFutureFieldsWithoutReactivatingLegacyOptions() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        val raw = "futureKey=1;panelSurface=1;speedBold=1;panelTopTransparency=70;more=-4"
+        restore(context, """{"preferences":{"appearance_decor":"$raw"}}""")
+        store.setDecor(Decor.PanelRadius, 0)
+        store.setDecor(Decor.SpeedWeight, 400)
+        store.setDecor(Decor.PanelSurface, 0)
+        store.setWidgetColor(Decor.WidgetStart, 0x13579B, 61)
+        store.setWidgetColor(Decor.BoardEnd, 0x2468AC, 72)
+        val exported = ConfigBackupManager.exportToJson(context)
+        assertTrue(exported.contains("futureKey=1"))
+        assertTrue(exported.contains("more=-4"))
+        assertFalse(exported.contains("speedBold="))
+        assertFalse(exported.contains("panelTopTransparency="))
+        restore(context, exported)
+        assertEquals(0, store.read().decor[Decor.PanelRadius])
+        assertEquals(400, store.read().decor[Decor.SpeedWeight])
+        assertEquals(0x13579B, store.read().decor[Decor.WidgetStart])
+        assertEquals(72, store.read().decor[Decor.BoardTransparency])
+        assertFalse(store.read().decor.on(Decor.PanelSurface))
+    }
+
+    @Test fun duplicateAppearanceKeysDoNotReplaceCurrentOrRecoverySettings() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SettingsStore(context)
+        store.setDecor(Decor.PanelRadius, 13)
+        restore(context, """{"preferences":{"appearance_decor":"panelRadius=8"}}""")
+        for (key in listOf("panelRadius", "futureKey", "speedBold")) {
+            val raw = "$key=1;$key=0"
+            val failure = runCatching { restore(context, """{"preferences":{"appearance_decor":"$raw"}}""") }
+            assertTrue(failure.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(8, store.read().decor[Decor.PanelRadius])
+        }
+        ConfigBackupManager.restorePrevious(context, store)
+        assertEquals(13, store.read().decor[Decor.PanelRadius])
+    }
+
+    @Test fun exportedStaleValuesAreRepairedWithoutEditingTheSource() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt("status_icon_scale", 121).putString("launcher_workspace_grid", "5x5")
+            .putBoolean("shade_seconds", true).putInt("smallest_display_width", 319).commit()
+        val before = prefs.all
+        val changes = linkedSetOf<String>()
+        val saved = ConfigBackupManager.exportToJson(context, changes)
+        assertEquals(before, prefs.all)
+        assertEquals(setOf("status_icon_scale", "launcher_workspace_grid", "smallest_display_width"), changes)
+        prefs.edit().clear().putString("launcher_workspace_grid", "5x7")
+            .putInt("smallest_display_width", 420).commit()
+        assertEquals(2, restore(context, saved))
+        assertEquals(120, prefs.getInt("status_icon_scale", 0))
+        assertEquals("5x7", prefs.getString("launcher_workspace_grid", null))
+        assertEquals(420, prefs.getInt("smallest_display_width", 0))
+        assertTrue(prefs.getBoolean("shade_seconds", false))
+        ConfigBackupManager.restorePrevious(context, SettingsStore(context))
+        assertFalse(prefs.contains("shade_seconds"))
+        assertEquals("5x7", prefs.getString("launcher_workspace_grid", null))
+    }
+
+    @Test fun existingFullBackupAcceptsOldScaleAndSkipsInvalidGrid() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        val root = org.json.JSONObject(ConfigBackupManager.exportToJson(context))
+        root.getJSONObject("preferences").put("status_icon_scale", 37)
+            .put("launcher_folder_grid", "2x3").put("shade_seconds", true)
+        prefs.edit().putString("launcher_folder_grid", "4x6").commit()
+        restore(context, root.toString())
+        assertEquals(50, prefs.getInt("status_icon_scale", 0))
+        assertEquals("4x6", prefs.getString("launcher_folder_grid", null))
+        assertTrue(prefs.getBoolean("shade_seconds", false))
+    }
+
+    @Test fun unknownOnlySnapshotRoundTripsWithoutResettingUserSettings() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().putBoolean("legacy_unread_value", true).commit()
+        val saved = ConfigBackupManager.exportToJson(context)
+        assertEquals(1, restore(context, saved))
+        prefs.edit().clear().putBoolean(Prefs.KEY_ENABLED, false).commit()
+        restore(context, saved)
+        assertTrue(prefs.getBoolean("legacy_unread_value", false))
+        assertFalse(prefs.getBoolean(Prefs.KEY_ENABLED, true))
+    }
+
+    @Test fun oneObsoleteAppearanceValueDoesNotDiscardOtherOptionsOrAllowDuplicates() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(DecorSettings.KEY, "boardRadius=90;widgetRadius=0;future=19").commit()
+        val changes = linkedSetOf<String>()
+        val json = ConfigBackupManager.exportToJson(context, changes)
+        assertTrue("boardRadius" in changes)
+        restore(context, json)
+        assertEquals("widgetRadius=0;future=19", prefs.getString(DecorSettings.KEY, null))
+        val bad = org.json.JSONObject(json)
+        bad.getJSONObject("preferences").put(DecorSettings.KEY, "boardRadius=90;boardRadius=14")
+        val failure = runCatching { restore(context, bad.toString()) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException && failure.message.orEmpty().contains("boardRadius"))
+        assertEquals("widgetRadius=0;future=19", prefs.getString(DecorSettings.KEY, null))
+    }
+
+    @Test fun badTypeNamesTheKeyBeforeAnExportOrRestoreCanWrite() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        val clean = org.json.JSONObject(ConfigBackupManager.exportToJson(context))
+        clean.getJSONObject("preferences").put("enabled", "false")
+        val error = runCatching { restore(context, clean.toString()) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException && error.message.orEmpty().contains("enabled"))
+        prefs.edit().putString("enabled", "false").commit()
+        val exportError = runCatching { ConfigBackupManager.exportToJson(context) }.exceptionOrNull()
+        assertTrue(exportError is IllegalArgumentException && exportError.message.orEmpty().contains("enabled"))
+    }
+
+    @Test fun failedSecondImportPreservesThePreviousUndoPoint() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        val store = SettingsStore(context)
+        prefs.edit().clear().putInt(Prefs.KEY_STATUS_ICON_SCALE, 78).commit()
+        restore(context, """{"preferences":{"status_icon_scale":95}}""")
+        val file = File(context.noBackupFilesDir, ConfigBackupManager.RECOVERY_FILE)
+        val undo = file.readText()
+        val failure = runCatching {
+            ConfigBackupManager.applyAuthorConfig(context, store) { error("offline") }
+        }
+        assertEquals("offline", failure.exceptionOrNull()?.message)
+        assertEquals(95, prefs.getInt(Prefs.KEY_STATUS_ICON_SCALE, 0))
+        assertEquals(undo, file.readText())
+        ConfigBackupManager.restorePrevious(context, store)
+        assertEquals(78, prefs.getInt(Prefs.KEY_STATUS_ICON_SCALE, 0))
+    }
+
+    @Test fun undoRestoresTheExactLocalSnapshotIncludingLegacyAndRepeatedOptions() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        for (raw in listOf(null, "boardRadius=21;boardRadius=17")) {
+            prefs.edit().clear().putBoolean("legacy_unread_value", true).putString(DecorSettings.KEY, raw).commit()
+            val before = prefs.all
+            restore(context, """{"preferences":{"status_icon_scale":95}}""")
+            ConfigBackupManager.restorePrevious(context, SettingsStore(context))
+            assertEquals(before, prefs.all)
+        }
+    }
+
+    @Test fun duplicateJsonKeysAreRejectedBeforeWriting() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(Prefs.KEY_STATUS_ICON_SCALE, 78).commit()
+        val file = File(context.noBackupFilesDir, ConfigBackupManager.RECOVERY_FILE)
+        file.writeText("previous")
+        for (json in listOf(
+            """{"preferences":{"status_icon_scale":81,"status_icon_scale":95}}""",
+            """{"preferences":{"status_icon_scale":81,"status_icon_scal\u0065":95}}""",
+            """{"preferences":{},"preferences":{"status_icon_scale":95}}""",
+            """{"preferences":{"status_icon_scale":95,"a":1},"types":{"a":"long","a":"float"}}""",
+        )) {
+            assertTrue(runCatching { restore(context, json) }.isFailure)
+            assertEquals(78, prefs.getInt(Prefs.KEY_STATUS_ICON_SCALE, 0))
+            assertEquals("previous", file.readText())
+        }
     }
 
     private fun restore(context: Context, json: String): Int {

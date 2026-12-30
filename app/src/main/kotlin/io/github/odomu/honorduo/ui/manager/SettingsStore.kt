@@ -847,12 +847,14 @@ class SettingsStore(val context: Context) {
     fun setFontPath(value: String) = writeString(Prefs.KEY_FONT_PATH, value)
 
     internal fun setDecor(key: Decor, value: Int) {
-        val current = DecorSettings.read(preferences().getString(DecorSettings.KEY, null))
-        writeString(DecorSettings.KEY, current.change(key, value).encode())
+        val previous = preferences().getString(DecorSettings.KEY, null)
+        val next = DecorSettings.read(previous).change(key, value)
+        writeString(DecorSettings.KEY, next.encodeForStorage(previous))
     }
     internal fun setWidgetColor(key: Decor, rgb: Int, transparency: Int?) {
-        val current = DecorSettings.read(preferences().getString(DecorSettings.KEY, null))
-        writeString(DecorSettings.KEY, current.cardColor(key, rgb, transparency).encode())
+        val previous = preferences().getString(DecorSettings.KEY, null)
+        val next = DecorSettings.read(previous).cardColor(key, rgb, transparency)
+        writeString(DecorSettings.KEY, next.encodeForStorage(previous))
     }
     fun setDebugLog(value: Boolean) = writeBoolean(Prefs.KEY_DEBUG_LOG, value)
     fun getDebugLog(): Boolean =

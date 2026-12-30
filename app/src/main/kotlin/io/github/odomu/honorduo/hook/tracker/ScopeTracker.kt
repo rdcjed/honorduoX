@@ -48,7 +48,9 @@ internal object ScopeTracker {
     private var keyguardActive = false
 
     private var keyguardWatched = false
-    private var panelOverKeyguard = false
+    @Volatile private var panelOverKeyguard = false
+
+    fun allowsPanel(scope: Int, panel: Int): Boolean = panelExclusions(scope) and panel == 0
 
     /** The lockscreen callback can lag behind a pull-down. Keep its panel origin through a swipe. */
     fun panelExclusions(scope: Int): Int =

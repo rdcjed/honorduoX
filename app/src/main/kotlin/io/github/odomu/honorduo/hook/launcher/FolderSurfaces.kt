@@ -9,6 +9,7 @@ import io.github.odomu.honorduo.hook.core.SurfaceStyle
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.LauncherGridSettings
+import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.WeakHashMap
@@ -49,8 +50,52 @@ internal object FolderSurfaces {
     // The large folder's workspace contains the live app icons. Only its drawable
     // may be faded, never the workspace itself.
     internal fun applyCard(bg: View, layers: PanelBackgrounds, d: DecorSettings) {
-        layers.update(if (d.on(Decor.FolderSurface)) d[Decor.FolderTransparency] else 0) {
-            fill(bg.background)
+        if (!d.on(Decor.FolderSurface)) return layers.clear()
+        layers.update(d[Decor.FolderTransparency], d[Decor.FolderRadius]) {
+            fill(bg.background, bg.resources.displayMetrics.density)
+        }
+    }
+
+    // MagicOS clips static wallpaper bitmaps inside Drawable.draw(), before
+    // the workspace can clip them. A parent outline cannot undo that clip.
+    internal class CardCorners {
+        private val owners = WeakHashMap<Any, WeakReference<View>>()
+
+        fun bind(calculator: Any, workspace: View) {
+            owners[calculator] = WeakReference(workspace)
+        }
+
+        fun radius(calculator: Any, d: DecorSettings): Float? {
+            if (!d.on(Decor.FolderSurface)) return null
+            val owner = owners[calculator]?.get() ?: return null
+            if (!owner.isAttachedToWindow) return null
+            return d[Decor.FolderRadius] * owner.resources.displayMetrics.density
+        }
+    }
+
+    private fun installCardCorners(module: XposedModule, loader: ClassLoader, workspace: Class<*>) {
+        val getter = Refl.method(workspace, "getCalculator") ?: return
+        val radius = Refl.method(getter.returnType, "getBgCornerRadius")
+            ?.takeIf { it.returnType == Float::class.javaPrimitiveType } ?: return
+        val corners = CardCorners()
+        for (method in listOfNotNull(Refl.method(workspace, "onAttachedToWindow"),
+            Refl.method(workspace, "setCalculator", getter.returnType))) {
+            module.launcherHook(method).setId("honorduox-card-corners-${method.name}").intercept { chain ->
+                val result = chain.proceed()
+                val owner = chain.thisObject as? View ?: return@intercept result
+                Refl.invoke(getter, owner)?.let { corners.bind(it, owner) }
+                result
+            }
+        }
+        // Both the static bitmap and the hover mask inline this trivial getter.
+        for (suffix in listOf("\$1", "\$2")) {
+            val drawable = Refl.cls(workspace.name + suffix, loader) ?: continue
+            val draw = Refl.method(drawable, "draw", android.graphics.Canvas::class.java) ?: continue
+            runCatching { module.deoptimize(draw) }
+        }
+        module.launcherHook(radius).setId("honorduox-card-static-radius").intercept { chain ->
+            val calculator = chain.thisObject ?: return@intercept chain.proceed()
+            corners.radius(calculator, style) ?: chain.proceed()
         }
     }
 
@@ -123,6 +168,7 @@ internal object FolderSurfaces {
             }
         }
         val workspace = Refl.cls("$pkg.cardstyle.cardfolder.CardFolderWorkspace", loader)
+        if (workspace != null) runCatching { installCardCorners(module, loader, workspace) }
         if (workspace != null) for (name in listOf("onAttachedToWindow", "replaceBackground", "setStaticBackground")) {
             val method = Refl.methodNamed(workspace, name, if (name == "onAttachedToWindow") 0 else 1)
                 ?.takeIf { it.declaringClass == workspace } ?: continue
