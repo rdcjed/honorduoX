@@ -23,6 +23,58 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], manifest = Config.NONE)
 class WidgetCardAppearanceTest {
+    @Test fun desktopGroupsStartOffAndInheritOnlyPreviouslyActiveCustomizations() {
+        val inactive = DecorSettings.read("iconRadiusPct=35;widgetRadius=0;boardTransparency=80;folderRadius=0")
+        for (key in listOf(Decor.DesktopIconsEnabled, Decor.FolderSurface, Decor.WidgetEnabled, Decor.BoardEnabled)) {
+            assertFalse(DecorSettings.Default.on(key))
+            assertFalse(inactive.on(key))
+            assertTrue(DecorSettings.read(inactive.change(key, 1).encode()).on(key))
+        }
+        for (raw in listOf("folderIcons=60", "deskRound=0", "deskGap=-1", "deskHide=1", "deskWeight=500", "deskText=80")) {
+            assertTrue(raw, DecorSettings.read(raw).on(Decor.DesktopIconsEnabled))
+        }
+        assertTrue(DecorSettings.read("widgetBackground=3").on(Decor.WidgetEnabled))
+        assertTrue(DecorSettings.read("boardTransparencyEnabled=1").on(Decor.BoardEnabled))
+    }
+
+    @Test fun resettingLastLegacyValueKeepsItsGroupOpenUntilExplicitlyDisabled() {
+        val original = DecorSettings.read("deskIcon=60;boardBackground=3;widgetRadiusEnabled=1")
+        val reset = original.edit(Decor.DesktopIconSize, 100).edit(Decor.BoardBackground, 0)
+            .edit(Decor.WidgetRadiusEnabled, 0)
+        for (key in listOf(Decor.DesktopIconsEnabled, Decor.WidgetEnabled, Decor.BoardEnabled)) {
+            assertTrue(DecorSettings.read(reset.encode()).on(key))
+            assertFalse(reset.edit(key, 0).on(key))
+        }
+    }
+
+    @Test fun disablingGlobalIconsRestoresSystemStyleWithoutChangingFolderBackground() {
+        val original = DecorSettings.read("deskIcon=60;iconCorners=1;deskText=75;folderSurface=1;folderRadius=0")
+        val off = DecorSettings.read(original.change(Decor.DesktopIconsEnabled, 0).encode())
+        assertEquals(DecorSettings.Default, off.desktopIconStyle)
+        assertTrue(off.on(Decor.FolderSurface))
+        assertEquals(0, off[Decor.FolderRadius])
+        val icons = off.change(Decor.FolderSurface, 0).change(Decor.DesktopIconsEnabled, 1).desktopIconStyle
+        assertEquals(60, icons[Decor.DesktopIconSize])
+        assertEquals(0, icons.iconRadiusPercent)
+        assertEquals(75, icons[Decor.DesktopLabelSize])
+        assertFalse(icons.on(Decor.FolderSurface))
+        assertEquals(0, icons.change(Decor.FolderSurface, 1)[Decor.FolderRadius])
+    }
+
+    @Test fun widgetAndBoardSwitchesAreIndependentAndPersistInLiveSnapshots() {
+        val original = DecorSettings.read("widgetRadiusEnabled=1;widgetRadius=0;widgetBackground=2;" +
+            "boardBackground=3;boardTransparencyEnabled=1;boardTransparency=70")
+        val widgetOff = DecorSettings.read(original.change(Decor.WidgetEnabled, 0).encode())
+        assertEquals(WidgetCardAppearance(), WidgetCardAppearance.of(widgetOff))
+        assertTrue(BoardCardHook.appearance(true, widgetOff).active)
+        val boardOff = widgetOff.change(Decor.WidgetEnabled, 1).change(Decor.BoardEnabled, 0)
+        assertEquals(WidgetCardAppearance.of(original), WidgetCardAppearance.of(boardOff))
+        val snapshot = DecorSettings.read(boardOff.boardSnapshot())
+        assertEquals(WidgetCardAppearance(), BoardCardHook.appearance(true, snapshot))
+        assertEquals(BoardCardHook.appearance(true, original),
+            BoardCardHook.appearance(true, snapshot.change(Decor.BoardEnabled, 1)))
+    }
+
     @Test fun boardPaletteSnapshotAndBackupNeverChangeDesktopColors() {
         val original = DecorSettings.read("widgetTransparencyEnabled=1;widgetTransparency=59;widgetStart=21414;widgetBackground=1")
         val updated = original.change(Decor.BoardBackground, 4)

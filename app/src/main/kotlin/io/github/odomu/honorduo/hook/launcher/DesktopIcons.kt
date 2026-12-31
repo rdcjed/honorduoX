@@ -4,15 +4,18 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
+import android.view.View
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.FolderGridSizing
 import io.github.odomu.honorduo.model.LauncherGridSettings
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
@@ -20,13 +23,18 @@ import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Only the launcher's own desktop shortcuts. Never change database rows or cell hit targets. */
+/** Size and corners are global. Only workspace shortcuts get label changes. */
 internal object DesktopIcons {
-    private val keys = listOf(Decor.DesktopIconSize, Decor.DesktopIconRadius, Decor.DesktopLabelSize,
+    private val keys = listOf(Decor.DesktopIconSize, Decor.DesktopLabelSize,
         Decor.DesktopLabelWeight, Decor.DesktopHideLabel, Decor.DesktopLabelGap)
     private var style = DecorSettings.Default
     private var active = false
-    private val attached = WeakHashMap<TextView, State?>()
+    private val attached = WeakHashMap<TextView, IconCorners?>()
+    private var folderWorkspace: Class<*>? = null
+    private var folder: Class<*>? = null
+    private var hotseat: Class<*>? = null
+    private var rounding = false
+    private var stylingIcons = false
     private lateinit var workspace: Class<*>
     private lateinit var grid: Class<*>
     private lateinit var shortcut: Class<*>
@@ -35,14 +43,19 @@ internal object DesktopIcons {
     private lateinit var resize: Method
     private var bitmapClass: Class<*>? = null
     private var getBitmap: Method? = null
+    private var getIcon: Method? = null
 
     fun install(module: XposedModule, loader: ClassLoader, initial: DecorSettings) {
         val pkg = LauncherGridSettings.PACKAGE
         val bubble = Refl.cls("$pkg.BubbleTextView", loader) ?: return
         workspace = Refl.cls("$pkg.Workspace", loader) ?: return
+        folderWorkspace = Refl.cls("$pkg.FolderWorkspace", loader)
+        folder = Refl.cls("$pkg.Folder", loader)
+        hotseat = Refl.cls("$pkg.HotseatContentContainer", loader)
         grid = Refl.cls("$pkg.ShortcutAndWidgetContainer", loader) ?: return
         shortcut = Refl.cls("$pkg.ShortcutInfo", loader) ?: return
         info = Refl.method(bubble, "getInfo") ?: return
+        getIcon = Refl.method(bubble, "getIcon")
         // getContainer is inherited by ShortcutInfo. Refl.method searches declared methods only.
         container = Refl.method(Refl.cls("$pkg.ItemInfo", loader), "getContainer") ?: return
         val int = Int::class.javaPrimitiveType!!
@@ -68,8 +81,9 @@ internal object DesktopIcons {
         val paint = Refl.method(fast, "draw", Canvas::class.java)?.takeIf { it.declaringClass == fast }
         if (paint != null) {
             module.launcherHook(paint).setId("honorduox-desktop-bitmap").intercept { chain ->
-                if (style[Decor.DesktopIconRadius] < 0) return@intercept chain.proceed()
+                if (!stylingIcons) return@intercept chain.proceed()
                 val icon = chain.thisObject as? Drawable ?: return@intercept chain.proceed()
+                if (FolderIconPreview.drawing === icon) return@intercept chain.proceed()
                 val owner = icon.callback as? TextView ?: return@intercept chain.proceed()
                 val state = attached[owner] ?: return@intercept chain.proceed()
                 if (!state.owns(icon)) return@intercept chain.proceed()
@@ -78,9 +92,12 @@ internal object DesktopIcons {
             bitmapClass = fast
             getBitmap = Refl.method(fast, "getBitmap")
         }
+        runCatching { FolderIconPreview.install(module, loader) }
+        runCatching { installFolderAnimation(module, loader) }
+        runCatching { AppIconAnimation.install(module, loader) }
         val draw = Refl.method(bubble, "onDraw", Canvas::class.java)?.takeIf { it.declaringClass == bubble } ?: return
         module.launcherHook(draw).setId("honorduox-desktop-corners").intercept { chain ->
-            if (style[Decor.DesktopIconRadius] < 0) return@intercept chain.proceed()
+            if (!rounding) return@intercept chain.proceed()
             val view = chain.thisObject as? TextView ?: return@intercept chain.proceed()
             val state = attached[view] ?: return@intercept chain.proceed()
             if (state.localClip) return@intercept chain.proceed()
@@ -88,15 +105,99 @@ internal object DesktopIcons {
         }
     }
 
-    fun configure(next: DecorSettings) {
-        if (keys.all { style[it] == next[it] }) return
+    // Honor animates temporary images, including cached bitmaps that never go
+    // through FastBitmapDrawable.draw. Prepare their local mask before frame one.
+    private fun installFolderAnimation(module: XposedModule, loader: ClassLoader) {
+        val type = Refl.cls("${LauncherGridSettings.PACKAGE}.cardstyle.cardfolder.anim.CardFolderImage", loader) ?: return
+        val setup = Refl.method(type, "setupOpenFolderIconRectF", RectF::class.java) ?: return
+        val draw = Refl.method(type, "onDraw", Canvas::class.java) ?: return
+        val source = Refl.method(type, "getBubbleTextView") ?: return
+        val sourceIcon = getIcon ?: return
+        val clip = Refl.method(type.superclass, "setClipPath", Path::class.java) ?: return
+        val masks = WeakHashMap<View, IconCorners>()
+        module.launcherHook(draw).setId("honorduox-folder-animation-draw").intercept { chain ->
+            if (!stylingIcons) return@intercept chain.proceed()
+            val image = chain.thisObject as? View ?: return@intercept chain.proceed()
+            val mask = masks[image] ?: return@intercept chain.proceed()
+            mask.draw(chain.getArg(0) as Canvas) { chain.proceed() }
+        }
+        module.launcherHook(setup).setId("honorduox-folder-animation-setup").intercept { chain ->
+            val result = chain.proceed()
+            val image = chain.thisObject as? View ?: return@intercept result
+            masks.remove(image)
+            if (!stylingIcons) return@intercept result
+            val bounds = chain.getArg(0) as? RectF ?: return@intercept result
+            val view = Refl.invoke(source, image) as? TextView ?: return@intercept result
+            if (!shortcut.isInstance(Refl.invoke(info, view))) return@intercept result
+            val icon = Refl.invoke(sourceIcon, view) as? Drawable ?: return@intercept result
+            val scale = attached[view]?.factor ?: style[Decor.DesktopIconSize] / 100f
+            val mask = animationMask(icon, bounds, style.iconRadiusPercent, scale) ?: return@intercept result
+            masks[image] = mask
+            // Keep the native edge light and blur aligned with the icon.
+            mask.corners?.let { Refl.invoke(clip, image, it) }
+            result
+        }
+    }
+
+    internal fun animationMask(icon: Drawable, bounds: RectF, percent: Int, scale: Float = 1f): IconCorners? {
+        val size = bounds.width().toInt()
+        if ((percent < 0 && scale == 1f) || size <= 0 || size != bounds.height().toInt()) return null
+        return IconCorners().apply {
+            updateCorners(null, icon, percent, local = true, animationSize = size, scale = scale)
+        }
+    }
+
+    fun configure(settings: DecorSettings) {
+        val next = settings.desktopIconStyle
+        val radius = next.iconRadiusPercent
+        if (style.iconRadiusPercent == radius && keys.all { style[it] == next[it] }) return
         style = next
-        active = keys.any { next[it] != it.default }
+        rounding = radius >= 0
+        stylingIcons = rounding || next[Decor.DesktopIconSize] != 100
+        FolderIconPreview.configure(radius, next[Decor.DesktopIconSize])
+        active = rounding || keys.any { next[it] != it.default }
         attached.keys.toList().forEach { reconcile(it) }
     }
 
+    private fun inFolderOrDock(view: TextView): Boolean {
+        var parent = view.parent
+        while (parent is View) {
+            if (hotseat?.isInstance(parent) == true || folderWorkspace?.isInstance(parent) == true ||
+                folder?.isInstance(parent) == true) return true
+            if (workspace.isInstance(parent)) break
+            parent = parent.parent
+        }
+        return false
+    }
+
     private fun reconcile(view: TextView) {
-        val previous = attached[view]
+        var previous = attached[view]
+        if (inFolderOrDock(view)) {
+            if (previous is State) {
+                previous.restore(view)
+                previous = null
+                attached[view] = null
+            }
+            val radius = style.iconRadiusPercent
+            val drawable = if (stylingIcons && shortcut.isInstance(Refl.invoke(info, view)))
+                view.compoundDrawables[1] else null
+            if (drawable == null || drawable.bounds.isEmpty || drawable.bounds.width() != drawable.bounds.height()) {
+                previous?.restore(view)
+                if (previous != null || !attached.containsKey(view)) attached[view] = null
+                return
+            }
+            val mask = previous as? CellIcon ?: CellIcon().also { attached[view] = it }
+            runCatching { mask.apply(view, drawable, radius, style[Decor.DesktopIconSize]) }.onFailure {
+                attached.remove(view)
+                runCatching { mask.restore(view) }
+            }
+            return
+        }
+        if (previous != null && previous !is State) {
+            previous.restore(view)
+            attached.remove(view)
+            previous = null
+        }
         // isInWorkspace() on Honor includes the hotseat. Check the actual
         // workspace parent as well as the item, including during drag/reuse.
         val parent = view.parent
@@ -123,10 +224,76 @@ internal object DesktopIcons {
         }
     }
 
+    // Keep native cell dimensions for Dock hit testing and folder transitions.
+    // Only fall back to a native resize for drawables with no local draw hook.
+    internal class CellIcon : IconCorners() {
+        private var fallback: FolderGridSizing.BoundIcon? = null
+
+        fun apply(view: TextView, icon: Drawable, radius: Int, percent: Int) {
+            if (isTransitionPlaceholder(view, icon)) return
+            val side = icon.bounds.width()
+            val local = bitmapClass?.isInstance(icon) == true && icon.callback === view
+            val hasText = view.textSize > 0f && !view.text.isNullOrEmpty()
+            val bottom = if (hasText) view.compoundDrawablePadding else view.height - view.paddingTop - side
+            val room = minOf(view.paddingTop, bottom).coerceAtLeast(0)
+            val limit = minOf(view.width, side + 2 * room)
+            if (local) {
+                fallback = null
+                val factor = cellScale(side, limit, percent)
+                updateCorners(view, icon, radius, local = true, scale = factor)
+            } else {
+                if (percent != 100 || fallback != null) {
+                    val original = fallback ?: FolderGridSizing.BoundIcon().also { fallback = it }
+                    val size = original.resolve(side, percent, minOf(view.width, side + bottom))
+                    if (size != side) resize.invoke(view, size)
+                }
+                updateCorners(view, view.compoundDrawables[1] ?: icon, radius, local = false)
+            }
+        }
+
+        override fun restore(view: TextView) {
+            super.restore(view)
+            val original = fallback ?: return
+            val bound = view.compoundDrawables[1]?.bounds?.width() ?: return
+            val size = original.resolve(bound, 100, bound)
+            if (size != bound) resize.invoke(view, size)
+        }
+    }
+
+    internal fun cellScale(side: Int, limit: Int, percent: Int): Float =
+        if (side <= 0) 1f else minOf(percent / 100f, maxOf(side, limit).toFloat() / side)
+
+    internal val currentRadius get() = style.iconRadiusPercent
+
+    internal fun animationState(view: TextView): IconCorners? = if (stylingIcons) attached[view] else null
+    // LauncherAnimUtils.hideIcon temporarily binds a blank BitmapDrawable.
+    // Resizing it would rebind mIcon before the moving copy has landed.
+    private fun isTransitionPlaceholder(view: TextView, displayed: Drawable): Boolean {
+        if (displayed !is BitmapDrawable) return false
+        val original = Refl.invoke(getIcon, view) as? Drawable ?: return false
+        return displayed !== original
+    }
+
+    internal fun iconBitmap(view: TextView): Bitmap? {
+        val icon = Refl.invoke(getIcon, view) as? Drawable ?: return null
+        return if (icon is BitmapDrawable) icon.bitmap else Refl.invoke(getBitmap, icon) as? Bitmap
+    }
+
     // No View, Drawable or Context is retained by the weak map's values.
-    internal class State(private val setSize: (TextView, Int) -> Unit) {
+    internal class State(private val setSize: (TextView, Int) -> Unit) : IconCorners() {
         private var originalIcon = 0
         private var appliedIcon = 0
+        val sizeRatio: Float get() = if (originalIcon > 0 && appliedIcon > 0) appliedIcon.toFloat() / originalIcon else 1f
+
+        fun alignPlaceholder(view: TextView) {
+            if (sizeRatio == 1f) return
+            val drawables = view.compoundDrawables
+            val blank = drawables[1] as? BitmapDrawable ?: return
+            if (blank.bounds.width() == appliedIcon || !isTransitionPlaceholder(view, blank)) return
+            blank.setBounds(0, 0, appliedIcon, appliedIcon)
+            view.setCompoundDrawables(drawables[0], blank, drawables[2], drawables[3])
+        }
+
         private var originalText = 0f
         private var appliedText = -1f
         private var originalGap = 0
@@ -135,18 +302,6 @@ internal object DesktopIcons {
         private var appliedFace: Typeface? = null
         private var weight = 0
         private var autoSizes: IntArray? = null
-        var corners: Path? = null
-            private set
-        private var ownerIcon: WeakReference<Drawable>? = null
-        var localClip = false
-            private set
-        private var inset = 0f
-        private var backing: CornerFill? = null
-        private var clipLeft = 0f
-        private var clipTop = 0f
-        private var clipSize = 0
-        private var clipRadius = 0f
-
         private fun updateLabel(view: TextView, d: DecorSettings) {
             val scale = d[Decor.DesktopLabelSize]
             val hidden = d.on(Decor.DesktopHideLabel)
@@ -183,6 +338,7 @@ internal object DesktopIcons {
 
         fun apply(view: TextView, d: DecorSettings) {
             val drawable = view.compoundDrawables[1] ?: return
+            if (isTransitionPlaceholder(view, drawable)) return
             val bound = drawable.bounds.width()
             if (bound <= 0 || bound != drawable.bounds.height() || view.width <= 0 || view.height <= 0) return
             if (bound != appliedIcon) originalIcon = bound
@@ -203,8 +359,35 @@ internal object DesktopIcons {
             appliedGap = if (d[Decor.DesktopLabelGap] == 0 && !d.on(Decor.DesktopHideLabel)) originalGap else gap
             if (view.compoundDrawablePadding != appliedGap) view.compoundDrawablePadding = appliedGap
             val current = if (size == bound) drawable else view.compoundDrawables[1] ?: return
-            updateCorners(view, current, d[Decor.DesktopIconRadius] * density)
+            updateCorners(view, current, d.iconRadiusPercent)
         }
+
+        override fun restore(view: TextView) {
+            updateLabel(view, DecorSettings.Default)
+            if (appliedGap != originalGap && view.compoundDrawablePadding == appliedGap)
+                view.compoundDrawablePadding = originalGap
+            if (originalIcon > 0 && appliedIcon != originalIcon && view.compoundDrawables[1]?.bounds?.width() == appliedIcon)
+                setSize(view, originalIcon)
+            super.restore(view)
+        }
+    }
+
+    internal open class IconCorners {
+        var corners: Path? = null
+            private set
+        private var ownerIcon: WeakReference<Drawable>? = null
+        var localClip = false
+            private set
+        private var inset = 0f
+        private var backing: CornerFill? = null
+        private var clipLeft = 0f
+        private var clipTop = 0f
+        private var clipSize = 0
+        private var clipRadius = 0f
+        var factor = 1f
+            private set
+        private var pivotX = 0f
+        private var pivotY = 0f
 
         fun owns(icon: Drawable) = localClip && ownerIcon?.get() === icon
 
@@ -213,11 +396,15 @@ internal object DesktopIcons {
         }
 
         inline fun <T> draw(canvas: Canvas, paint: () -> T): T {
-            val path = corners ?: return paint()
+            val path = corners
+            if (path == null && factor == 1f) return paint()
             val save = canvas.save()
             try {
-                canvas.clipPath(path)
-                drawBacking(canvas)
+                if (factor != 1f) canvas.scale(factor, factor, pivotX, pivotY)
+                if (path != null) {
+                    canvas.clipPath(path)
+                    drawBacking(canvas)
+                }
                 return paint()
             } finally {
                 canvas.restoreToCount(save)
@@ -294,17 +481,26 @@ internal object DesktopIcons {
             return CornerFill(colors)
         }
 
-        internal fun updateCorners(view: TextView, icon: Drawable, radius: Float,
-                                   local: Boolean = bitmapClass?.isInstance(icon) == true && icon.callback === view) {
-            if (radius < 0f) {
-                if (corners != null) view.invalidate()
+        internal fun updateCorners(view: TextView?, icon: Drawable, percent: Int,
+                                   local: Boolean = bitmapClass?.isInstance(icon) == true && view != null && icon.callback === view,
+                                   animationSize: Int = 0, scale: Float = 1f) {
+            val x = if (animationSize > 0) animationSize / 2f else icon.bounds.exactCenterX()
+            val y = if (animationSize > 0) animationSize / 2f else icon.bounds.exactCenterY()
+            val scaled = scale != factor || (scale != 1f && (pivotX != x || pivotY != y))
+            factor = scale
+            pivotX = x
+            pivotY = y
+            if (percent < 0) {
+                if (corners != null || scaled) view?.invalidate()
                 corners = null
-                ownerIcon = null
+                localClip = local && scale != 1f
+                if (!localClip) ownerIcon = null
+                else if (ownerIcon?.get() !== icon) ownerIcon = WeakReference(icon)
                 backing = null
-                localClip = false
                 return
             }
-            val changed = ownerIcon?.get() !== icon || localClip != local
+            if (!local) requireNotNull(view)
+            val changed = corners == null || ownerIcon?.get() !== icon || localClip != local
             if (changed) {
                 ownerIcon = WeakReference(icon)
                 localClip = local
@@ -315,14 +511,18 @@ internal object DesktopIcons {
                     cornerFill(bitmap, (inset * bitmap.width).roundToInt())
                 }.getOrNull()
             }
-            val size = icon.bounds.width()
+            // The animation view applies its own transform to the shared icon.
+            val size = if (animationSize > 0) animationSize else icon.bounds.width()
             val padding = inset * size
-            val left = padding + if (local) icon.bounds.left else
+            val left = padding + if (animationSize > 0) 0 else if (local || view == null) icon.bounds.left else
                 view.paddingLeft + (view.width - view.paddingLeft - view.paddingRight - size) / 2
-            val top = padding + if (local) icon.bounds.top else view.paddingTop
+            val top = padding + if (animationSize > 0) 0 else if (local || view == null) icon.bounds.top else view.paddingTop
             val edge = size - 2 * padding
-            val r = minOf(radius, edge / 2f)
-            if (!changed && corners != null && left == clipLeft && top == clipTop && size == clipSize && clipRadius == r) return
+            val r = edge * percent.coerceAtMost(100) / 200f
+            if (!changed && left == clipLeft && top == clipTop && size == clipSize && clipRadius == r) {
+                if (scaled) view?.invalidate()
+                return
+            }
             clipLeft = left
             clipTop = top
             clipSize = size
@@ -331,20 +531,16 @@ internal object DesktopIcons {
             val path = corners ?: Path().also { corners = it }
             path.rewind()
             path.addRoundRect(left, top, left + edge, top + edge, r, r, Path.Direction.CW)
-            if (!local) {
+            if (!local && view != null) {
                 // Other drawable types are rendered by the TextView itself.
                 path.addRect(0f, top + edge, view.width.toFloat(), view.height.toFloat(), Path.Direction.CW)
             }
-            view.invalidate()
+            view?.invalidate()
         }
 
-        fun restore(view: TextView) {
-            updateLabel(view, DecorSettings.Default)
-            if (appliedGap != originalGap && view.compoundDrawablePadding == appliedGap)
-                view.compoundDrawablePadding = originalGap
-            if (originalIcon > 0 && appliedIcon != originalIcon && view.compoundDrawables[1]?.bounds?.width() == appliedIcon)
-                setSize(view, originalIcon)
-            if (corners != null) view.invalidate()
+        open fun restore(view: TextView) {
+            if (corners != null || factor != 1f) view.invalidate()
+            factor = 1f
             corners = null
             ownerIcon = null
             backing = null

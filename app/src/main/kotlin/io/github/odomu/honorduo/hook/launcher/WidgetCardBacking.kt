@@ -4,6 +4,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.View
 import io.github.odomu.honorduo.model.WidgetCardAppearance
 import java.lang.ref.WeakReference
@@ -45,7 +46,19 @@ internal class WidgetFaceRadius {
 }
 
 /** Owns only the backing drawable, not the widget's alpha, padding, content or position. */
-internal class WidgetCardBacking(private val keepBoardOpacity: Boolean = false) {
+internal class WidgetCardBacking(keepBoardOpacity: Boolean = false, insetPx: Int = 0) {
+    private val keepBoardOpacity = keepBoardOpacity
+
+    // The preview's outer margin can change when the launcher updates its
+    // highlight state. Rebuild the wrapper when it does.
+    var insetPx: Int = insetPx.coerceAtLeast(0)
+        set(value) {
+            val next = value.coerceAtLeast(0)
+            if (field == next) return
+            field = next
+            ownedInset = -1
+        }
+    private var ownedInset = -1
     // HiBoard resets the widget face's drawable alpha to zero after binding.
     // Only our replacement owns its opacity. View animations remain untouched.
     private class BoardFill : GradientDrawable() {
@@ -120,6 +133,7 @@ internal class WidgetCardBacking(private val keepBoardOpacity: Boolean = false) 
         resetNative()
         if (owned != null && view.background === owned) replace(view, native)
         owned = null
+        ownedInset = -1
         native = null
         captured = false
         last = null
@@ -152,8 +166,11 @@ internal class WidgetCardBacking(private val keepBoardOpacity: Boolean = false) 
             (appliedRadius == null || (native as? GradientDrawable)?.cornerRadius == appliedRadius)) return
         if (style.backgroundMode != 0 && (native != null || allowEmpty)) {
             resetNative()
-            if (owned != null && current === owned && last == style && lastRadius == radius) return
-            val fill = owned as? GradientDrawable ?: if (keepBoardOpacity) BoardFill() else GradientDrawable()
+            if (owned != null && current === owned && ownedInset == insetPx &&
+                last == style && lastRadius == radius) return
+            val wrapper = owned as? InsetDrawable
+            val fill = (wrapper?.drawable ?: owned) as? GradientDrawable
+                ?: if (keepBoardOpacity) BoardFill() else GradientDrawable()
             fill.shape = GradientDrawable.RECTANGLE
             fill.cornerRadius = radius
             val start = style.start or 0xff000000.toInt()
@@ -168,12 +185,16 @@ internal class WidgetCardBacking(private val keepBoardOpacity: Boolean = false) 
             }
             val alpha = (255 * style.opacity).roundToInt()
             if (fill is BoardFill) fill.setOpacity(alpha) else fill.alpha = alpha
-            replace(view, fill)
-            owned = fill
+            val reuse = wrapper?.takeIf { ownedInset == insetPx }
+            val background = if (insetPx > 0) reuse ?: InsetDrawable(fill, insetPx) else fill
+            replace(view, background)
+            owned = background
+            ownedInset = insetPx
         } else {
             if (!guard) {
                 if (owned != null && current === owned) replace(view, native)
                 owned = null
+                ownedInset = -1
             }
             native?.let { d ->
                 d.mutate()
@@ -187,6 +208,7 @@ internal class WidgetCardBacking(private val keepBoardOpacity: Boolean = false) 
                     // View.setBackground detaches the previous drawable callback.
                     d.callback = face
                     owned = face
+                    ownedInset = -1
                 }
                 (d as? GradientDrawable)?.takeIf { it.shape == GradientDrawable.RECTANGLE }?.let { bg ->
                     if (bg.cornerRadius != appliedRadius || bg.cornerRadii != null) {

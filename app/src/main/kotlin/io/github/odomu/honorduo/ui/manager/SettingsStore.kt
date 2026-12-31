@@ -850,7 +850,7 @@ class SettingsStore(val context: Context) {
 
     internal fun setDecor(key: Decor, value: Int) {
         val previous = preferences().getString(DecorSettings.KEY, null)
-        val next = DecorSettings.read(previous).change(key, value)
+        val next = DecorSettings.read(previous).edit(key, value)
         writeString(DecorSettings.KEY, next.encodeForStorage(previous))
     }
     internal fun setWidgetColor(key: Decor, rgb: Int, transparency: Int?) {

@@ -21,7 +21,8 @@ import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.ui.component.BackgroundChip
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.ColorPalette
+import io.github.odomu.honorduo.ui.component.Transparency
+import io.github.odomu.honorduo.ui.component.TransparencyPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -76,9 +77,13 @@ fun ColorDialog(
 ) {
     var onDark by remember { mutableStateOf(false) }
     val selectedColor = colorFor(settings, role, onDark)
-    val paletteColor = if (role == RoleColor.ClockTime && selectedColor == Prefs.DEF_COLOR_CLOCK) {
-        if (onDark) Color.White else Color.Black
-    } else Color(selectedColor)
+    val clock = defaultColorFor(role, onDark) == Prefs.DEF_COLOR_CLOCK
+    val paletteColor = when {
+        !clock -> Color(selectedColor)
+        selectedColor != Prefs.DEF_COLOR_CLOCK -> Color(Transparency.clockPreview(selectedColor))
+        onDark -> Color.White
+        else -> Color.Black
+    }
 
     OverlayDialog(
         show = true,
@@ -102,9 +107,12 @@ fun ColorDialog(
                     modifier = Modifier.weight(1f),
                 ) { onDark = true }
             }
-            ColorPalette(
+            TransparencyPalette(
                 color = paletteColor,
-                onColorChanged = { picked -> onPick(onDark, picked.toArgb()) },
+                onColorChanged = { picked ->
+                    val argb = picked.toArgb()
+                    onPick(onDark, if (clock) Transparency.clockInk(argb) else argb)
+                },
                 modifier = Modifier.padding(top = 8.dp),
             )
             Row(

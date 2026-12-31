@@ -30,7 +30,7 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     DockOutline("dockOutline", 0, 0..4), DockEdge("dockEdge", 0, 0..Prefs.ICON_COLOR_MAX),
     DockEdgeAlpha("dockEdgeAlpha", 55, 0..100),
     BatteryShape("batteryShape", 0, 0..13), BatteryFollowSystem("batteryFollowSystem"),
-    Bar("bar"), Thickness("thickness", 3, 1..8), Opacity("opacity", 100, 10..100),
+    Bar("bar"), Thickness("thickness", 3, 1..8), Opacity("opacity", 100, 0..100),
     Bottom("bottom"), Direction("direction", 0, 0..2), ChargingOnly("chargingOnly"),
     BarColor("barColor", Prefs.ICON_COLOR_SKY_BLUE, 0..Prefs.ICON_COLOR_MAX),
     ChargeColors("chargeColors"),
@@ -43,13 +43,21 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     GapX("gapX", 1, 0..6), GapY("gapY", 1, 0..4), VerticalFirst("verticalFirst"),
     OverflowDot("overflowDot", 1), Colored("colored"),
     HidePowerSaveIcon("hideSaver"),
-    DesktopIconSize("deskIcon", 100, 60..130), DesktopIconRadius("deskRound", -1, -1..40),
+    DesktopIconsEnabled("deskEnabled", -1, -1..1),
+    DesktopIconSize("deskIcon", 100, 60..130),
+    GlobalIconCorners("iconCorners"), GlobalIconRadius("iconRadiusPct", 0, 0..100),
     DesktopLabelSize("deskText", 100, 70..130),
     DesktopLabelWeight("deskWeight", 0, 0..900), DesktopHideLabel("deskHide"),
     DesktopLabelGap("deskGap", 0, -8..12),
     FolderSurface("folderSurface"), FolderRadius("folderRadius", 18, 0..48),
-    FolderTransparency("folderTransparency", 35, 0..100), FolderIcons("folderIcons", 100, 60..130),
+    FolderTransparency("folderTransparency", 35, 0..100),
+    // Existing folder profiles applied both sliders whenever the surface was enabled.
+    FolderRadiusEnabled("folderRoundOn", 1), FolderTransparencyEnabled("folderFadeOn", 1),
+    FolderBackground("folderBg", 0, 0..4), FolderStart("folderStart", 0x173B77, 0..0xffffff),
+    FolderEnd("folderEnd", 0x592A86, 0..0xffffff),
+    WidgetEnabled("widgetEnabled", -1, -1..1),
     WidgetRadiusEnabled("widgetRadiusEnabled"), WidgetRadius("widgetRadius", 20, 0..40),
+    BoardEnabled("boardEnabled", -1, -1..1),
     BoardRadiusEnabled("boardRadiusEnabled"), BoardRadius("boardRadius", 20, 0..40),
     BoardTransparencyEnabled("boardTransparencyEnabled"), BoardTransparency("boardTransparency", 0, 0..100),
     BoardBackground("boardBackground", 0, 0..4), BoardStart("boardStart", 0x173B77, 0..0xffffff),
@@ -74,7 +82,39 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
 @ConsistentCopyVisibility
 internal data class DecorSettings private constructor(private val values: Map<Decor, Int>) {
     operator fun get(option: Decor): Int = values[option] ?: option.default
-    fun on(option: Decor) = get(option) == 1
+    fun on(option: Decor): Boolean {
+        val value = get(option)
+        if (value != -1) return value == 1
+        // Older profiles have no group switches. Only inherit active overrides
+        // until the user explicitly enables or disables the group.
+        return when (option) {
+            Decor.DesktopIconsEnabled -> get(Decor.DesktopIconSize) != 100 || on(Decor.GlobalIconCorners) ||
+                get(Decor.DesktopLabelSize) != 100 || get(Decor.DesktopLabelWeight) != 0 ||
+                on(Decor.DesktopHideLabel) || get(Decor.DesktopLabelGap) != 0
+            Decor.WidgetEnabled -> on(Decor.WidgetRadiusEnabled) || on(Decor.WidgetTransparencyEnabled) ||
+                get(Decor.WidgetBackground) != 0
+            Decor.BoardEnabled -> on(Decor.BoardRadiusEnabled) || on(Decor.BoardTransparencyEnabled) ||
+                get(Decor.BoardBackground) != 0
+            else -> false
+        }
+    }
+
+    val desktopIconStyle: DecorSettings
+        get() = if (on(Decor.DesktopIconsEnabled)) this else Default
+
+    val iconRadiusPercent: Int
+        get() = if (on(Decor.GlobalIconCorners)) get(Decor.GlobalIconRadius) else -1
+
+    // Resetting the last customized slider in an older profile must not
+    // collapse the dialog or switch off the group the user is still editing.
+    fun edit(option: Decor, value: Int): DecorSettings {
+        val next = change(option, value)
+        for (group in desktopGroups) {
+            if (next[group] == -1 && on(group) && !next.on(group)) return next.change(group, 1)
+        }
+        return next
+    }
+
     fun change(option: Decor, value: Int): DecorSettings {
         val next = value.coerceIn(option.range)
         // Apply both options in one preferences update. Reading a backup or
@@ -90,11 +130,10 @@ internal data class DecorSettings private constructor(private val values: Map<De
     fun boardSnapshot() = DecorSettings(values.filterKeys { it.key.startsWith("board") }).encode()
 
     fun cardColor(key: Decor, rgb: Int, transparency: Int?): DecorSettings {
-        val board = key == Decor.BoardStart || key == Decor.BoardEnd
+        val group = CardGroup.entries.first { it.start == key || it.end == key }
         val next = change(key, rgb)
         if (transparency == null) return next
-        return next.change(if (board) Decor.BoardTransparencyEnabled else Decor.WidgetTransparencyEnabled, 1)
-            .change(if (board) Decor.BoardTransparency else Decor.WidgetTransparency, transparency)
+        return next.change(group.transparencyEnabled, 1).change(group.transparency, transparency)
     }
 
     // Forward-compatible fields belong to the saved backup only. Never send
@@ -115,14 +154,27 @@ internal data class DecorSettings private constructor(private val values: Map<De
         // Leave room for a full local edit alongside a future version's options.
         const val MAX_EXTRA_LENGTH = 2048
         const val MAX_LENGTH = 2048 + 1 + MAX_EXTRA_LENGTH
-        val legacyKeys = setOf("speedBold", "panelTopTransparency")
+        val legacyKeys = setOf("speedBold", "panelTopTransparency", "deskRound", "folderIconRound", "folderIcons")
         val Default = DecorSettings(emptyMap())
+        private val desktopGroups = listOf(Decor.DesktopIconsEnabled, Decor.WidgetEnabled, Decor.BoardEnabled)
         private val keys = Decor.entries.associateBy { it.key }
         fun read(raw: String?): DecorSettings {
             if (raw.isNullOrEmpty() || raw.length > MAX_LENGTH) return Default
             val result = mutableMapOf<Decor, Int>()
             var legacyTop = 0
+            var desktopDp: Int? = null
+            var folderDp: Int? = null
+            var folderSize: Int? = null
             for (part in raw.split(';')) {
+                if (part.startsWith("folderIcons=")) {
+                    folderSize = part.substringAfter('=').toIntOrNull()?.takeIf { it in Decor.DesktopIconSize.range }
+                    continue
+                }
+                if (part.startsWith("deskRound=") || part.startsWith("folderIconRound=")) {
+                    val dp = part.substringAfter('=').toIntOrNull()?.takeIf { it in 0..40 } ?: continue
+                    if (part.startsWith("deskRound=")) desktopDp = dp else folderDp = dp
+                    continue
+                }
                 if (part.startsWith("panelTopTransparency=")) {
                     legacyTop = part.substringAfter('=').toIntOrNull()?.takeIf { it in 1..100 } ?: 0
                     continue
@@ -135,6 +187,14 @@ internal data class DecorSettings private constructor(private val values: Map<De
                 val key = keys[part.substringBefore('=')] ?: continue
                 val value = part.substringAfter('=').toIntOrNull() ?: continue
                 if (value in key.range) result[key] = value
+            }
+            folderSize?.let { result.putIfAbsent(Decor.DesktopIconSize, it) }
+            // Old backups do not include the original display density or icon
+            // dimensions. Preserve the slider position, preferring the desktop.
+            val previousDp = desktopDp ?: folderDp
+            if (previousDp != null && Decor.GlobalIconCorners !in result && Decor.GlobalIconRadius !in result) {
+                result[Decor.GlobalIconCorners] = 1
+                result[Decor.GlobalIconRadius] = (previousDp * 100 + 20) / 40
             }
             // Enabled shortcuts take precedence, including the omitted default (20%).
             if (legacyTop > 0 && result[Decor.PanelSurface] != 1) {

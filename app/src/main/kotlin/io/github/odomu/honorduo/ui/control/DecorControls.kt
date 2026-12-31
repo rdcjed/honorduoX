@@ -6,7 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.odomu.honorduo.ui.component.BluetoothStylePicker
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -14,7 +21,8 @@ import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
 import io.github.odomu.honorduo.ui.component.Swatch
-import top.yukonga.miuix.kmp.basic.ColorPalette
+import io.github.odomu.honorduo.ui.component.TransparencyPalette
+import io.github.odomu.honorduo.ui.component.Transparency
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -35,6 +43,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.res.stringResource
 import io.github.odomu.honorduo.R
 import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.CardGroup
 import io.github.odomu.honorduo.model.dockColumns
 import io.github.odomu.honorduo.model.dockSearchOption
 import io.github.odomu.honorduo.model.ModuleSettings
@@ -66,6 +75,16 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             value = values[key], min = key.range.first, max = key.range.last, step = step,
             title = stringResource(title), summary = note?.let { stringResource(it) }.orEmpty(), enabled = true,
             onValueChange = { write(key, it) }, valueTextSuffix = unit, onReset = { write(key, key.default) },
+        )
+    }
+
+    @Composable
+    private fun TransparencySlider(key: Decor, title: Int) {
+        IntSlider(
+            value = Transparency.complement(values[key]), min = 0, max = 100,
+            title = stringResource(title), summary = "", enabled = true, valueTextSuffix = "%",
+            onValueChange = { write(key, Transparency.complement(it)) },
+            onReset = { write(key, key.default) },
         )
     }
 
@@ -210,25 +229,47 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             Slider(Decor.DockOutline, R.string.duo_dock_outline)
             if (values[Decor.DockOutline] > 0) {
                 Color(Decor.DockEdge, R.string.duo_dock_edge)
-                Slider(Decor.DockEdgeAlpha, R.string.duo_dock_opacity, "%")
+                TransparencySlider(Decor.DockEdgeAlpha, R.string.duo_dock_opacity)
             }
         }
     }
 
     @Composable
+    private fun IconCornerPreview(percent: Int) {
+        val size = 36.dp
+        val shape = RoundedCornerShape(size * (percent / 200f))
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+        ) {
+            @Composable
+            fun Sample(icon: Int, start: UiColor, end: UiColor) {
+                Box(
+                    Modifier.size(size).background(Brush.linearGradient(listOf(start, end)), shape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(ImageVector.vectorResource(icon), null, Modifier.size(21.dp), tint = UiColor.White)
+                }
+            }
+            Sample(R.drawable.ic_card_clock, UiColor(0xff479fff), UiColor(0xff2853db))
+            Sample(R.drawable.ic_card_notifications, UiColor(0xffffaf49), UiColor(0xfff26832))
+            Sample(R.drawable.ic_card_wifi, UiColor(0xff27c9ae), UiColor(0xff008a96))
+        }
+    }
+
+    @Composable
     fun DesktopIcons() {
-        Slider(Decor.DesktopIconSize, R.string.desktop_icon_size, "%")
-        val radius = Decor.DesktopIconRadius
-        SwitchPreference(
-            checked = values[radius] >= 0, title = stringResource(R.string.desktop_custom_radius),
-            summary = stringResource(R.string.desktop_icon_radius_note), insideMargin = SettingsItemMargin,
-            onCheckedChange = { write(radius, if (it) 0 else radius.default) },
-        )
-        if (values[radius] >= 0) {
+        Toggle(Decor.DesktopIconsEnabled, R.string.desktop_icons_enable, R.string.desktop_group_enable_note)
+        if (!values.on(Decor.DesktopIconsEnabled)) return
+        Slider(Decor.DesktopIconSize, R.string.desktop_icon_size, "%", note = R.string.desktop_icon_size_note)
+        Toggle(Decor.GlobalIconCorners, R.string.desktop_custom_radius, R.string.desktop_icon_radius_note)
+        if (values.on(Decor.GlobalIconCorners)) {
+            val radius = Decor.GlobalIconRadius
             IntSlider(
                 value = values[radius], min = 0, max = radius.range.last,
                 title = stringResource(R.string.desktop_icon_radius), summary = "", enabled = true,
-                onValueChange = { write(radius, it) }, valueTextSuffix = "dp", onReset = { write(radius, 0) },
+                onValueChange = { write(radius, it) }, valueTextSuffix = "%",
+                preview = { IconCornerPreview(it) }, onReset = { write(radius, radius.default) },
             )
         }
         Toggle(Decor.DesktopHideLabel, R.string.desktop_hide_label, R.string.desktop_icons_note)
@@ -246,66 +287,49 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     }
 
     @Composable
-    fun FolderStyle() {
-        Toggle(Decor.FolderSurface, R.string.folder_surface, R.string.folder_surface_note)
-        if (values.on(Decor.FolderSurface)) DependentSettings {
-            Slider(Decor.FolderRadius, R.string.decor_radius)
-            Slider(Decor.FolderTransparency, R.string.decor_transparency, "%")
+    fun FolderStyle() = CardStyle(CardGroup.Folder, R.string.folder_surface, R.string.folder_card_radius,
+        R.string.folder_card_transparency, R.string.folder_card_background, R.string.folder_surface_note)
+
+    @Composable
+    fun WidgetCardStyle() = CardStyle(CardGroup.Widget, R.string.widget_card_enable, R.string.widget_card_radius,
+        R.string.widget_card_transparency, R.string.widget_card_background, R.string.widget_card_note)
+
+    @Composable
+    fun BoardCardStyle() = CardStyle(CardGroup.Board, R.string.board_card_enable, R.string.board_card_radius,
+        R.string.board_card_transparency, R.string.board_card_background, R.string.board_card_scope)
+
+    @Composable
+    private fun CardStyle(group: CardGroup, title: Int, radius: Int, transparency: Int, background: Int, note: Int) {
+        Toggle(group.enabled, title, R.string.desktop_group_enable_note)
+        if (!values.on(group.enabled)) return
+        Toggle(group.radiusEnabled, radius)
+        if (values.on(group.radiusEnabled)) DependentSettings {
+            Slider(group.radius, R.string.decor_radius)
         }
-        Slider(Decor.FolderIcons, R.string.folder_icon_size, "%")
-        Note(R.string.folder_icon_note)
+        Toggle(group.transparencyEnabled, transparency)
+        if (values.on(group.transparencyEnabled)) DependentSettings {
+            Slider(group.transparency, R.string.decor_transparency, "%")
+        }
+        Choice(group.background, background, R.string.dock_grid_default, R.string.duo_dock_solid,
+            R.string.duo_dock_horizontal, R.string.duo_dock_vertical, R.string.duo_dock_diagonal)
+        val mode = values[group.background]
+        if (mode != 0) DependentSettings {
+            CardColor(group, group.start, if (mode == 1) R.string.panel_tint else R.string.widget_card_start)
+            if (mode > 1) CardColor(group, group.end, R.string.widget_card_end)
+        }
+        Note(note)
     }
 
     @Composable
-    fun WidgetCardStyle() {
-        Toggle(Decor.WidgetRadiusEnabled, R.string.widget_card_radius)
-        if (values.on(Decor.WidgetRadiusEnabled)) DependentSettings {
-            Slider(Decor.WidgetRadius, R.string.decor_radius)
-        }
-        Toggle(Decor.WidgetTransparencyEnabled, R.string.widget_card_transparency)
-        if (values.on(Decor.WidgetTransparencyEnabled)) DependentSettings {
-            Slider(Decor.WidgetTransparency, R.string.decor_transparency, "%")
-        }
-        Choice(Decor.WidgetBackground, R.string.widget_card_background, R.string.dock_grid_default,
-            R.string.duo_dock_solid, R.string.duo_dock_horizontal, R.string.duo_dock_vertical, R.string.duo_dock_diagonal)
-        if (values[Decor.WidgetBackground] != 0) DependentSettings {
-            WidgetColor(Decor.WidgetStart, R.string.widget_card_start)
-            if (values[Decor.WidgetBackground] > 1) WidgetColor(Decor.WidgetEnd, R.string.widget_card_end)
-        }
-        Note(R.string.widget_card_note)
-    }
-
-    @Composable
-    fun BoardCardStyle() {
-        Toggle(Decor.BoardRadiusEnabled, R.string.board_card_radius)
-        if (values.on(Decor.BoardRadiusEnabled)) DependentSettings {
-            Slider(Decor.BoardRadius, R.string.decor_radius)
-        }
-        Toggle(Decor.BoardTransparencyEnabled, R.string.board_card_transparency)
-        if (values.on(Decor.BoardTransparencyEnabled)) DependentSettings {
-            Slider(Decor.BoardTransparency, R.string.decor_transparency, "%")
-        }
-        Choice(Decor.BoardBackground, R.string.board_card_background, R.string.dock_grid_default,
-            R.string.duo_dock_solid, R.string.duo_dock_horizontal, R.string.duo_dock_vertical, R.string.duo_dock_diagonal)
-        if (values[Decor.BoardBackground] != 0) DependentSettings {
-            WidgetColor(Decor.BoardStart, R.string.widget_card_start)
-            if (values[Decor.BoardBackground] > 1) WidgetColor(Decor.BoardEnd, R.string.widget_card_end)
-        }
-        Note(R.string.board_card_scope)
-    }
-
-    @Composable
-    private fun WidgetColor(key: Decor, title: Int) {
+    private fun CardColor(group: CardGroup, key: Decor, title: Int) {
         var show by remember(key) { mutableStateOf(false) }
         val label = stringResource(title)
         val color = values[key] or 0xff000000.toInt()
         ArrowPreference(title = label, insideMargin = SettingsItemMargin,
             startAction = { Swatch(color) }, onClick = { show = true })
         if (show) OverlayDialog(show = true, title = label, onDismissRequest = { show = false }) {
-            val board = key == Decor.BoardStart || key == Decor.BoardEnd
-            val enabled = if (board) Decor.BoardTransparencyEnabled else Decor.WidgetTransparencyEnabled
-            val transparency = if (values.on(enabled)) values[if (board) Decor.BoardTransparency else Decor.WidgetTransparency] else 0
-            ColorPalette(color = UiColor(color).copy(alpha = (100 - transparency) / 100f), onColorChanged = { picked ->
+            val transparency = group.transparency(values)
+            TransparencyPalette(color = UiColor(color).copy(alpha = (100 - transparency) / 100f), onColorChanged = { picked ->
                 val rgb = picked.toArgb() and 0xffffff
                 val next = (100 - picked.alpha * 100).roundToInt().coerceIn(0, 100)
                 if (rgb != values[key] || next != transparency) update {
@@ -328,7 +352,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             R.string.duo_dock_solid, R.string.bar_fade)
         if (values[Decor.BarBackdrop] != 0) DependentSettings {
             Color(Decor.BarFill, R.string.bar_fill)
-            Slider(Decor.BarOpacity, R.string.bar_fill_opacity, "%")
+            TransparencySlider(Decor.BarOpacity, R.string.bar_fill_opacity)
         }
     }
 
@@ -345,7 +369,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
             show = true, title = label, summary = stringResource(if (opacityKey == Decor.ShadeOpacity) R.string.shade_opacity_note else R.string.panel_palette_opacity),
             onDismissRequest = { show = false },
         ) {
-            ColorPalette(
+            TransparencyPalette(
                 color = UiColor(color).copy(alpha = values[opacityKey] / 100f),
                 onColorChanged = { picked ->
                     // The palette and the page share a single opacity, including in gradient mode.
@@ -371,7 +395,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         Toggle(Decor.ShadeTint, R.string.shade_tint)
         if (values.on(Decor.ShadeTint)) DependentSettings {
             PanelColor(Decor.ShadeColor, R.string.panel_tint, Decor.ShadeOpacity)
-            Slider(Decor.ShadeOpacity, R.string.shade_opacity, "%")
+            TransparencySlider(Decor.ShadeOpacity, R.string.shade_opacity)
         }
     }
 
@@ -392,7 +416,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         if (mode != 0) DependentSettings {
             PanelColor(Decor.PanelStart, if (mode == 3) R.string.panel_start else R.string.panel_tint)
             if (mode == 3) PanelColor(Decor.PanelEnd, R.string.panel_end)
-            Slider(Decor.PanelOpacity, R.string.bar_fill_opacity, "%")
+            TransparencySlider(Decor.PanelOpacity, R.string.bar_fill_opacity)
         }
     }
 
@@ -439,7 +463,7 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
         Toggle(Decor.Bar, R.string.decor_bar_enable, R.string.decor_bar_detail)
         if (values.on(Decor.Bar)) DependentSettings {
             Slider(Decor.Thickness, R.string.decor_thickness, "px")
-            Slider(Decor.Opacity, R.string.decor_opacity, "%")
+            TransparencySlider(Decor.Opacity, R.string.decor_opacity)
             Choice(Decor.Bottom, R.string.decor_position, R.string.decor_top, R.string.decor_bottom)
             Choice(Decor.Direction, R.string.decor_direction, R.string.decor_ltr, R.string.decor_rtl, R.string.decor_middle)
             Color(Decor.BarColor, R.string.decor_bar_color)

@@ -7,11 +7,9 @@ import android.graphics.RectF
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
-import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.LauncherGrid
 import io.github.odomu.honorduo.model.FolderGridSizing
@@ -46,19 +44,12 @@ internal object LauncherGridHook {
         }.onFailure { Log.w(TAG, "Folder surface unavailable", it) }
         runCatching { WidgetCardSurfaces.install(module, loader, style) }
             .onFailure { Log.w(TAG, "Widget card styling unavailable", it) }
-        val scale = style[Decor.FolderIcons]
-        if (scale != 100) runCatching {
-            CardFolderPreview.installScale(module, loader, preferences, scale)
-        }.onFailure { Log.w(TAG, "Card folder icon size unavailable", it) }
-        if (grids.folder == null && scale == 100) return
-        if (scale != 100) runCatching { installBoundFolderIcons(module, loader, preferences, scale) }
-            .onFailure { Log.w(TAG, "Folder layout sizing unavailable", it) }
+        if (grids.folder == null) return
         runCatching {
             val pkg = LauncherGridSettings.PACKAGE
             installFolderIcons(module, loader, preferences, checkNotNull(Refl.cls("$pkg.Folder", loader)),
-                checkNotNull(Refl.cls("$pkg.dynamiccells.CellNumCalculator", loader)), scale)
+                checkNotNull(Refl.cls("$pkg.dynamiccells.CellNumCalculator", loader)))
         }.onFailure { Log.w(TAG, "Open folder icon size unavailable", it) }
-        if (grids.folder == null) return
         runCatching { installFolders(module, loader, preferences) }
             .onFailure { LauncherGridLog.write(module, Log.WARN, "文件夹网格初始化失败", it) }
     }
@@ -157,65 +148,12 @@ internal object LauncherGridHook {
     }
 
 
-    // MagicOS may bind the final drawable after setFolderAppIconSize. Reconcile
-    // only the expanded folder at layout/open, without changing cell coordinates.
-    private fun installBoundFolderIcons(module: XposedModule, loader: ClassLoader, prefs: SharedPreferences, percent: Int) {
-        val pkg = LauncherGridSettings.PACKAGE
-        val folder = checkNotNull(Refl.cls("$pkg.Folder", loader))
-        val bubble = checkNotNull(Refl.cls("$pkg.BubbleTextView", loader))
-        val originals = WeakHashMap<TextView, FolderGridSizing.BoundIcon>()
-        val current = checkNotNull(Refl.method(bubble, "getIconSize"))
-        val resize = checkNotNull(Refl.method(bubble, "setIconSizeAndRefresh", Int::class.javaPrimitiveType!!))
-        fun fit(node: View) {
-            if (node is ViewGroup) {
-                for (i in 0 until node.childCount) fit(node.getChildAt(i))
-            } else if (node is TextView && bubble.isInstance(node) && node.width > 0 && node.height > 0) {
-                val drawables = node.compoundDrawables
-                val icon = drawables[1] ?: return
-                val bound = icon.bounds.width()
-                if (bound <= 0 || bound != icon.bounds.height()) return
-                val lines = if (node.textSize > 0) node.lineCount.coerceIn(1, 2) else 0
-                val limit = FolderGridSizing.iconSize(Int.MAX_VALUE, node.width, node.height,
-                    node.paddingLeft + node.paddingRight, node.paddingTop + node.paddingBottom,
-                    kotlin.math.ceil(node.paint.fontSpacing * lines).toInt(), node.compoundDrawablePadding)
-                val state = originals.getOrPut(node) { FolderGridSizing.BoundIcon() }
-                val size = state.resolve(bound, percent, limit)
-                if (size > 1 && size != bound) {
-                    if (current.invoke(node) != size) resize.invoke(node, size)
-                    if (icon.bounds.width() != size) {
-                        icon.setBounds(0, 0, size, size)
-                        node.setCompoundDrawables(drawables[0], icon, drawables[2], drawables[3])
-                    }
-                }
-            }
-        }
-        fun reconcile(owner: ViewGroup) {
-            if (!LauncherRotation.ready(owner) || !prefs.launcherEnabled()) return
-            runCatching { fit(owner) }.onFailure { Log.w(TAG, "Folder drawable sizing failed", it) }
-        }
-        for (name in listOf("onLayout", "onOpenFolderAnimationEnd")) {
-            val method = Refl.methodNamed(folder, name, if (name == "onLayout") 5 else 0)
-                ?.takeIf { it.declaringClass == folder } ?: continue
-            module.launcherHook(method).setId("honorduox-folder-bound-$name").intercept { chain ->
-                val result = chain.proceed()
-                runCatching {
-                    val owner = chain.thisObject as? ViewGroup ?: return@runCatching
-                    if (owner.javaClass != folder) return@runCatching
-                    if (name == "onLayout") reconcile(owner)
-                    else owner.post { if (owner.isAttachedToWindow) reconcile(owner) }
-                }.onFailure { Log.w(TAG, "Folder layout sizing failed", it) }
-                result
-            }
-        }
-    }
-
     private fun installFolderIcons(
         module: XposedModule,
         loader: ClassLoader,
         preferences: SharedPreferences,
         folder: Class<*>,
         calculator: Class<*>,
-        scale: Int,
     ) {
         val pkg = LauncherGridSettings.PACKAGE
         val bubble = checkNotNull(Refl.cls("$pkg.BubbleTextView", loader))
@@ -273,7 +211,7 @@ internal object LauncherGridHook {
             }
             result
         }
-        installFolderAnimation(module, loader, preferences, folder, calculator, bubble, scale != 100)
+        installFolderAnimation(module, loader, preferences, folder, calculator, bubble)
     }
 
 
@@ -284,7 +222,6 @@ internal object LauncherGridHook {
         folder: Class<*>,
         calculator: Class<*>,
         bubble: Class<*>,
-        customSize: Boolean,
     ) {
         val pkg = LauncherGridSettings.PACKAGE
         val animation = checkNotNull(Refl.cls("$pkg.cardstyle.cardfolder.anim.CellAnimItem", loader))
@@ -300,7 +237,7 @@ internal object LauncherGridHook {
         if (rectangle.returnType != RectF::class.java) return
         module.launcherHook(rectangle).setId("honorduox-folder-animation-fit").intercept { chain ->
             val result = chain.proceed()
-            if (result is RectF && preferences.launcherEnabled() && (customSize || LauncherGridSettings.readFolder(preferences) != null)) {
+            if (result is RectF && preferences.launcherEnabled() && LauncherGridSettings.readFolder(preferences) != null) {
                 runCatching {
                     val params = parameter.get(chain.thisObject) ?: return@runCatching
                     val icon = target.invoke(params) as? View ?: return@runCatching

@@ -275,8 +275,9 @@
     <string name="shade_transparency">背景透明度</string>
     <string name="shade_transparency_note">只调整背景颜色和模糊层，不影响通知内容。调到 100% 时，系统仍可能保留轻微遮罩。</string>
     <string name="shade_tint">自定义背景颜色</string>
-    <string name="shade_opacity">颜色不透明度</string>
-    <string name="shade_opacity_note">滑块调整背景颜色的浓度，整体透明度在通知栏设置中调整。</string>
+    <string name="shade_opacity">颜色透明度</string>
+    <string name="shade_opacity_note">这里只调整背景颜色的透明度，整体透明度在通知栏设置中调整。</string>
+    <string name="palette_transparency">透明度</string>
     <string name="shade_hide_power_title">隐藏关机</string>
     <string name="shade_hide_power_summary">收起控制中心（右侧下拉）右上角的电源按钮，关机仍可长按物理电源键。</string>
     <string name="shade_hide_bell_title">隐藏铃铛</string>
@@ -466,8 +467,8 @@
     <string name="type_weight_title">网络类型字重</string>
     <string name="type_weight_summary">默认 600，可调 100–900。</string>
 
-    <string name="track_alpha_title">底纹浓度</string>
-    <string name="track_alpha_summary">默认 56，可调 0–255。</string>
+    <string name="track_alpha_title">底纹透明度</string>
+    <string name="track_alpha_summary">默认 78%，数值越大，底纹越淡。</string>
 
     <string name="nav_style_title">底栏样式</string>
     <string name="nav_style_docked">标准底栏</string>
@@ -813,7 +814,7 @@
     <string name="decor_bar">顶部线性电量条</string>
     <string name="decor_bar_detail">按剩余电量显示，随状态栏隐藏。</string>
     <string name="decor_thickness">电量条粗细</string>
-    <string name="decor_opacity">电量条不透明度</string>
+    <string name="decor_opacity">电量条透明度</string>
     <string name="decor_position">显示位置</string>
     <string name="decor_top">屏幕顶部</string>
     <string name="decor_bottom">状态栏底部</string>
@@ -930,7 +931,7 @@
     <string name="duo_dock_end">渐变结束色</string>
     <string name="duo_dock_outline">描边宽度</string>
     <string name="duo_dock_edge">描边颜色</string>
-    <string name="duo_dock_opacity">描边不透明度</string>
+    <string name="duo_dock_opacity">描边透明度</string>
     <string name="dock_grid_columns">每行图标数量</string>
     <string name="dock_grid_rows">Dock 行数</string>
     <string name="dock_grid_auto">高度自动适配</string>
@@ -990,22 +991,28 @@
     <string name="desktop_appearance">桌面外观</string>
     <string name="folder_style">文件夹外观</string>
     <string name="desktop_icons">桌面图标自定义</string>
-    <string name="desktop_icons_summary">图标大小、圆角、应用名称与图文间距</string>
+    <string name="desktop_icons_enable">启用桌面图标自定义</string>
+    <string name="widget_card_enable">启用组件卡片自定义</string>
+    <string name="board_card_enable">启用负一屏自定义</string>
+    <string name="desktop_group_enable_note">关闭后跟随系统，保留本组设置。</string>
+    <string name="desktop_icons_summary">全局图标大小和圆角、桌面应用名称与图文间距</string>
     <string name="desktop_icon_radius">图标圆角</string>
-    <string name="desktop_custom_radius">自定义图标圆角</string>
-    <string name="desktop_icon_radius_note">关闭时跟随系统。0 dp 为直角，使用图标边缘颜色补齐圆角。</string>
-    <string name="desktop_icon_size">图标大小</string>
+    <string name="desktop_custom_radius">自定义全局图标圆角</string>
+    <string name="desktop_icon_radius_note" formatted="false">统一调整桌面、文件夹和 Dock 内的应用图标。0% 为直角，100% 为圆形，关闭后跟随系统。</string>
+    <string name="desktop_icon_size">全局图标大小</string>
     <string name="desktop_hide_label">隐藏应用名称</string>
-    <string name="desktop_icons_note">仅调整桌面上的应用图标。空间不足时自动限制大小和间距。</string>
+    <string name="desktop_icons_note">应用名称和图文间距仅调整桌面图标。</string>
     <string name="desktop_label_size">文字大小</string>
     <string name="desktop_label_weight">文字字重</string>
     <string name="desktop_label_weight_note">0 跟随系统，100 至 900 逐级加粗。</string>
     <string name="desktop_label_gap">图文间距调整</string>
-    <string name="folder_style_summary">背景圆角、透明度和图标大小</string>
-    <string name="folder_surface">自定义文件夹背景</string>
+    <string name="folder_style_summary">文件夹圆角、背景透明度和背景色</string>
+    <string name="folder_card_radius">文件夹圆角</string>
+    <string name="folder_card_transparency">文件夹背景透明度</string>
+    <string name="folder_card_background">文件夹背景色</string>
+    <string name="folder_surface">启用文件夹外观自定义</string>
     <string name="folder_surface_note">调整桌面上普通文件夹和大文件夹的底板，不影响图标、名称和展开后的全屏模糊。</string>
-    <string name="folder_icon_size">文件夹内图标大小</string>
-    <string name="folder_icon_note">空间不足时会限制图标大小。调整图标大小后，请点击下方「应用并重启桌面」。</string>
+    <string name="desktop_icon_size_note">统一调整桌面、文件夹和 Dock 内的应用图标。空间不足时自动限制放大幅度。</string>
     <string name="bar_style">状态栏配色与背景</string>
     <string name="bar_ink">状态栏图标与文字</string>
     <string name="bar_ink_auto">桌面跟随壁纸</string>
@@ -1016,14 +1023,14 @@
     <string name="bar_backdrop">状态栏背景</string>
     <string name="bar_fade">向下渐隐</string>
     <string name="bar_fill">背景颜色</string>
-    <string name="bar_fill_opacity">背景不透明度</string>
+    <string name="bar_fill_opacity">背景透明度</string>
     <string name="panel_radius">控件背景圆角</string>
     <string name="panel_backdrop">控制中心背景</string>
     <string name="panel_gradient">双色渐变</string>
     <string name="panel_start">顶部颜色</string>
     <string name="panel_end">底部颜色</string>
     <string name="panel_tint">背景颜色</string>
-    <string name="panel_palette_opacity">下方滑块调整整页背景的不透明度，顶部和底部共用。</string>
+    <string name="panel_palette_opacity">下方滑块调整整页背景的透明度，顶部和底部共用。</string>
     <string name="panel_surface_note">顶部按钮、音乐卡片和快捷开关共用同一圆角。亮度和音量的填充色贴合滑块外沿，设为 0 dp 时显示直角。</string>
     <string name="panel_transparency">控件背景透明度</string>
     <string name="panel_columns">快捷开关列数</string>
@@ -1041,7 +1048,7 @@
     <string name="board_card_background">负一屏卡片背景色</string>
     <string name="board_card_scope">仅调整负一屏卡片，0 dp 为直角。首次使用请确认 LSPosed 作用域已勾选「负一屏」，并重新加载负一屏。</string>
     <string name="widget_card_transparency">组件背景透明度</string>
-    <string name="widget_card_background">组件背景颜色</string>
+    <string name="widget_card_background">组件背景色</string>
     <string name="widget_card_start">起始颜色</string>
     <string name="widget_card_end">结束颜色</string>
     <string name="widget_card_note">仅调整桌面组件的外层背景，保留文字、图标和布局。自行绘制圆角或背景的卡片可能不支持。透明度仅影响背景。</string>

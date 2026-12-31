@@ -11,6 +11,8 @@
 
 package io.github.odomu.honorduo.ui.control
 
+import io.github.odomu.honorduo.ui.component.Transparency
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.odomu.honorduo.R
@@ -773,13 +775,14 @@ internal fun geometrySliders(): List<SliderSpec> {
         SliderSpec(
             group = GeometryGroup.Track,
             part = null,
-            min = Prefs.MIN_TRACK_ALPHA,
-            max = Prefs.MAX_TRACK_ALPHA,
-            read = { it.trackAlpha },
+            min = 0,
+            max = 100,
+            read = { Transparency.fromAlpha(it.trackAlpha) },
             editorOwner = SettingsPart.Trio,
-            write = { r, v -> r.setTrackAlpha(v) },
+            write = { r, v -> r.setTrackAlpha(Transparency.toAlpha(v)) },
             titleRes = { R.string.track_alpha_title },
             summaryRes = { R.string.track_alpha_summary },
+            suffix = "%",
             enabled = { true },
         ),
     )

@@ -287,6 +287,7 @@ fun IntSlider(
     onValueChange: (Int) -> Unit,
     step: Int = 1,
     valueTextSuffix: String? = null,
+    preview: (@Composable (Int) -> Unit)? = null,
     onReset: (() -> Unit)? = null,
 ) {
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -315,6 +316,7 @@ fun IntSlider(
     }
 
     val sliderValue = (pending ?: value).toFloat()
+    preview?.invoke(pending ?: value)
     val valueText = (pending ?: value).toString() + (valueTextSuffix ?: "")
     val range = min.toFloat()..max.toFloat()
     val steps = ((max - min) / step - 1).coerceAtLeast(0)

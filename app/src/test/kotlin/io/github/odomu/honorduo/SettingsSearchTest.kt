@@ -22,13 +22,15 @@ class SettingsSearchTest {
                 assertTrue(DesktopAppearance.entries.single { title in it.searchTitles } == section)
             }
         }
-        check(DesktopAppearance.Icons, R.string.desktop_icons, R.string.desktop_icon_size, R.string.desktop_icon_radius,
+        check(DesktopAppearance.Icons, R.string.desktop_icons, R.string.desktop_icons_enable,
+            R.string.desktop_icon_size, R.string.desktop_custom_radius, R.string.desktop_icon_radius,
             R.string.desktop_label_size, R.string.desktop_label_weight, R.string.desktop_hide_label, R.string.desktop_label_gap)
         check(DesktopAppearance.Folder, R.string.folder_style, R.string.folder_surface,
-            R.string.folder_icon_size, R.string.decor_radius, R.string.decor_transparency)
-        check(DesktopAppearance.Widget, R.string.widget_card_style, R.string.widget_card_radius,
+            R.string.folder_card_radius, R.string.folder_card_transparency, R.string.folder_card_background,
+            R.string.decor_radius, R.string.decor_transparency)
+        check(DesktopAppearance.Widget, R.string.widget_card_style, R.string.widget_card_enable, R.string.widget_card_radius,
             R.string.widget_card_transparency, R.string.widget_card_background)
-        check(DesktopAppearance.Board, R.string.board_settings_title, R.string.board_card_radius,
+        check(DesktopAppearance.Board, R.string.board_settings_title, R.string.board_card_enable, R.string.board_card_radius,
             R.string.board_card_transparency, R.string.board_card_background)
     }
 

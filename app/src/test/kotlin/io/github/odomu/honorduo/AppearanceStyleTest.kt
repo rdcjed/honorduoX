@@ -19,10 +19,12 @@ import io.github.odomu.honorduo.hook.core.PanelTiles
 import io.github.odomu.honorduo.hook.core.PanelSliderGlass
 import io.github.odomu.honorduo.hook.core.Refl
 import io.github.odomu.honorduo.hook.launcher.FolderSurfaces
+import io.github.odomu.honorduo.hook.launcher.WidgetCardBacking
 import io.github.odomu.honorduo.hook.core.SurfaceStyle
 import io.github.odomu.honorduo.hook.statusbar.BarStyle
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
+import io.github.odomu.honorduo.model.CardGroup
 import io.github.odomu.honorduo.model.FolderGridSizing
 import org.junit.Assert.*
 import org.junit.Test
@@ -174,6 +176,130 @@ class AppearanceStyleTest {
         assertEquals(.5f, view.transitionAlpha, 0f)
     }
 
+    @Test fun folderPaletteAndIndependentSwitchesRespectOldProfiles() {
+        val original = DecorSettings.read("folderSurface=1;folderRadius=0;folderTransparency=73;widgetBackground=1;boardBackground=3")
+        val group = CardGroup.Folder
+        assertEquals(0, group.appearance(original).radiusDp)
+        assertEquals(73, group.transparency(original))
+        val off = original.change(group.radiusEnabled, 0).change(group.transparencyEnabled, 0)
+        assertFalse(group.appearance(off).active)
+        val colored = off.change(group.background, 4).cardColor(group.start, 0x125678, 52)
+            .cardColor(group.end, 0x689abc, null)
+        val restored = DecorSettings.read(colored.encode())
+        assertEquals(52, group.transparency(restored))
+        assertNull(group.appearance(restored).radiusDp)
+        assertEquals(0x125678, group.appearance(restored).start)
+        assertEquals(0x689abc, group.appearance(restored).end)
+        assertEquals(CardGroup.Widget.appearance(original), CardGroup.Widget.appearance(restored))
+        assertEquals(original.boardSnapshot(), restored.boardSnapshot())
+        assertFalse(group.appearance(restored.change(group.enabled, 0)).active)
+    }
+
+    @Test fun folderPreviewGradientSwitchesBackToNativeImageAndBacking() {
+        val view = ImageView(RuntimeEnvironment.getApplication())
+        val bg = ColorDrawable(Color.MAGENTA)
+        val image = ColorDrawable(Color.RED)
+        view.background = bg
+        view.setImageDrawable(image)
+        view.layout(0, 0, 100, 100)
+        val d = DecorSettings.read("folderSurface=1;folderBg=2;folderRadius=0;folderTransparency=50")
+        FolderSurfaces.applyPreview(view, d)
+        val gradient = view.background as GradientDrawable
+        assertEquals(GradientDrawable.Orientation.LEFT_RIGHT, gradient.orientation)
+        assertEquals(128, gradient.alpha)
+        assertEquals(0, image.alpha)
+        assertEquals(1f, view.transitionAlpha, 0f)
+        FolderSurfaces.applyPreview(view, d.change(Decor.FolderBackground, 1))
+        assertNotNull((view.background as GradientDrawable).color)
+        FolderSurfaces.applyPreview(view, d.change(Decor.FolderBackground, 0))
+        assertSame(bg, view.background)
+        assertEquals(255, image.alpha)
+        assertEquals(.5f, view.transitionAlpha, .001f)
+        FolderSurfaces.applyPreview(view, DecorSettings.Default)
+        assertEquals(1f, view.transitionAlpha, 0f)
+    }
+
+    @Test fun folderColorUsesLauncherInsetWithoutChangingIconPadding() {
+        val bg = ImageView(RuntimeEnvironment.getApplication())
+        bg.setPadding(3, 4, 5, 6)
+        val backing = WidgetCardBacking(keepBoardOpacity = true, insetPx = 9)
+        val d = DecorSettings.read("folderSurface=1;folderBg=2;folderRadius=0;folderTransparency=50")
+        backing.apply(bg, CardGroup.Folder.appearance(d), 0f, true)
+        val wrapper = bg.background as android.graphics.drawable.InsetDrawable
+        wrapper.setBounds(0, 0, 160, 160)
+        assertEquals(android.graphics.Rect(9, 9, 151, 151), wrapper.drawable!!.bounds)
+        assertEquals(3, bg.paddingLeft)
+        assertEquals(6, bg.paddingBottom)
+        backing.apply(bg, CardGroup.Folder.appearance(d.change(Decor.FolderBackground, 1)), 0f, true)
+        assertSame(wrapper, bg.background)
+        backing.clear(bg)
+        assertNull(bg.background)
+        assertEquals(5, bg.paddingRight)
+    }
+
+    @Test fun folderColorRebuildsInsetWhenLauncherPaddingChanges() {
+        val bg = ImageView(RuntimeEnvironment.getApplication())
+        bg.setPadding(3, 4, 5, 6)
+        val backing = WidgetCardBacking(keepBoardOpacity = true, insetPx = 9)
+        val d = DecorSettings.read("folderSurface=1;folderBg=2;folderRadius=0;folderTransparency=50")
+        val appearance = CardGroup.Folder.appearance(d)
+        backing.apply(bg, appearance, 0f, true)
+        val first = bg.background as android.graphics.drawable.InsetDrawable
+        // An unchanged inset keeps reusing the wrapper and its fill.
+        backing.apply(bg, CardGroup.Folder.appearance(d.change(Decor.FolderBackground, 1)), 0f, true)
+        assertSame(first, bg.background)
+        backing.insetPx = 0
+        backing.apply(bg, appearance, 0f, true)
+        assertTrue(bg.background is GradientDrawable)
+        assertEquals(3, bg.paddingLeft)
+        assertEquals(6, bg.paddingBottom)
+        backing.insetPx = 12
+        backing.apply(bg, appearance, 0f, true)
+        val second = bg.background as android.graphics.drawable.InsetDrawable
+        assertNotSame(first, second)
+        second.setBounds(0, 0, 160, 160)
+        assertEquals(android.graphics.Rect(12, 12, 148, 148), second.drawable!!.bounds)
+        assertEquals(3, bg.paddingLeft)
+        assertEquals(6, bg.paddingBottom)
+        backing.clear(bg)
+        assertEquals(5, bg.paddingRight)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeFolderGradientPreservesIconsAndAnimationRestoresImage() {
+        val workspace = FrameLayout(RuntimeEnvironment.getApplication())
+        workspace.addView(ImageView(workspace.context))
+        workspace.layout(0, 0, 300, 300)
+        val layers = PanelBackgrounds()
+        val d = DecorSettings.read("folderSurface=1;folderBg=4;folderTransparency=20")
+        val bitmap = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        val native = android.graphics.drawable.BitmapDrawable(workspace.resources, bitmap)
+        workspace.background = native
+        FolderSurfaces.applyCard(workspace, layers, d, tintSupported = false)
+        assertSame(native, workspace.background)
+        assertEquals(204, native.alpha)
+        FolderSurfaces.applyCard(workspace, layers, d)
+        assertSame(native, workspace.background)
+        assertTrue(workspace.background.constantState!!.newDrawable() is android.graphics.drawable.BitmapDrawable)
+        assertEquals(0, native.alpha)
+        val output = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        FolderSurfaces.drawCardTint(workspace, android.graphics.Canvas(output), CardGroup.Folder.appearance(d))
+        assertNotEquals(output.getPixel(80, 80), output.getPixel(220, 220))
+        assertEquals(204, Color.alpha(output.getPixel(150, 150)))
+        assertEquals(1f, workspace.getChildAt(0).alpha, 0f)
+        FolderSurfaces.applyCard(workspace, layers, DecorSettings.Default)
+        assertSame(native, workspace.background)
+        assertEquals(255, native.alpha)
+        val image = AnimationImage().apply { setImageDrawable(ColorDrawable(Color.WHITE)) }
+        val animation = FolderSurfaces.AnimationSurface(image.javaClass)
+        val restore = checkNotNull(animation.prepare(image, d))
+        assertEquals(204, image.background.alpha)
+        assertEquals(0, image.drawable.alpha)
+        restore.onViewDetachedFromWindow(image)
+        assertNull(image.background)
+        assertEquals(255, image.drawable.alpha)
+    }
+
     @Test fun cardFolderFadesOnlyItsBackgroundAndRestoresOnDisable() {
         val view = FrameLayout(RuntimeEnvironment.getApplication())
         val icon = ImageView(view.context)
@@ -284,7 +410,7 @@ class AppearanceStyleTest {
     @Test fun oldSettingsLeaveAllThreeSurfacesNative() {
         val d = DecorSettings.read("btSize=85;panelColumns=7;folderIcons=140;barInk=-1")
         assertEquals("btSize=85", d.encode())
-        assertEquals(100, d[Decor.FolderIcons])
+        assertEquals(100, d[Decor.DesktopIconSize])
         assertFalse(d.on(Decor.FolderSurface))
         assertEquals(0, d[Decor.PanelColumns])
         assertFalse(d.on(Decor.PanelSurface))

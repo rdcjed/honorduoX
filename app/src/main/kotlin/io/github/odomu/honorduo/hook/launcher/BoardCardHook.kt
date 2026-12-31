@@ -19,7 +19,7 @@ import java.lang.ref.WeakReference
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.hook.core.Refl
-import io.github.odomu.honorduo.model.Decor
+import io.github.odomu.honorduo.model.CardGroup
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.WidgetCardAppearance
@@ -39,12 +39,8 @@ internal object BoardCardHook {
     private var preferences: SharedPreferences? = null
     private var receiverInstalled = false
 
-    internal fun appearance(enabled: Boolean, d: DecorSettings) = if (!enabled) WidgetCardAppearance() else WidgetCardAppearance(
-        radiusDp = d[Decor.BoardRadius].takeIf { d.on(Decor.BoardRadiusEnabled) },
-        transparency = if (d.on(Decor.BoardTransparencyEnabled)) d[Decor.BoardTransparency] else 0,
-        backgroundMode = d[Decor.BoardBackground],
-        start = d[Decor.BoardStart], end = d[Decor.BoardEnd],
-    )
+    internal fun appearance(enabled: Boolean, d: DecorSettings) =
+        if (enabled) CardGroup.Board.appearance(d) else WidgetCardAppearance()
 
     private fun registerReceiver(context: Context) {
         if (receiverInstalled || Build.VERSION.SDK_INT < 34) return

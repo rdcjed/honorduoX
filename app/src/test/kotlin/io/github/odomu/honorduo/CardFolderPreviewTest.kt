@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.widget.FrameLayout
 import io.github.odomu.honorduo.hook.launcher.CardFolderPreview
+import io.github.odomu.honorduo.hook.launcher.DesktopIcons
 import io.github.odomu.honorduo.hook.launcher.LauncherGridLog
 import io.github.odomu.honorduo.hook.launcher.PreviewFields
 import io.github.odomu.honorduo.model.LauncherGrid
@@ -38,19 +39,11 @@ class CardFolderPreviewTest {
 
     private val fields = PreviewFields(Calculator::class.java)
 
-    @Test fun folderPreviewRespectsCellPitchAndLeavesShortCardsAlone() {
-        fun native() = Calculator().apply { mIconSize = 100; mIconSizeNotEdge = 90 }
-        val small = native()
-        fields.scale(small, 60)
-        assertEquals(60, small.mIconSize)
-        assertEquals(54, small.mIconSizeNotEdge)
-        val large = native()
-        fields.scale(large, 130)
-        assertTrue(large.mIconSize in 101..109)
-        assertTrue(large.mIconSizeNotEdge < large.mIconSize)
-        val shortcut = native().apply { mIsShortCard = true }
-        fields.scale(shortcut, 60)
-        assertEquals(100, shortcut.mIconSize)
+    @Test fun folderPreviewRespectsAvailableCellPitch() {
+        assertEquals(.60f, DesktopIcons.cellScale(100, 110, 60), .001f)
+        assertEquals(1.10f, DesktopIcons.cellScale(100, 110, 130), .001f)
+        assertEquals(1f, DesktopIcons.cellScale(100, 80, 130), .001f)
+        assertEquals(1f, DesktopIcons.cellScale(0, 120, 130), .001f)
     }
 
     @Test fun sixColumnWidthMatchesTheLiveIconAndRestoresCollapsedCards() {

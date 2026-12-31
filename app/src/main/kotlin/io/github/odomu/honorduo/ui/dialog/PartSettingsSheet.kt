@@ -61,7 +61,8 @@ import io.github.odomu.honorduo.ui.control.contentControlsFor
 import io.github.odomu.honorduo.ui.control.roleColorsForPart
 import io.github.odomu.honorduo.ui.control.slidersForEditor
 import io.github.odomu.honorduo.ui.manager.SettingsStore
-import top.yukonga.miuix.kmp.basic.ColorPalette
+import io.github.odomu.honorduo.ui.component.Transparency
+import io.github.odomu.honorduo.ui.component.TransparencyPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
@@ -385,7 +386,7 @@ internal fun ClockDigitColorDialog(
     val selectedColor = colors.getOrElse(selected) { 0 }
     val timeColor = colorFor(settings, RoleColor.ClockTime, onDark)
     val defaultInk = when {
-        timeColor != Prefs.DEF_COLOR_CLOCK -> Color(timeColor)
+        timeColor != Prefs.DEF_COLOR_CLOCK -> Color(Transparency.clockPreview(timeColor))
         onDark -> Color.White
         else -> Color.Black
     }
@@ -445,10 +446,10 @@ internal fun ClockDigitColorDialog(
                 }
             }
 
-            ColorPalette(
-                color = if (selectedColor != 0) Color(selectedColor) else defaultInk,
+            TransparencyPalette(
+                color = if (selectedColor != 0) Color(Transparency.clockPreview(selectedColor)) else defaultInk,
                 onColorChanged = { picked ->
-                    update { it.setClockDigitColor(selected, onDark, picked.toArgb()) }
+                    update { it.setClockDigitColor(selected, onDark, Transparency.clockInk(picked.toArgb())) }
                 },
                 modifier = Modifier.padding(top = 10.dp),
             )
