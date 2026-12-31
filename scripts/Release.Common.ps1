@@ -55,7 +55,9 @@ function Initialize-ReleaseEnvironment {
     $saved = @{}
     foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
     try {
-        $tools = Join-Path (Split-Path $Root -Parent) '.tools/honor-android'
+        $parent = Split-Path $Root -Parent
+        if (-not $parent) { $parent = $Root }
+        $tools = Join-Path $parent '.tools/honor-android'
         if (-not $env:JAVA_HOME) {
             $jdk = Get-ChildItem -LiteralPath (Join-Path $tools 'java') -Directory -ErrorAction SilentlyContinue |
                 Where-Object Name -Like 'jdk-21*' | Select-Object -First 1
