@@ -437,6 +437,22 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     }
 
     @Composable
+    fun TileInk() {
+        Toggle(Decor.TileMonochrome, R.string.tile_monochrome, R.string.tile_monochrome_note)
+        if (values.on(Decor.TileMonochrome)) DependentSettings {
+            Color(Decor.TileMonoColor, R.string.tile_mono_color)
+        }
+        Toggle(Decor.TileHideLabel, R.string.tile_hide_label, R.string.tile_hide_label_note)
+    }
+
+    @Composable
+    fun BadgeStyle() {
+        Choice(Decor.BadgeStyle, R.string.badge_style, R.string.badge_style_system,
+            R.string.badge_style_dot, R.string.badge_style_hidden)
+        Note(R.string.badge_style_note)
+    }
+
+    @Composable
     private fun Note(text: Int) {
         Text(stringResource(text), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)

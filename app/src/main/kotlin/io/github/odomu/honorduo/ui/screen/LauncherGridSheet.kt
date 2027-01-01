@@ -66,7 +66,10 @@ internal enum class DesktopAppearance(val title: Int, val summary: Int, vararg o
         R.string.widget_card_radius, R.string.widget_card_transparency, R.string.widget_card_background),
     Board(R.string.board_settings_title, R.string.card_style_summary,
         R.string.board_card_enable,
-        R.string.board_card_radius, R.string.board_card_transparency, R.string.board_card_background);
+        R.string.board_card_radius, R.string.board_card_transparency, R.string.board_card_background),
+    Badges(R.string.badges_style, R.string.badges_style_summary,
+        R.string.badge_style, R.string.badge_style_system,
+        R.string.badge_style_dot, R.string.badge_style_hidden);
 
     val searchTitles = listOf(title) + options.toList()
 }
@@ -85,6 +88,7 @@ internal fun DesktopAppearanceDialog(
             DesktopAppearance.Folder -> controls.FolderStyle()
             DesktopAppearance.Widget -> controls.WidgetCardStyle()
             DesktopAppearance.Board -> controls.BoardCardStyle()
+            DesktopAppearance.Badges -> controls.BadgeStyle()
         }
     }
 }

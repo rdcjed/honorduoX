@@ -32,6 +32,8 @@ class SettingsSearchTest {
             R.string.widget_card_transparency, R.string.widget_card_background)
         check(DesktopAppearance.Board, R.string.board_settings_title, R.string.board_card_enable, R.string.board_card_radius,
             R.string.board_card_transparency, R.string.board_card_background)
+        check(DesktopAppearance.Badges, R.string.badges_style, R.string.badge_style,
+            R.string.badge_style_system, R.string.badge_style_dot, R.string.badge_style_hidden)
     }
 
     @Test fun sectionSearchOpensTheRightDialogEvenWhenLabelsAreShared() {
@@ -52,6 +54,8 @@ class SettingsSearchTest {
         check(SettingsSection.HiddenNotifications, R.string.hide_hd_vowifi_title, R.string.shade_hide_bell_title)
         check(SettingsSection.PanelBackground, R.string.panel_tint, R.string.bar_fill_opacity)
         check(SettingsSection.PanelSurface, R.string.panel_radius, R.string.panel_surface)
+        check(SettingsSection.TileInk, R.string.tile_monochrome, R.string.tile_mono_color,
+            R.string.tile_hide_label)
         check(SettingsSection.ChargingAnimation, R.string.show_bolt_title, R.string.bolt_anim_enabled_title,
             R.string.bolt_anim_style_title)
         check(SettingsSection.BatterySize, R.string.battery_icon_scale_title, R.string.value_size_title,
@@ -80,7 +84,8 @@ class SettingsSearchTest {
             for (title in titles) assertTrue(entries.any { it.titleRes == title && it.part == part })
         }
         check(SettingsPart.Shade, R.string.panel_columns, R.string.panel_surface,
-            R.string.panel_radius, R.string.panel_transparency, R.string.panel_backdrop)
+            R.string.panel_radius, R.string.panel_transparency, R.string.panel_backdrop,
+            R.string.section_tile_ink, R.string.tile_monochrome)
         check(SettingsPart.Appearance, R.string.bar_text_shadow, R.string.bar_backdrop, R.string.bar_ink)
         check(SettingsPart.Notifications, R.string.shade_card_radius, R.string.shade_opacity)
     }

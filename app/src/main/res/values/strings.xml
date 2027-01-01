@@ -1061,4 +1061,23 @@
     <string name="section_hidden_count">已隐藏 %1$d 项</string>
     <string name="section_battery_threshold">已开启 · 低电量阈值 %1$d%%</string>
     <string name="section_clock_summary">时间、星期、日期、农历和天气</string>
+    <string name="section_tile_ink">磁贴图标与文字</string>
+    <string name="tile_monochrome">单色图标</string>
+    <string name="tile_monochrome_note">将控制中心快捷开关的图标统一着色，选择“跟随系统”时与磁贴文字同色；关闭后恢复系统多色图标。</string>
+    <string name="tile_mono_color">图标颜色</string>
+    <string name="tile_hide_label">隐藏磁贴文字</string>
+    <string name="tile_hide_label_note">保留图标和点击区域，仅隐藏快捷开关的名称与副标题。</string>
+    <string name="badges_style">桌面角标</string>
+    <string name="badges_style_summary">系统数字角标、红色圆点或隐藏角标</string>
+    <string name="badge_style">角标显示方式</string>
+    <string name="badge_style_system">跟随系统</string>
+    <string name="badge_style_dot">圆点</string>
+    <string name="badge_style_hidden">隐藏</string>
+    <string name="badge_style_note">圆点在应用图标右上角显示红色提示点；隐藏后不显示数字角标和未读标记。</string>
+    <string name="settings_group_system">系统</string>
+    <string name="anim_speed_title">系统动画速度</string>
+    <string name="anim_speed_summary">调整窗口和过渡动画的播放速度（0.5x 至 1.5x）</string>
+    <string name="anim_speed_scale">动画缩放</string>
+    <string name="anim_speed_note">同时修改窗口动画、过渡动画和 Animator 时长缩放。1.0x 为系统默认，数值越小动画越快；需要 root 权限。</string>
+    <string name="anim_speed_failed">设置失败：%1$s</string>
 </resources>

@@ -183,6 +183,7 @@ internal fun LazyListScope.settingsTab(
     onOpenSection: (SettingsSection) -> Unit,
     onOpenLauncherGrid: () -> Unit,
     onOpenAppearance: (DesktopAppearance) -> Unit,
+    onOpenAnimation: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
@@ -202,6 +203,10 @@ internal fun LazyListScope.settingsTab(
             R.drawable.ic_lucide_share, open = onExportBackup),
         SettingsLink(R.string.backup_import_title, R.string.settings_import_summary,
             R.drawable.ic_lucide_rotate_ccw, color = Color(0xFF21A28E), open = onImportBackup),
+    )
+    val animation = SettingsLink(
+        R.string.anim_speed_title, R.string.anim_speed_summary,
+        R.drawable.ic_lucide_gauge, color = Color(0xFF5B6ABF), open = onOpenAnimation,
     )
 
     item(key = "settings-search") {
@@ -234,7 +239,7 @@ internal fun LazyListScope.settingsTab(
                         open = { onOpenAppearance(section) })
                 }
             }
-            val links = (listOf(trio) + desktopLinks + appearanceLinks + backup).filter {
+            val links = (listOf(trio, animation) + desktopLinks + appearanceLinks + backup).filter {
                 settingSearchMatches(needle, resources.getString(it.title), resources.getString(it.summary))
             }
             if (results.isEmpty() && links.isEmpty()) {
@@ -293,6 +298,7 @@ internal fun LazyListScope.settingsTab(
     settingsLinkSection(R.string.settings_group_trio, listOf(trio), columns = 1)
     settingsLinkSection(R.string.settings_group_status_bar, statusBar, columns = 2)
     settingsLinkSection(R.string.launcher_grid_group, listOf(launcherGrid, dock), columns = 2)
+    settingsLinkSection(R.string.settings_group_system, listOf(animation), columns = 1)
     settingsLinkSection(R.string.settings_group_backup, backup, columns = 2)
 }
 
@@ -588,6 +594,7 @@ internal fun searchableSettings(context: Context): List<SearchSetting> {
         group(SettingsSection.PanelBackground, R.string.panel_start, R.string.panel_end,
             R.string.panel_tint, R.string.bar_fill_opacity)
         group(SettingsSection.PanelSurface, R.string.panel_surface, R.string.panel_transparency, R.string.panel_radius)
+        group(SettingsSection.TileInk, R.string.tile_monochrome, R.string.tile_mono_color, R.string.tile_hide_label)
         group(SettingsSection.ChargingAnimation)
         group(SettingsSection.BatterySize)
         group(SettingsSection.ClockSize)

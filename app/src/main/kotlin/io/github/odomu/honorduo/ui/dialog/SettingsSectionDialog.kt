@@ -50,6 +50,7 @@ internal enum class SettingsSection(val part: SettingsPart, @StringRes val title
     HiddenNotifications(SettingsPart.Notifications, R.string.settings_group_notifications),
     PanelBackground(SettingsPart.Shade, R.string.panel_backdrop),
     PanelSurface(SettingsPart.Shade, R.string.section_panel_surface),
+    TileInk(SettingsPart.Shade, R.string.section_tile_ink),
     ChargingAnimation(SettingsPart.Battery, R.string.settings_group_charging),
     BatterySize(SettingsPart.Battery, R.string.settings_group_size_motion),
     BatteryColors(SettingsPart.Battery, R.string.color_role_title),
@@ -120,6 +121,10 @@ private fun SettingsSection.summary(settings: ModuleSettings): String {
         SettingsSection.PanelSurface -> if (d.on(Decor.PanelSurface))
             stringResource(R.string.section_surface_summary, d[Decor.PanelRadius], d[Decor.PanelTransparency])
         else system
+        SettingsSection.TileInk -> listOfNotNull(
+            if (d.on(Decor.TileMonochrome)) stringResource(R.string.tile_monochrome) else null,
+            if (d.on(Decor.TileHideLabel)) stringResource(R.string.tile_hide_label) else null,
+        ).joinToString(" · ").ifEmpty { system }
         SettingsSection.ChargingAnimation -> when (settings.boltAnim) {
             Prefs.BOLT_ANIM_PULSE -> stringResource(R.string.bolt_anim_pulse)
             Prefs.BOLT_ANIM_FLOW -> stringResource(R.string.bolt_anim_flow)
@@ -220,6 +225,7 @@ internal fun SettingsSectionDialog(
             }
             SettingsSection.PanelBackground -> decor.PanelBackground()
             SettingsSection.PanelSurface -> decor.PanelSurface()
+            SettingsSection.TileInk -> decor.TileInk()
             SettingsSection.BatteryBar -> decor.BatteryBar()
             SettingsSection.ChargeColors -> decor.ChargeColors()
             SettingsSection.BatteryColors -> BatteryColors(settings, update, onEditColor)

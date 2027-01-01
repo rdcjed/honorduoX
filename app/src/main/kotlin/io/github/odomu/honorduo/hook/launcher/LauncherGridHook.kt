@@ -37,6 +37,8 @@ internal object LauncherGridHook {
         runCatching { WorkspaceGridHook.install(module, loader, preferences) }
             .onFailure { LauncherGridLog.write(module, Log.WARN, "桌面网格初始化失败", it) }
         val style = DecorSettings.read(preferences.getString(DecorSettings.KEY, null))
+        runCatching { Badges.install(module, loader, style) }
+            .onFailure { Log.w(TAG, "Badge styling unavailable", it) }
         runCatching { DesktopIcons.install(module, loader, style) }
             .onFailure { Log.w(TAG, "Desktop shortcut styling unavailable", it) }
         runCatching {

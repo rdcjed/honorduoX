@@ -7,15 +7,24 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isGone
+import android.graphics.ColorFilter
 import android.graphics.Matrix
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.widget.ImageView
+import android.widget.TextView
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.math.roundToInt
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.model.Decor
 import io.github.odomu.honorduo.model.DecorSettings
 import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.model.StatusAppearance
+import io.github.odomu.honorduo.ui.render.StatusIconPalette
 import java.util.WeakHashMap
 
 /** MagicOS 11: keep the native grid model, editor, saved order and expansion animation intact. */
@@ -26,6 +35,97 @@ internal object PanelTiles {
     private val specialCards = WeakHashMap<View, PanelBackgrounds>()
     private val buttons = arrayOf("mEditButton", "mPowerButton", "mSettingsButton")
     private var style = DecorSettings.Default
+    @Volatile private var fields: Fields? = null
+    private val noFilter = Any()
+    private val hiddenText = WeakHashMap<TextView, Int>()
+    private val tintedIcons = WeakHashMap<Drawable, Any>()
+    private val tintFilters = HashMap<Int, PorterDuffColorFilter>()
+    private val ownFilters = Collections.newSetFromMap(IdentityHashMap<ColorFilter, Boolean>())
+
+    private fun inkActive() = style.on(Decor.TileMonochrome) || style.on(Decor.TileHideLabel) ||
+        hiddenText.isNotEmpty() || tintedIcons.isNotEmpty()
+
+    /** Preset color wins; otherwise the tile label color at full opacity. 0 leaves the icon alone. */
+    internal fun monoColor(preset: Int, labelColor: Int): Int {
+        if (preset != 0) StatusIconPalette.presetColor(preset)?.let { return it }
+        return if (labelColor == 0) 0 else labelColor or 0xFF000000.toInt()
+    }
+
+    private fun iconDrawable(tile: View, api: Fields): Drawable? {
+        val icon = api.icon?.let { Refl.get(it, tile) } ?: return null
+        val view = Refl.invoke(Refl.methodNamed(icon.javaClass, "getIconView", 0), icon) as? ImageView
+        return view?.drawable
+    }
+
+    private fun filterFor(color: Int): ColorFilter =
+        tintFilters.getOrPut(color) {
+            PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN).also { ownFilters.add(it) }
+        }
+
+    private fun restoreIcon(drawable: Drawable) {
+        val saved = tintedIcons.remove(drawable) ?: return
+        val current = drawable.colorFilter
+        if (current != null && current in ownFilters) {
+            if (saved === noFilter) drawable.clearColorFilter() else drawable.setColorFilter(saved as ColorFilter)
+        }
+    }
+
+    private fun applyIcon(tile: View, api: Fields) {
+        val drawable = iconDrawable(tile, api) ?: return
+        if (!style.on(Decor.TileMonochrome)) return restoreIcon(drawable)
+        val label = api.mainLabel?.let { Refl.get(it, tile) } as? TextView
+        var base = label?.currentTextColor ?: 0
+        if (base == 0) base = label?.let { hiddenText[it] } ?: 0
+        val color = monoColor(style[Decor.TileMonoColor], base)
+        if (color == 0) return
+        val filter = filterFor(color)
+        val current = drawable.colorFilter
+        if (current === filter) return
+        if (!tintedIcons.containsKey(drawable)) tintedIcons[drawable] = current ?: noFilter
+        else if (current != null && current !in ownFilters) tintedIcons[drawable] = current
+        drawable.setColorFilter(filter)
+    }
+
+    private fun applyLabels(tile: View, api: Fields) {
+        val hide = style.on(Decor.TileHideLabel)
+        for (field in api.labels) {
+            val label = Refl.get(field, tile) as? TextView ?: continue
+            if (hide) {
+                val current = label.currentTextColor
+                if (current != 0) {
+                    // MagicOS rewrites the label color on every state change. Keep
+                    // the native value so turning the option off restores it.
+                    hiddenText[label] = current
+                    label.setTextColor(0)
+                }
+            } else {
+                val saved = hiddenText.remove(label) ?: continue
+                if (label.currentTextColor == 0) label.setTextColor(saved)
+            }
+        }
+    }
+
+    private fun applyInk(tile: View, api: Fields) {
+        applyIcon(tile, api)
+        applyLabels(tile, api)
+    }
+
+    private fun applyInkAll(panel: ViewGroup, api: Fields) {
+        for (i in 0 until panel.childCount) {
+            val cell = panel.getChildAt(i)
+            if (!api.container.type.isInstance(cell)) continue
+            val tile = api.tile.get(cell) as? View ?: continue
+            runCatching { applyInk(tile, api) }
+        }
+    }
+
+    private fun restoreDetachedInk() {
+        hiddenText.keys.toList().forEach { label ->
+            val saved = hiddenText.remove(label) ?: return@forEach
+            if (label.currentTextColor == 0) runCatching { label.setTextColor(saved) }
+        }
+        tintedIcons.keys.toList().forEach { restoreIcon(it) }
+    }
 
     private fun updateHeader(header: View) {
         val layers = headers[header] ?: return
@@ -125,23 +225,55 @@ internal object PanelTiles {
         return SystemUiHook.hook(module, refresh, "honorduox-tile-fill-refresh") { chain ->
             val result = chain.proceed()
             val tile = chain.thisObject as? View ?: return@hook result
-            if (!style.on(Decor.PanelSurface) || !tile.isAttachedToWindow ||
+            if ((!style.on(Decor.PanelSurface) && !inkActive()) || !tile.isAttachedToWindow ||
                 !api.container.type.isInstance(tile.parent)) return@hook result
             // Native G2 clipping is installed during global layout. Reconcile
             // only this tile afterwards, before the next frame reaches screen.
             tile.doOnPreDraw {
-                SurfaceStyle.refreshPanel(tile)
-                SurfaceStyle.refreshPanel(Refl.get(api.iconFrame, tile) as? View)
-                for (field in api.backgrounds) SurfaceStyle.refreshPanel(Refl.get(field, tile) as? View)
+                if (style.on(Decor.PanelSurface)) {
+                    SurfaceStyle.refreshPanel(tile)
+                    SurfaceStyle.refreshPanel(Refl.get(api.iconFrame, tile) as? View)
+                    for (field in api.backgrounds) SurfaceStyle.refreshPanel(Refl.get(field, tile) as? View)
+                }
+                if (inkActive()) runCatching { applyInk(tile, api) }
             }
             result
         }
+    }
+
+    private fun installTileInk(module: XposedModule, loader: ClassLoader, api: Fields): Int {
+        var hooks = 0
+        val colors = Refl.cls("com.android.systemui.qs.HwQsColorUtils", loader)
+        val update = Refl.methodNamed(colors, "updateTileTint", 5)
+            ?.takeIf { it.declaringClass == colors && java.lang.reflect.Modifier.isStatic(it.modifiers) }
+        hooks += SystemUiHook.hook(module, update, "honorduox-tile-ink-tint") { chain ->
+            val result = chain.proceed()
+            if (inkActive()) {
+                val tile = chain.getArg(0) as? View
+                if (tile != null) runCatching { applyInk(tile, api) }
+            }
+            result
+        }
+        val tileClass = Refl.cls("com.android.systemui.qs.tileimpl.QSTileCardView", loader)
+        for (name in listOf("turnOn", "turnOff")) {
+            val method = Refl.methodNamed(tileClass, name, 0)?.takeIf { it.declaringClass == tileClass }
+            hooks += SystemUiHook.hook(module, method, "honorduox-tile-ink-$name") { chain ->
+                val result = chain.proceed()
+                if (inkActive()) {
+                    val tile = chain.thisObject as? View
+                    if (tile != null) runCatching { applyInk(tile, api) }
+                }
+                result
+            }
+        }
+        return hooks
     }
 
     fun install(module: XposedModule, loader: ClassLoader): Int {
         val cls = Refl.cls("$PKG.HnControlCenterContainer", loader) ?: return 0
         val layout = Refl.methodNamed(cls, "onLayout", 5)?.takeIf { it.declaringClass == cls } ?: return 0
         val api = runCatching { Fields(cls, loader) }.getOrNull() ?: return 0
+        fields = api
         val visibleHook = SystemUiHook.hook(module, Refl.methodNamed(cls, "onWindowVisibilityChanged", 1),
             "honorduox-cc-open-style") { chain ->
             val result = chain.proceed()
@@ -177,21 +309,24 @@ internal object PanelTiles {
         val configHook = SystemUiHook.hook(module, config, "honorduox-cc-configuration") { chain ->
             val result = chain.proceed()
             val panel = chain.thisObject as? ViewGroup ?: return@hook result
-            if (style.on(Decor.PanelSurface)) {
+            if (style.on(Decor.PanelSurface) || inkActive()) {
                 bindings[panel]?.invalidateBackgrounds()
                 panel.doOnPreDraw {
-                    if (!style.on(Decor.PanelSurface)) return@doOnPreDraw
-                    headers.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateHeader)
-                    specialCards.keys.toList().filter { it.isAttachedToWindow }.forEach {
-                        PanelSliderGlass.refresh(it)
-                        updateSpecial(it)
+                    if (style.on(Decor.PanelSurface)) {
+                        headers.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateHeader)
+                        specialCards.keys.toList().filter { it.isAttachedToWindow }.forEach {
+                            PanelSliderGlass.refresh(it)
+                            updateSpecial(it)
+                        }
                     }
+                    if (inkActive()) runCatching { applyInkAll(panel, api) }
                 }
-                panel.requestLayout()
+                if (style.on(Decor.PanelSurface)) panel.requestLayout()
             }
             result
         }
-        return visibleHook + configHook + installTileRefresh(module, api) + installSpecial(module, loader) + scrollHook + editorHooks +
+        return visibleHook + configHook + installTileRefresh(module, api) +
+            installTileInk(module, loader, api) + installSpecial(module, loader) + scrollHook + editorHooks +
             SystemUiHook.hook(module, layout, "honorduox-tiles-layout") { chain ->
             val result = chain.proceed()
             val panel = chain.thisObject as? ViewGroup ?: return@hook result
@@ -211,6 +346,7 @@ internal object PanelTiles {
                     state.reset()
                 }
             }
+            if (inkActive()) runCatching { applyInkAll(panel, api) }
             result
         }
     }
@@ -220,14 +356,27 @@ internal object PanelTiles {
         PanelBackdrop.configure(a.decor, exclusions)
         val changed = next.on(Decor.PanelSurface) != style.on(Decor.PanelSurface) ||
             next[Decor.PanelRadius] != style[Decor.PanelRadius] || next[Decor.PanelTransparency] != style[Decor.PanelTransparency]
-        if (!changed && next[Decor.PanelColumns] == style[Decor.PanelColumns]) return
+        val columnsChanged = next[Decor.PanelColumns] != style[Decor.PanelColumns]
+        val inkChanged = next.on(Decor.TileMonochrome) != style.on(Decor.TileMonochrome) ||
+            next[Decor.TileMonoColor] != style[Decor.TileMonoColor] ||
+            next.on(Decor.TileHideLabel) != style.on(Decor.TileHideLabel)
+        if (!changed && !columnsChanged && !inkChanged) return
         style = next
         if (changed) {
             PanelSliderGlass.configure(next[Decor.PanelTransparency], next[Decor.PanelRadius].takeIf { next.on(Decor.PanelSurface) })
             headers.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateHeader)
             specialCards.keys.toList().filter { it.isAttachedToWindow }.forEach(::updateSpecial)
         }
-        bindings.forEach { (panel, binding) -> binding.invalidateBackgrounds(); panel.requestLayout() }
+        if (inkChanged) {
+            // Reset every saved color/filter first so the new style starts from
+            // the native values, then paint the tiles that are still attached.
+            restoreDetachedInk()
+            val api = fields
+            if (api != null) {
+                bindings.keys.toList().forEach { panel -> runCatching { applyInkAll(panel, api) } }
+            }
+        }
+        if (changed || inkChanged) bindings.forEach { (panel, binding) -> binding.invalidateBackgrounds(); panel.requestLayout() }
     }
 
     private class Fields(cls: Class<*>, loader: ClassLoader) {
@@ -255,6 +404,10 @@ internal object PanelTiles {
         val rows = checkNotNull(Refl.field(span.type, "rowSpan"))
         val cols = checkNotNull(Refl.field(span.type, "colSpan"))
         val iconFrame = Refl.field(tile.type, "mIconFrame")
+        val icon = Refl.field(tile.type, "mIcon")
+        val mainLabel = Refl.field(tile.type, "mLabel")
+        val labels = listOf("mLabel", "mNormalTextView", "mLargeTextView", "mSubLabel",
+            "mNormalSubLabel", "mLargeSubLabel", "mResidentSubLabel").mapNotNull { Refl.field(tile.type, it) }
         val backgrounds = listOf("mTileBlurBg", "mTileBlurBgMock", "mBlurBg", "mActiveBg",
             "mNegativeBg", "mCustomizeNegativeBg", "mBigActiveBg").mapNotNull { Refl.field(tile.type, it) }
         val wideBackgrounds = backgrounds.filter { it.name in setOf("mTileBlurBg", "mTileBlurBgMock", "mBigActiveBg") }

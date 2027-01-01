@@ -212,6 +212,7 @@ internal fun PartSettingsSheet(
                             SectionLink(SettingsSection.PanelBackground, settings, openSection)
                             DecorControls(settings, update).PanelColumns()
                             SectionLink(SettingsSection.PanelSurface, settings, openSection)
+                            SectionLink(SettingsSection.TileInk, settings, openSection)
                         }
                         controls.forEach { control ->
                             ContentControlRow(control, settings, update, ringSettings)

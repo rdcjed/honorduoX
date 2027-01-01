@@ -1065,4 +1065,23 @@
     <string name="section_hidden_count">%1$d hidden</string>
     <string name="section_battery_threshold">On · Low battery threshold %1$d%%</string>
     <string name="section_clock_summary">Time, weekday, date, lunar date and weather</string>
+    <string name="section_tile_ink">Tile icons and labels</string>
+    <string name="tile_monochrome">Monochrome icons</string>
+    <string name="tile_monochrome_note">Tint Control Center shortcut icons with one color. Follow system matches the tile label color; turn off to restore the native multicolor icons.</string>
+    <string name="tile_mono_color">Icon color</string>
+    <string name="tile_hide_label">Hide tile labels</string>
+    <string name="tile_hide_label_note">Keeps icons and touch targets, hiding only shortcut names and subtitles.</string>
+    <string name="badges_style">App icon badges</string>
+    <string name="badges_style_summary">System numbered badges, a red dot, or hidden badges</string>
+    <string name="badge_style">Badge style</string>
+    <string name="badge_style_system">Follow system</string>
+    <string name="badge_style_dot">Dot</string>
+    <string name="badge_style_hidden">Hidden</string>
+    <string name="badge_style_note">The dot shows a red indicator at the top-right of app icons. Hidden removes numbered badges and unread marks.</string>
+    <string name="settings_group_system">System</string>
+    <string name="anim_speed_title">System animation speed</string>
+    <string name="anim_speed_summary">Adjust window and transition animation speed (0.5x to 1.5x)</string>
+    <string name="anim_speed_scale">Animation scale</string>
+    <string name="anim_speed_note">Changes window, transition and animator duration scales together. 1.0x is the system default and lower values animate faster. Root access is required.</string>
+    <string name="anim_speed_failed">Could not apply: %1$s</string>
 </resources>

@@ -91,6 +91,7 @@ import io.github.odomu.honorduo.model.Prefs
 import io.github.odomu.honorduo.ui.component.LocalDropdownBackdrop
 import io.github.odomu.honorduo.ui.component.SectionList
 import io.github.odomu.honorduo.ui.control.SettingsPart
+import io.github.odomu.honorduo.ui.dialog.AnimationSpeedDialog
 import io.github.odomu.honorduo.ui.dialog.ImportConfigDialog
 import io.github.odomu.honorduo.ui.dialog.ColorDialog
 import io.github.odomu.honorduo.ui.dialog.PartSettingsSheet
@@ -157,6 +158,7 @@ fun SettingsScreen(repository: SettingsStore) {
     var restarting by remember { mutableStateOf(false) }
     var settingsSearch by rememberSaveable { mutableStateOf("") }
     var launcherGridOpen by rememberSaveable { mutableStateOf(false) }
+    var animationOpen by rememberSaveable { mutableStateOf(false) }
     var desktopAppearance by rememberSaveable { mutableStateOf<DesktopAppearance?>(null) }
     var settingsSection by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var importConfigOpen by rememberSaveable { mutableStateOf(false) }
@@ -530,6 +532,7 @@ fun SettingsScreen(repository: SettingsStore) {
                                     onOpenSection = { settingsSection = it },
                                     onOpenLauncherGrid = { launcherGridOpen = true },
                                     onOpenAppearance = { desktopAppearance = it },
+                                    onOpenAnimation = { animationOpen = true },
                                     onExportBackup = { backupManager.exportBackup() },
                                     onImportBackup = { importConfigOpen = true },
                                 )
@@ -645,6 +648,11 @@ fun SettingsScreen(repository: SettingsStore) {
             desktopAppearance?.let { section ->
                 DesktopAppearanceDialog(section, settingsState.value, { block -> update(block) }) {
                     desktopAppearance = null
+                }
+            }
+            if (animationOpen) {
+                AnimationSpeedDialog(settingsState.value, { block -> update(block) }) {
+                    animationOpen = false
                 }
             }
 
