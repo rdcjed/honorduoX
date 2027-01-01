@@ -722,8 +722,8 @@
     <string name="shade_icon_scale_title">面板整体大小</string>
     <string name="shade_icon_scale_summary" formatted="false">100% 为系统默认。缩小时通知栏同步缩放，放大时仅调整控制中心内容，最大尺寸受屏幕宽度限制。</string>
     <string name="launcher_grid_group">桌面</string>
-    <string name="launcher_grid_title">桌面设置</string>
-    <string name="launcher_grid_summary">桌面与文件夹网格 · 最小宽度 · 备份</string>
+    <string name="launcher_grid_title">桌面与系统设置</string>
+    <string name="launcher_grid_summary">网格 · 外观 · 动画 · 备份</string>
     <string name="launcher_folder_grid_title">自定义文件夹网格</string>
     <string name="launcher_folder_grid_summary">使用系统图标尺寸，空间不足时跟随系统排版</string>
     <string name="launcher_grid_columns">每行图标数</string>
@@ -1063,7 +1063,7 @@
     <string name="section_clock_summary">时间、星期、日期、农历和天气</string>
     <string name="section_tile_ink">磁贴图标与文字</string>
     <string name="tile_monochrome">单色图标</string>
-    <string name="tile_monochrome_note">将控制中心快捷开关的图标统一着色，选择“跟随系统”时与磁贴文字同色；关闭后恢复系统多色图标。</string>
+    <string name="tile_monochrome_note">只调整下方快捷开关，跟随系统时与文字同色。上方卡片保留原样。</string>
     <string name="tile_mono_color">图标颜色</string>
     <string name="tile_hide_label">隐藏磁贴文字</string>
     <string name="tile_hide_label_note">保留图标和点击区域，仅隐藏快捷开关的名称与副标题。</string>
@@ -1078,6 +1078,7 @@
     <string name="anim_speed_title">系统动画速度</string>
     <string name="anim_speed_summary">调整窗口和过渡动画的播放速度（0.5x 至 1.5x）</string>
     <string name="anim_speed_scale">动画缩放</string>
+    <string name="anim_speed_custom">系统自定义</string>
     <string name="anim_speed_note">同时修改窗口动画、过渡动画和 Animator 时长缩放。1.0x 为系统默认，数值越小动画越快；需要 root 权限。</string>
     <string name="anim_speed_failed">设置失败：%1$s</string>
 </resources>

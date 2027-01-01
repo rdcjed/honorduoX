@@ -13,6 +13,7 @@ import android.view.View
 import android.view.Gravity
 import android.widget.ImageView
 import io.github.odomu.honorduo.hook.core.PanelGrid
+import io.github.odomu.honorduo.hook.core.PanelEditor
 import io.github.odomu.honorduo.hook.core.PanelBackgrounds
 import io.github.odomu.honorduo.hook.core.PanelBackdrop
 import io.github.odomu.honorduo.hook.core.PanelTiles
@@ -350,6 +351,35 @@ class AppearanceStyleTest {
         assertEquals(26f, shape.cornerRadius, .001f)
         workspace.attached = false
         assertNull(corners.radius(calc, enabled))
+    }
+
+    @Test fun dividerHitBoxFollowsGridAndDoesNotShiftTwiceDuringDrag() {
+        val divider = FrameLayout(RuntimeEnvironment.getApplication())
+        val handle = View(divider.context)
+        divider.addView(handle)
+        val tiles = List(20) { i ->
+            PanelGrid.Tile(i, 3 + i / 4, i % 4, 1, 1, i % 4 * 201,
+                772 + i / 4 * 260, 164, 249)
+        }
+        for (columns in 4..6) {
+            val plan = PanelGrid.editor(tiles, 769, columns, 37, 8, false)
+            val dy = PanelGrid.trim(plan).before
+            val editor = PanelEditor(plan, 37)
+            val nativeBottom = tiles.last().top + tiles.last().height
+            val visibleBottom = plan.lastOrNull()?.let { Math.round(it.top + it.tile.height * it.scale) }
+                ?: nativeBottom
+            repeat(2) {
+                divider.layout(0, nativeBottom, 769, nativeBottom + 140)
+                handle.layout(330, 20, 439, 56)
+                editor.alignDivider(divider, dy, dragging = false)
+                assertEquals(visibleBottom + 20, divider.top + handle.top)
+                assertNull(divider.animationMatrix)
+            }
+            val finger = visibleBottom - 180
+            divider.layout(0, finger, 769, finger + 140)
+            editor.alignDivider(divider, dy, dragging = true)
+            assertEquals(finger, divider.top)
+        }
     }
 
     @Test fun editorMapsVisibleSlotsBackToOriginalRowsAcrossFold() {

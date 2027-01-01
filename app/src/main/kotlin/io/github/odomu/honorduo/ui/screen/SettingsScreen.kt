@@ -643,6 +643,7 @@ fun SettingsScreen(repository: SettingsStore) {
                 LauncherGridSheet(
                     repository, serviceState.value, settingsState.value, smallestWidth,
                     onOpenAppearance = { desktopAppearance = it },
+                    onOpenAnimation = { animationOpen = true },
                 ) { launcherGridOpen = false }
             }
             desktopAppearance?.let { section ->
@@ -651,7 +652,7 @@ fun SettingsScreen(repository: SettingsStore) {
                 }
             }
             if (animationOpen) {
-                AnimationSpeedDialog(settingsState.value, { block -> update(block) }) {
+                AnimationSpeedDialog({ block -> update(block) }) {
                     animationOpen = false
                 }
             }

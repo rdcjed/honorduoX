@@ -57,8 +57,7 @@ internal object Badges {
         canvas.drawCircle(cx, cy, radius, paint)
     }
 
-    private fun track(helper: Any) {
-        val view = Refl.get(iconView, helper) as? View ?: return
+    internal fun track(view: View) {
         observed[view] = true
     }
 
@@ -71,6 +70,13 @@ internal object Badges {
         } finally {
             canvas.restoreToCount(save)
         }
+    }
+
+    internal fun badgePolicy(toggle: Class<*>, shortcut: Class<*>): Method? {
+        // 18.0.0.363 declares getCheckStatus(Object), even for a ShortcutInfo.
+        return (Refl.method(toggle, "getCheckStatus", shortcut)
+            ?: Refl.method(toggle, "getCheckStatus", Any::class.java))
+            ?.takeIf { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.returnType == Boolean::class.javaPrimitiveType }
     }
 
     fun install(module: XposedModule, loader: ClassLoader, initial: DecorSettings) {
@@ -87,11 +93,20 @@ internal object Badges {
         boundsThree = Refl.method(bubble, "getIconBounds", Rect::class.java,
             Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!)
         iconSizeMethod = Refl.methodNamed(bubble, "getIconSize", 0)
+        // Observe once on attachment, including when the initial mode is SYSTEM.
+        // Switching away from native badges must redraw already cached icons.
+        Refl.method(bubble, "onAttachedToWindow")?.let { attach ->
+            module.launcherHook(attach).setId("honorduox-badge-attach").intercept { chain ->
+                val result = chain.proceed()
+                (chain.thisObject as? View)?.let(::track)
+                result
+            }
+        }
         val shortcut = Refl.cls("$pkg.ShortcutInfo", loader)
         unreadBitmap = Refl.methodNamed(shortcut, "getUnReadNumBitmap", 0)
         val toggle = Refl.cls("$pkg.preference.BadgeIconSwitchPreference", loader)
         if (toggle != null && shortcut != null) {
-            checkStatus = Refl.method(toggle, "getCheckStatus", shortcut)
+            checkStatus = badgePolicy(toggle, shortcut)
         }
 
         val canvasType = Canvas::class.java
@@ -103,9 +118,9 @@ internal object Badges {
                 if (mode == SYSTEM) return@intercept chain.proceed()
                 val helperObj = chain.thisObject ?: return@intercept chain.proceed()
                 val canvas = chain.getArg(0) as? Canvas ?: return@intercept chain.proceed()
-                track(helperObj)
                 if (mode == HIDDEN) return@intercept null
                 val view = Refl.get(iconView, helperObj) as? View ?: return@intercept chain.proceed()
+                if (boundsThree == null || badgeScale == null || hasBadge == null) return@intercept chain.proceed()
                 if (Refl.getBool(forceHide, helperObj, false)) return@intercept null
                 val scale = (Refl.get(badgeScale, helperObj) as? Number)?.toFloat() ?: 0f
                 val present = Refl.invoke(hasBadge, helperObj) == true
@@ -124,16 +139,17 @@ internal object Badges {
                 val canvas = chain.getArg(0) as? Canvas ?: return@intercept chain.proceed()
                 if (mode == HIDDEN) return@intercept null
                 val view = Refl.get(iconView, helperObj) as? View ?: return@intercept chain.proceed()
-                track(helperObj)
+                if (boundsThree == null || unreadBitmap == null || checkStatus == null) return@intercept chain.proceed()
                 val tag = view.tag ?: return@intercept null
                 if (Refl.invoke(unreadBitmap, tag) == null) return@intercept null
                 // Mirrors the native check that decides whether the unread mark is drawn.
-                if (checkStatus != null && Refl.invoke(checkStatus, null, tag) != true) return@intercept null
+                val enabled = Refl.invoke(checkStatus, null, tag) as? Boolean ?: return@intercept chain.proceed()
+                if (!enabled) return@intercept null
                 val rect = Rect()
                 val iconSize = (Refl.invoke(iconSizeMethod, view) as? Number)?.toInt() ?: view.width
                 Refl.invoke(boundsThree, view, rect, (view.width - iconSize) shr 1, view.paddingTop)
-                val scale = (Refl.get(unreadScale, helperObj) as? Number)?.toFloat() ?: 0f
-                drawOn(canvas, view, rect, if (scale > 0f) scale else 1f, translate = true)
+                val scale = (Refl.get(unreadScale, helperObj) as? Number)?.toFloat() ?: 1f
+                drawOn(canvas, view, rect, scale, translate = true)
                 null
             }
         }

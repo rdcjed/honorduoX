@@ -11,8 +11,15 @@ import java.util.WeakHashMap
 internal class PanelEditor(val plan: List<PanelGrid.Position>, private val gap: Int) {
     private val offsets = WeakHashMap<View, Matrix>()
 
-    // Keep the ROM's local divider coordinates so its drag bounds and row snap
-    // calculations remain in the same space. Android inverts the matrix for touch.
+    // MagicOS tests the handle by adding getTop() values in onInterceptTouchEvent.
+    // A matrix would move only its pixels. During a drag the ROM already lays it
+    // out at the finger's panel coordinate, so never subtract the trim twice.
+    fun alignDivider(view: View?, dy: Int, dragging: Boolean) {
+        if (view == null || dragging || dy <= 0 || view.visibility == View.GONE) return
+        view.offsetTopAndBottom(-dy)
+    }
+
+    // Decorative layers and buttons use transformed screen coordinates.
     fun offset(v: View?, dy: Int) {
         if (v == null || dy == 0 || v.visibility == View.GONE) return
         val old = offsets[v]

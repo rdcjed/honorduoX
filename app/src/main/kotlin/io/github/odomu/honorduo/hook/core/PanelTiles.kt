@@ -7,17 +7,15 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isGone
-import android.graphics.ColorFilter
+import android.content.res.ColorStateList
+import android.graphics.Paint
 import android.graphics.Matrix
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
-import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import android.widget.TextView
 import java.lang.ref.WeakReference
-import java.util.Collections
-import java.util.IdentityHashMap
 import kotlin.math.roundToInt
 import io.github.libxposed.api.XposedModule
 import io.github.odomu.honorduo.model.Decor
@@ -36,14 +34,11 @@ internal object PanelTiles {
     private val buttons = arrayOf("mEditButton", "mPowerButton", "mSettingsButton")
     private var style = DecorSettings.Default
     @Volatile private var fields: Fields? = null
-    private val noFilter = Any()
-    private val hiddenText = WeakHashMap<TextView, Int>()
-    private val tintedIcons = WeakHashMap<Drawable, Any>()
-    private val tintFilters = HashMap<Int, PorterDuffColorFilter>()
-    private val ownFilters = Collections.newSetFromMap(IdentityHashMap<ColorFilter, Boolean>())
+    private val hiddenText = WeakHashMap<TextView, ColorStateList>()
+    private val hiddenArrows = WeakHashMap<ImageView, Int>()
+    private val tintedIcons = WeakHashMap<View, Int>()
 
-    private fun inkActive() = style.on(Decor.TileMonochrome) || style.on(Decor.TileHideLabel) ||
-        hiddenText.isNotEmpty() || tintedIcons.isNotEmpty()
+    private fun inkActive() = style.on(Decor.TileMonochrome) || style.on(Decor.TileHideLabel)
 
     /** Preset color wins; otherwise the tile label color at full opacity. 0 leaves the icon alone. */
     internal fun monoColor(preset: Int, labelColor: Int): Int {
@@ -51,63 +46,67 @@ internal object PanelTiles {
         return if (labelColor == 0) 0 else labelColor or 0xFF000000.toInt()
     }
 
-    private fun iconDrawable(tile: View, api: Fields): Drawable? {
-        val icon = api.icon?.let { Refl.get(it, tile) } ?: return null
-        val view = Refl.invoke(Refl.methodNamed(icon.javaClass, "getIconView", 0), icon) as? ImageView
-        return view?.drawable
-    }
-
-    private fun filterFor(color: Int): ColorFilter =
-        tintFilters.getOrPut(color) {
-            PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN).also { ownFilters.add(it) }
-        }
-
-    private fun restoreIcon(drawable: Drawable) {
-        val saved = tintedIcons.remove(drawable) ?: return
-        val current = drawable.colorFilter
-        if (current != null && current in ownFilters) {
-            if (saved === noFilter) drawable.clearColorFilter() else drawable.setColorFilter(saved as ColorFilter)
-        }
-    }
-
-    private fun applyIcon(tile: View, api: Fields) {
-        val drawable = iconDrawable(tile, api) ?: return
-        if (!style.on(Decor.TileMonochrome)) return restoreIcon(drawable)
-        val label = api.mainLabel?.let { Refl.get(it, tile) } as? TextView
-        var base = label?.currentTextColor ?: 0
-        if (base == 0) base = label?.let { hiddenText[it] } ?: 0
-        val color = monoColor(style[Decor.TileMonoColor], base)
-        if (color == 0) return
-        val filter = filterFor(color)
-        val current = drawable.colorFilter
-        if (current === filter) return
-        if (!tintedIcons.containsKey(drawable)) tintedIcons[drawable] = current ?: noFilter
-        else if (current != null && current !in ownFilters) tintedIcons[drawable] = current
-        drawable.setColorFilter(filter)
-    }
-
-    private fun applyLabels(tile: View, api: Fields) {
-        val hide = style.on(Decor.TileHideLabel)
-        for (field in api.labels) {
-            val label = Refl.get(field, tile) as? TextView ?: continue
-            if (hide) {
-                val current = label.currentTextColor
-                if (current != 0) {
-                    // MagicOS rewrites the label color on every state change. Keep
-                    // the native value so turning the option off restores it.
-                    hiddenText[label] = current
-                    label.setTextColor(0)
-                }
-            } else {
-                val saved = hiddenText.remove(label) ?: continue
-                if (label.currentTextColor == 0) label.setTextColor(saved)
+    // MagicOS replaces animated drawables and recolors individual layers. Tint the
+    // composed QSIconView only, leaving the native drawable and its animation intact.
+    internal fun tintIcon(icon: View, color: Int) {
+        val previous = tintedIcons[icon]
+        if (color == 0) {
+            if (previous != null) {
+                tintedIcons.remove(icon)
+                if (icon.layerType == View.LAYER_TYPE_HARDWARE) icon.setLayerType(View.LAYER_TYPE_NONE, null)
             }
+            return
+        }
+        if (previous == color && icon.layerType == View.LAYER_TYPE_HARDWARE) return
+        if (icon.layerType != View.LAYER_TYPE_NONE && previous == null) return
+        val paint = Paint().apply { colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN) }
+        icon.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+        tintedIcons[icon] = color
+    }
+
+    internal fun hideLabel(label: TextView, hide: Boolean) {
+        if (hide) {
+            if (label.currentTextColor != 0) {
+                hiddenText[label] = label.textColors
+                label.setTextColor(0)
+            }
+        } else {
+            val saved = hiddenText.remove(label) ?: return
+            if (label.currentTextColor == 0) label.setTextColor(saved)
         }
     }
+
+    internal fun hideArrow(arrow: ImageView, hide: Boolean) {
+        if (hide) {
+            if (arrow.imageAlpha != 0) {
+                hiddenArrows[arrow] = arrow.imageAlpha
+                arrow.imageAlpha = 0
+            }
+        } else {
+            val saved = hiddenArrows.remove(arrow) ?: return
+            if (arrow.imageAlpha == 0) arrow.imageAlpha = saved
+        }
+    }
+
+    internal fun shortcut(cols: Int, rows: Int) = cols == 1 && rows == 1
 
     private fun applyInk(tile: View, api: Fields) {
-        applyIcon(tile, api)
-        applyLabels(tile, api)
+        val cell = tile.parent
+        val span = if (api.container.type.isInstance(cell)) api.span.get(cell) else null
+        val small = span != null && shortcut(api.cols.getInt(span), api.rows.getInt(span))
+        val icon = Refl.get(api.icon, tile) as? View
+        if (icon != null) {
+            val color = if (small && style.on(Decor.TileMonochrome)) {
+                val label = Refl.get(api.mainLabel, tile) as? TextView
+                val base = label?.currentTextColor?.takeIf { it != 0 }
+                    ?: label?.let { hiddenText[it]?.defaultColor } ?: 0
+                monoColor(style[Decor.TileMonoColor], base)
+            } else 0
+            tintIcon(icon, color)
+        }
+        val hide = small && style.on(Decor.TileHideLabel)
+        for (field in api.labels) hideLabel(Refl.get(field, tile) as? TextView ?: continue, hide)
+        for (field in api.indicators) hideArrow(Refl.get(field, tile) as? ImageView ?: continue, hide)
     }
 
     private fun applyInkAll(panel: ViewGroup, api: Fields) {
@@ -120,11 +119,9 @@ internal object PanelTiles {
     }
 
     private fun restoreDetachedInk() {
-        hiddenText.keys.toList().forEach { label ->
-            val saved = hiddenText.remove(label) ?: return@forEach
-            if (label.currentTextColor == 0) runCatching { label.setTextColor(saved) }
-        }
-        tintedIcons.keys.toList().forEach { restoreIcon(it) }
+        hiddenText.keys.toList().forEach { hideLabel(it, false) }
+        hiddenArrows.keys.toList().forEach { hideArrow(it, false) }
+        tintedIcons.keys.toList().forEach { tintIcon(it, 0) }
     }
 
     private fun updateHeader(header: View) {
@@ -376,7 +373,7 @@ internal object PanelTiles {
                 bindings.keys.toList().forEach { panel -> runCatching { applyInkAll(panel, api) } }
             }
         }
-        if (changed || inkChanged) bindings.forEach { (panel, binding) -> binding.invalidateBackgrounds(); panel.requestLayout() }
+        if (changed || columnsChanged || inkChanged) bindings.forEach { (panel, binding) -> binding.invalidateBackgrounds(); panel.requestLayout() }
     }
 
     private class Fields(cls: Class<*>, loader: ClassLoader) {
@@ -386,6 +383,7 @@ internal object PanelTiles {
         val split = checkNotNull(Refl.field(cls, "dragLineIndicatorPosition"))
         val arrow = Refl.field(cls, "expandCollapseImageView")
         val divider = Refl.field(cls, "expandIndicator")
+        val dividerDragging = Refl.field(divider?.type, "isDragging")
         val gradient = Refl.field(cls, "customGradientView")
         val cancelFold = Refl.field(cls, "foldStartButton")
         val dropFold = Refl.field(cls, "foldDropTargetButton")
@@ -406,6 +404,8 @@ internal object PanelTiles {
         val iconFrame = Refl.field(tile.type, "mIconFrame")
         val icon = Refl.field(tile.type, "mIcon")
         val mainLabel = Refl.field(tile.type, "mLabel")
+        val indicators = listOf("mExpandIndicator", "mNormalIndicator", "mLargeIndicator")
+            .mapNotNull { Refl.field(tile.type, it) }
         val labels = listOf("mLabel", "mNormalTextView", "mLargeTextView", "mSubLabel",
             "mNormalSubLabel", "mLargeSubLabel", "mResidentSubLabel").mapNotNull { Refl.field(tile.type, it) }
         val backgrounds = listOf("mTileBlurBg", "mTileBlurBgMock", "mBlurBg", "mActiveBg",
@@ -605,7 +605,8 @@ internal object PanelTiles {
                 if (v?.parent === panel && !v.isGone) v.offsetTopAndBottom(-trimmed)
             }
             editor?.let {
-                it.offset(Refl.get(api.divider, panel) as? View, saved.before)
+                val divider = Refl.get(api.divider, panel) as? View
+                it.alignDivider(divider, saved.before, Refl.getBool(api.dividerDragging, divider, false))
                 it.offset(Refl.get(api.gradient, panel) as? View, saved.before)
                 it.offset(Refl.get(api.dropFold, panel) as? View, saved.before)
                 it.offset(Refl.get(api.cancelFold, panel) as? View, trimmed)

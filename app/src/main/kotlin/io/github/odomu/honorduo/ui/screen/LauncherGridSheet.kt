@@ -100,6 +100,7 @@ internal fun LauncherGridSheet(
     settings: ModuleSettings,
     smallestWidth: SmallestDisplayWidth,
     onOpenAppearance: (DesktopAppearance) -> Unit,
+    onOpenAnimation: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -190,6 +191,16 @@ internal fun LauncherGridSheet(
                             onClick = { onOpenAppearance(section) },
                         )
                     }
+                }
+                SettingsGroupTitle(R.string.settings_group_system)
+                Card(Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = stringResource(R.string.anim_speed_title),
+                        summary = stringResource(R.string.anim_speed_summary),
+                        insideMargin = SettingsItemMargin,
+                        enabled = !working,
+                        onClick = onOpenAnimation,
+                    )
                 }
                 SettingsGroupTitle(R.string.settings_group_backup)
                 DesktopLayoutControls(working, repository, onRestored = { restored ->

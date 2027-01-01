@@ -726,8 +726,8 @@
     <string name="shade_icon_scale_title">Panel size</string>
     <string name="shade_icon_scale_summary" formatted="false">100% uses the system size. Smaller sizes apply to both panels. Larger sizes only affect control center content and fit the screen width.</string>
     <string name="launcher_grid_group">Home screen</string>
-    <string name="launcher_grid_title">Home screen settings</string>
-    <string name="launcher_grid_summary">Grids, minimum width and backups</string>
+    <string name="launcher_grid_title">Home screen and system settings</string>
+    <string name="launcher_grid_summary">Grid, appearance, animations and backup</string>
     <string name="launcher_folder_grid_title">Custom folder grid</string>
     <string name="launcher_folder_grid_summary">Uses the system icon size and falls back to the system grid if space is limited</string>
     <string name="launcher_grid_columns">Icons per row</string>
@@ -1067,7 +1067,7 @@
     <string name="section_clock_summary">Time, weekday, date, lunar date and weather</string>
     <string name="section_tile_ink">Tile icons and labels</string>
     <string name="tile_monochrome">Monochrome icons</string>
-    <string name="tile_monochrome_note">Tint Control Center shortcut icons with one color. Follow system matches the tile label color; turn off to restore the native multicolor icons.</string>
+    <string name="tile_monochrome_note">Tint only the lower shortcuts. Follow system matches the label color. Top cards stay unchanged.</string>
     <string name="tile_mono_color">Icon color</string>
     <string name="tile_hide_label">Hide tile labels</string>
     <string name="tile_hide_label_note">Keeps icons and touch targets, hiding only shortcut names and subtitles.</string>
@@ -1082,6 +1082,7 @@
     <string name="anim_speed_title">System animation speed</string>
     <string name="anim_speed_summary">Adjust window and transition animation speed (0.5x to 1.5x)</string>
     <string name="anim_speed_scale">Animation scale</string>
+    <string name="anim_speed_custom">Custom system settings</string>
     <string name="anim_speed_note">Changes window, transition and animator duration scales together. 1.0x is the system default and lower values animate faster. Root access is required.</string>
     <string name="anim_speed_failed">Could not apply: %1$s</string>
 </resources>

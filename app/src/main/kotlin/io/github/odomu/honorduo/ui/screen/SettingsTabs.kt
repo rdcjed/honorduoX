@@ -298,7 +298,6 @@ internal fun LazyListScope.settingsTab(
     settingsLinkSection(R.string.settings_group_trio, listOf(trio), columns = 1)
     settingsLinkSection(R.string.settings_group_status_bar, statusBar, columns = 2)
     settingsLinkSection(R.string.launcher_grid_group, listOf(launcherGrid, dock), columns = 2)
-    settingsLinkSection(R.string.settings_group_system, listOf(animation), columns = 1)
     settingsLinkSection(R.string.settings_group_backup, backup, columns = 2)
 }
 
