@@ -74,7 +74,9 @@ internal enum class Decor(val key: String, val default: Int = 0, val range: IntR
     PanelRadius("panelRadius", 20, 0..48), PanelTransparency("panelTransparency", 20, 0..100),
     TileMonochrome("tileMono"), TileMonoColor("tileMonoColor", Prefs.ICON_COLOR_SYSTEM, 0..Prefs.ICON_COLOR_MAX),
     TileHideLabel("tileHideLabel"),
-    BadgeStyle("badgeStyle", 0, 0..2),
+    BadgeStyle("badgeStyle", 0, 0..BADGE_CUSTOM),
+    BadgeDesign("badgeDesign", 0, BadgePattern.entries.indices),
+    BadgeSize("badgeSize", 100, 50..120),
     AnimScale("animScale", 100, 50..150),
     ShadeTransparency("shadeTransparency", 0, 0..100),
     ShadeTint("shadeTint"), ShadeColor("shadeColor", 0x173B77, 0..0xffffff),
@@ -209,6 +211,11 @@ internal data class DecorSettings private constructor(private val values: Map<De
         }
     }
 }
+
+internal const val BADGE_CUSTOM = 3
+
+// Ordinals are stored in exported settings. Append new designs at the end.
+internal enum class BadgePattern { Rounded, Glass, Gradient, Crystal, Candy, Pixel }
 
 internal enum class ChargeMode(val color: Decor?) {
     Off(null), Normal(Decor.Normal), Fast(Decor.Fast), Super(Decor.Super), Ultra(Decor.Ultra), Bypass(Decor.Bypass);

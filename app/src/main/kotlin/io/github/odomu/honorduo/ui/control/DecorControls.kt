@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import io.github.odomu.honorduo.model.BADGE_CUSTOM
+import io.github.odomu.honorduo.ui.component.BadgeStylePicker
 import io.github.odomu.honorduo.ui.component.BluetoothStylePicker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -448,8 +450,13 @@ internal class DecorControls(settings: ModuleSettings, val update: ((SettingsSto
     @Composable
     fun BadgeStyle() {
         Choice(Decor.BadgeStyle, R.string.badge_style, R.string.badge_style_system,
-            R.string.badge_style_dot, R.string.badge_style_hidden)
-        Note(R.string.badge_style_note)
+            R.string.badge_style_dot, R.string.badge_style_hidden, R.string.badge_style_custom)
+        Slider(Decor.BadgeSize, R.string.badge_size, "%")
+        if (values[Decor.BadgeStyle] == BADGE_CUSTOM) {
+            BadgeStylePicker(values[Decor.BadgeDesign], values[Decor.BadgeSize]) { write(Decor.BadgeDesign, it) }
+        } else {
+            Note(R.string.badge_style_note)
+        }
     }
 
     @Composable

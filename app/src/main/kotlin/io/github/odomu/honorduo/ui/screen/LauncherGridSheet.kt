@@ -22,6 +22,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.libxposed.service.XposedService
 import io.github.odomu.honorduo.R
+import io.github.odomu.honorduo.ui.component.badgePatternTitles
 import io.github.odomu.honorduo.BuildConfig
 import io.github.odomu.honorduo.log.LogManager
 import io.github.odomu.honorduo.model.LauncherGrid
@@ -69,7 +70,8 @@ internal enum class DesktopAppearance(val title: Int, val summary: Int, vararg o
         R.string.board_card_radius, R.string.board_card_transparency, R.string.board_card_background),
     Badges(R.string.badges_style, R.string.badges_style_summary,
         R.string.badge_style, R.string.badge_style_system,
-        R.string.badge_style_dot, R.string.badge_style_hidden);
+        R.string.badge_style_dot, R.string.badge_style_hidden, R.string.badge_style_custom,
+        R.string.badge_size, *badgePatternTitles);
 
     val searchTitles = listOf(title) + options.toList()
 }

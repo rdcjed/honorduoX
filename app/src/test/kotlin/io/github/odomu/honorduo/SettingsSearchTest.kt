@@ -33,7 +33,9 @@ class SettingsSearchTest {
         check(DesktopAppearance.Board, R.string.board_settings_title, R.string.board_card_enable, R.string.board_card_radius,
             R.string.board_card_transparency, R.string.board_card_background)
         check(DesktopAppearance.Badges, R.string.badges_style, R.string.badge_style,
-            R.string.badge_style_system, R.string.badge_style_dot, R.string.badge_style_hidden)
+            R.string.badge_style_system, R.string.badge_style_dot, R.string.badge_style_hidden,
+            R.string.badge_style_custom, R.string.badge_size, R.string.badge_rounded, R.string.badge_glass, R.string.badge_gradient,
+            R.string.badge_crystal, R.string.badge_candy, R.string.badge_pixel)
     }
 
     @Test fun sectionSearchOpensTheRightDialogEvenWhenLabelsAreShared() {
